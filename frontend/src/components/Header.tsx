@@ -42,7 +42,7 @@ export default function Header() {
 
   return (
     <header
-      className="sticky top-0 z-40 border-b border-atlas-border backdrop-blur-md"
+      className="safe-top sticky top-0 z-40 border-b border-atlas-border backdrop-blur-md"
       style={{ background: 'color-mix(in srgb, var(--bg) 88%, transparent)' }}
     >
       <div className="container-atlas h-[60px] flex items-center justify-between">
