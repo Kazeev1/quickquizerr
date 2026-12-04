@@ -62,5 +62,5 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`\n✓ Quizify backend running on port ${PORT}`);
+  console.log(`\n✓ Atlas backend running on port ${PORT}`);
 });

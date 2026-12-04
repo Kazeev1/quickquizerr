@@ -2,7 +2,7 @@ const { Resend } = require('resend');
 
 async function sendVerificationEmail(email, token) {
   const frontend = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
-  const from = process.env.EMAIL_FROM || 'Quizify <onboarding@resend.dev>';
+  const from = process.env.EMAIL_FROM || 'Atlas <onboarding@resend.dev>';
   const link = `${frontend}/verify-email?token=${token}`;
 
   console.log(`[EMAIL] Sending to ${email}, link: ${link}`);
@@ -19,18 +19,18 @@ async function sendVerificationEmail(email, token) {
   const { data, error } = await resend.emails.send({
     from,
     to: email,
-    subject: 'Подтвердите ваш email — Quizify',
-    text: `Подтвердите email на Quizify\n\nПерейдите по ссылке:\n${link}\n\nСсылка действительна 24 часа.`,
+    subject: 'Подтвердите ваш email — Atlas',
+    text: `Подтвердите email на Atlas\n\nПерейдите по ссылке:\n${link}\n\nСсылка действительна 24 часа.`,
     html: `
       <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-        <h2 style="color:#4f46e5">Подтверждение email</h2>
-        <p>Спасибо за регистрацию в Quizify!</p>
+        <h2 style="color:#a66f2b">Подтверждение email</h2>
+        <p>Спасибо за регистрацию в Atlas!</p>
         <p>Нажмите кнопку ниже, чтобы подтвердить адрес электронной почты и получить возможность создавать тесты:</p>
-        <a href="${link}" style="display:inline-block;margin:16px 0;padding:12px 24px;background:#4f46e5;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">
+        <a href="${link}" style="display:inline-block;margin:16px 0;padding:12px 24px;background:#a66f2b;color:#fffaf2;border-radius:8px;text-decoration:none;font-weight:600">
           Подтвердить email
         </a>
         <p style="color:#6b7280;font-size:13px">Если кнопка не работает, скопируйте ссылку в браузер:</p>
-        <p style="word-break:break-all;font-size:13px"><a href="${link}" style="color:#4f46e5">${link}</a></p>
+        <p style="word-break:break-all;font-size:13px"><a href="${link}" style="color:#a66f2b">${link}</a></p>
         <p style="color:#6b7280;font-size:13px">Ссылка действительна 24 часа. Если вы не регистрировались — просто проигнорируйте это письмо.</p>
       </div>
     `,

@@ -1,13 +1,15 @@
 import { useState, FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import AuthLayout from '../components/AuthLayout';
 
 export default function Login() {
   const { login, loading } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: FormEvent) => {
@@ -22,55 +24,54 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-64px)] flex items-center justify-center px-4">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <BookOpen size={40} className="mx-auto text-indigo-600 mb-3" />
-          <h1 className="text-2xl font-bold">Войти в Quizify</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">Введите ваши данные</p>
-        </div>
+    <AuthLayout>
+      <div className="eyebrow mb-3.5">Вход</div>
+      <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-2.5">С возвращением.</h1>
+      <p className="text-[13.5px] text-atlas-ink-3 mb-8 leading-[1.55]">Войдите в Atlas, чтобы продолжить подготовку.</p>
 
-        <div className="card p-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {error && (
-              <div className="alert-error">{error}</div>
-            )}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-              <input
-                type="email"
-                className="input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoFocus
-                placeholder="your@email.com"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Пароль</label>
-              <input
-                type="password"
-                className="input"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                placeholder="••••••"
-              />
-            </div>
-            <button type="submit" className="btn-primary w-full justify-center" disabled={loading}>
-              {loading ? 'Вход...' : 'Войти'}
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+        {error && <div className="alert-error">{error}</div>}
+        <div>
+          <label className="block text-xs font-medium mb-1.5">Email</label>
+          <input
+            type="email"
+            className="input"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            autoFocus
+            placeholder="you@university.ru"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium mb-1.5">Пароль</label>
+          <div className="relative">
+            <input
+              type={showPw ? 'text' : 'password'}
+              className="input pr-10"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              placeholder="••••••••"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPw(!showPw)}
+              className="btn-ghost absolute right-1 top-1 p-[7px] text-atlas-ink-3"
+              aria-label={showPw ? 'Скрыть пароль' : 'Показать пароль'}
+            >
+              {showPw ? <EyeOff size={14} /> : <Eye size={14} />}
             </button>
-          </form>
+          </div>
         </div>
+        <button type="submit" className="btn-primary btn-lg w-full justify-center mt-1.5" disabled={loading}>
+          {loading ? 'Вход...' : <>Войти <ArrowRight size={14} /></>}
+        </button>
+      </form>
 
-        <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-4">
-          Нет аккаунта?{' '}
-          <Link to="/register" className="text-indigo-600 font-medium hover:underline">
-            Зарегистрироваться
-          </Link>
-        </p>
-      </div>
-    </div>
+      <p className="mt-6 text-[13px] text-atlas-ink-3 text-center">
+        Нет аккаунта? <Link to="/register" className="link">Создать</Link>
+      </p>
+    </AuthLayout>
   );
 }

@@ -52,11 +52,11 @@ export default function VerifyEmail() {
     return (
       <div className="min-h-[calc(100vh-128px)] flex items-center justify-center px-4">
         <div className="card p-8 max-w-md w-full text-center">
-          <div className="w-16 h-16 bg-indigo-100 dark:bg-indigo-900/40 rounded-full flex items-center justify-center mx-auto mb-5">
-            <Mail size={32} className="text-indigo-600 dark:text-indigo-400" />
+          <div className="w-16 h-16 bg-atlas-accent-soft rounded-full flex items-center justify-center mx-auto mb-5">
+            <Mail size={32} className="text-atlas-accent" />
           </div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Проверьте почту</h1>
-          <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed mb-6">
+          <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Проверьте почту</h1>
+          <p className="text-atlas-ink-3 text-sm leading-relaxed mb-6">
             Мы отправили письмо на <strong>{user?.email}</strong> со ссылкой для подтверждения.
             Перейдите по ней, чтобы получить возможность создавать тесты.
           </p>
@@ -70,12 +70,12 @@ export default function VerifyEmail() {
               {resending ? <><Loader2 size={16} className="animate-spin" /> Отправляем...</> : <><RefreshCw size={16} /> Отправить повторно</>}
             </button>
           ) : (
-            <p className="text-green-600 text-sm font-medium">Письмо отправлено! Проверьте папку «Спам».</p>
+            <p className="text-atlas-success text-sm font-medium">Письмо отправлено! Проверьте папку «Спам».</p>
           )}
 
-          {message && <p className="text-red-500 text-sm mt-3">{message}</p>}
+          {message && <p className="text-atlas-danger text-sm mt-3">{message}</p>}
 
-          <Link to="/" className="block text-sm text-indigo-500 hover:underline mt-4">
+          <Link to="/" className="block text-sm text-atlas-accent hover:underline mt-4">
             Вернуться на главную
           </Link>
         </div>
@@ -89,39 +89,39 @@ export default function VerifyEmail() {
       <div className="card p-8 max-w-md w-full text-center">
         {status === 'loading' && (
           <>
-            <Loader2 size={48} className="animate-spin text-indigo-500 mx-auto mb-4" />
-            <p className="text-gray-600 dark:text-gray-400">Подтверждаем email...</p>
+            <Loader2 size={48} className="animate-spin text-atlas-accent mx-auto mb-4" />
+            <p className="text-atlas-ink-2">Подтверждаем email...</p>
           </>
         )}
 
         {status === 'success' && (
           <>
-            <div className="w-16 h-16 bg-green-100 dark:bg-green-900/40 rounded-full flex items-center justify-center mx-auto mb-5">
-              <CheckCircle size={32} className="text-green-600" />
+            <div className="w-16 h-16 bg-atlas-success-soft rounded-full flex items-center justify-center mx-auto mb-5">
+              <CheckCircle size={32} className="text-atlas-success" />
             </div>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Email подтверждён!</h1>
-            <p className="text-gray-500 dark:text-gray-400 text-sm mb-6">
+            <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Email подтверждён!</h1>
+            <p className="text-atlas-ink-3 text-sm mb-6">
               Теперь вы можете создавать и загружать тесты.
             </p>
             <Link to="/create" className="btn-primary justify-center w-full">Создать тест</Link>
-            <Link to="/" className="block text-sm text-indigo-500 hover:underline mt-3">На главную</Link>
+            <Link to="/" className="block text-sm text-atlas-accent hover:underline mt-3">На главную</Link>
           </>
         )}
 
         {status === 'error' && (
           <>
-            <div className="w-16 h-16 bg-red-100 dark:bg-red-900/40 rounded-full flex items-center justify-center mx-auto mb-5">
-              <XCircle size={32} className="text-red-500" />
+            <div className="w-16 h-16 bg-atlas-danger-soft rounded-full flex items-center justify-center mx-auto mb-5">
+              <XCircle size={32} className="text-atlas-danger" />
             </div>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Ошибка подтверждения</h1>
-            <p className="text-red-500 text-sm mb-6">{message}</p>
+            <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Ошибка подтверждения</h1>
+            <p className="text-atlas-danger text-sm mb-6">{message}</p>
             {user && !user.email_verified && (
               <button onClick={handleResend} disabled={resending} className="btn-secondary w-full justify-center mb-3">
                 {resending ? <><Loader2 size={16} className="animate-spin" /> Отправляем...</> : <><RefreshCw size={16} /> Отправить новую ссылку</>}
               </button>
             )}
-            {resendDone && <p className="text-green-600 text-sm mb-3">Письмо отправлено!</p>}
-            <Link to="/" className="block text-sm text-indigo-500 hover:underline">На главную</Link>
+            {resendDone && <p className="text-atlas-success text-sm mb-3">Письмо отправлено!</p>}
+            <Link to="/" className="block text-sm text-atlas-accent hover:underline">На главную</Link>
           </>
         )}
       </div>

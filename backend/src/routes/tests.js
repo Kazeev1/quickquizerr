@@ -616,7 +616,7 @@ router.get('/:id/export', optionalAuth, (req, res) => {
 
   lines.push('');
   lines.push(sep);
-  lines.push(`  Экспортировано из Quizify — quizify.org`);
+  lines.push(`  Экспортировано из Atlas — quizify.org`);
   lines.push(sep);
 
   const content = lines.join('\n');

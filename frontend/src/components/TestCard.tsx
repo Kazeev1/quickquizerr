@@ -1,37 +1,59 @@
 import { Link } from 'react-router-dom';
-import { FileQuestion, Building2, Clock, Lock, Globe } from 'lucide-react';
+import { Building2, User, Lock, Globe } from 'lucide-react';
 import type { Test } from '../types';
 
 function formatDate(s: string) {
   return new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function TestCard({ test }: { test: Test }) {
+export default function TestCard({ test, featured = false }: { test: Test; featured?: boolean }) {
+  const isPrivate = test.access_type === 'private';
   return (
-    <Link to={`/tests/${test.id}`} className="card p-5 hover:shadow-md transition-shadow block group">
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <h3 className="font-semibold text-gray-900 dark:text-gray-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors line-clamp-2">
-          {test.title}
-        </h3>
-        <span className={`badge shrink-0 ${test.access_type === 'private' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>
-          {test.access_type === 'private' ? <><Lock size={10} className="mr-1" />Приватный</> : <><Globe size={10} className="mr-1" />Публичный</>}
+    <Link to={`/tests/${test.id}`} className="row-link relative overflow-hidden p-[18px] flex flex-col min-h-[200px] group">
+      {featured && (
+        <div
+          className="absolute top-0 right-0 w-[100px] h-[100px] pointer-events-none"
+          style={{ background: 'radial-gradient(circle at top right, var(--accent-soft), transparent 70%)' }}
+        />
+      )}
+
+      <div className="flex justify-end mb-2.5">
+        <span
+          className={`inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] ${
+            isPrivate ? 'text-atlas-ink-3' : 'text-atlas-success'
+          }`}
+        >
+          {isPrivate ? <Lock size={10} /> : <Globe size={10} />}
+          {isPrivate ? 'Личный' : 'Публичный'}
         </span>
       </div>
 
-      <div className="space-y-1.5 text-sm text-gray-500 dark:text-gray-400">
+      <h3 className="font-display font-normal text-[19.5px] leading-[1.22] tracking-[-0.012em] text-atlas-ink mb-3 line-clamp-2 group-hover:text-atlas-accent-2 transition-colors">
+        {test.title}
+      </h3>
+
+      <div className="mt-auto flex flex-col gap-1.5 text-xs text-atlas-ink-3">
         {test.university && (
-          <div className="flex items-center gap-1.5">
-            <Building2 size={14} />
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Building2 size={11} className="shrink-0" />
             <span className="truncate">{test.university}</span>
           </div>
         )}
-        <div className="flex items-center gap-1.5">
-          <FileQuestion size={14} />
-          <span>{test.question_count} вопросов · {test.question_type === 'multiple' ? 'Несколько ответов' : 'Один ответ'}</span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <User size={11} className="shrink-0" />
+          <span className="truncate">{formatDate(test.created_at)} · {test.author_name}</span>
         </div>
-        <div className="flex items-center gap-1.5">
-          <Clock size={14} />
-          <span>{formatDate(test.created_at)} · {test.author_name}</span>
+        <div className="flex items-end gap-6 border-t border-atlas-border pt-2.5 mt-1">
+          <div>
+            <div className="metric text-[13px] text-atlas-ink">{test.question_count}</div>
+            <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-atlas-muted">вопросов</div>
+          </div>
+          <div>
+            <div className="metric text-[13px] text-atlas-ink">{test.question_type === 'multiple' ? '×N' : '×1'}</div>
+            <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-atlas-muted">
+              {test.question_type === 'multiple' ? 'несколько' : 'один ответ'}
+            </div>
+          </div>
         </div>
       </div>
     </Link>
