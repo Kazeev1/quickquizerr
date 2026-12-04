@@ -72,7 +72,11 @@
 }
 
 @layer base {
-  html { background: var(--bg); }
+  html { background: var(--bg); -webkit-tap-highlight-color: transparent; }
+  /* Installed app (iOS "Add to Home Screen"): no rubber-band bounce past the page */
+  @media (display-mode: standalone) {
+    html, body { overscroll-behavior-y: none; }
+  }
   body {
     background: var(--bg);
     color: var(--ink);
@@ -184,7 +188,19 @@
   }
   .metric { @apply font-mono; font-feature-settings: "ss01", "tnum"; }
 
-  .container-atlas { @apply max-w-[1240px] mx-auto px-[18px] sm:px-8 w-full; }
+  .container-atlas {
+    @apply max-w-[1240px] mx-auto w-full;
+    /* Keep content clear of the notch in landscape */
+    padding-left: max(18px, env(safe-area-inset-left));
+    padding-right: max(18px, env(safe-area-inset-right));
+  }
+  @media (min-width: 640px) {
+    .container-atlas {
+      padding-left: max(2rem, env(safe-area-inset-left));
+      padding-right: max(2rem, env(safe-area-inset-right));
+    }
+  }
+  .safe-top { padding-top: env(safe-area-inset-top); }
 
   .row-link {
     @apply block rounded-xl bg-atlas-surface border border-atlas-border transition-colors cursor-pointer
