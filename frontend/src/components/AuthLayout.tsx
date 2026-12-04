@@ -24,7 +24,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         <div className="relative">
           <div className="eyebrow mb-4">Atlas</div>
           <p className="font-display italic text-[28px] leading-[1.32] tracking-[-0.012em] text-atlas-ink max-w-[480px] m-0">
-            Подготовка — это не штурм, а ритм. Тёмный фон, чёткая типографика и ничего лишнего.
+            Подготовка проще вместе с Atlas. Создавайте тесты по базам вопросов за один клик.
           </p>
         </div>
 
