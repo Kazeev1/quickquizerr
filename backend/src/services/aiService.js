@@ -308,7 +308,7 @@ async function explainQuestion(text, options, correctAnswers) {
       },
     ],
     
-    max_tokens: 400,
+    max_completion_tokens: 400,
   });
 
   return response.choices[0].message.content.trim();
@@ -333,7 +333,7 @@ async function askAboutQuestion(questionText, options, correctAnswers, userQuest
       },
     ],
     
-    max_tokens: 500,
+    max_completion_tokens: 500,
   });
 
   return response.choices[0].message.content.trim();
@@ -356,7 +356,7 @@ async function translateText(text, targetLang) {
       { role: 'user', content: text },
     ],
    
-    max_tokens: 600,
+    max_completion_tokens: 600,
   });
 
   return response.choices[0].message.content.trim();
