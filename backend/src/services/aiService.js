@@ -109,7 +109,7 @@ Return ONLY a valid JSON object:
       { role: 'user', content: `Extract ALL questions from the document:\n\n${truncatedText}` },
     ],
     response_format: { type: 'json_object' },
-    temperature: 0.0,
+    
   });
 
   const phase1Text = phase1Response.choices[0].message.content || '';
@@ -216,7 +216,7 @@ Return ONLY a valid JSON object:
             { role: 'user', content: questionsText },
           ],
           response_format: { type: 'json_object' },
-          temperature: 0.0,
+         
         });
       } catch (err) {
         // If Sol fails for this batch, confidence remains 0 → goes to pending review
@@ -307,7 +307,7 @@ async function explainQuestion(text, options, correctAnswers) {
           .join('\n')}\n\nCorrect answer: ${correct}\n\nExplain why this answer is correct.`,
       },
     ],
-    temperature: 0.7,
+    
     max_tokens: 400,
   });
 
@@ -332,7 +332,7 @@ async function askAboutQuestion(questionText, options, correctAnswers, userQuest
         content: `Test question context:\n${questionText}\n\nOptions:\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}\nCorrect answer: ${correct}\n\nStudent question: ${userQuestion}`,
       },
     ],
-    temperature: 0.7,
+    
     max_tokens: 500,
   });
 
@@ -355,7 +355,7 @@ async function translateText(text, targetLang) {
       },
       { role: 'user', content: text },
     ],
-    temperature: 0.3,
+   
     max_tokens: 600,
   });
 
