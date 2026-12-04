@@ -332,7 +332,7 @@ export default function TakeTest() {
           <div className="font-mono text-[11px] tracking-[0.1em] text-atlas-muted mb-2">
             ВОПРОС <span className="text-atlas-accent">{String(current + 1).padStart(2, '0')}</span> / {String(questions.length).padStart(2, '0')}
           </div>
-          <p className="font-display text-[19px] sm:text-[22px] leading-[1.35] tracking-[-0.01em] text-atlas-ink">{q.text}</p>
+          <p className="font-sans font-medium text-[17px] sm:text-[19px] leading-[1.5] text-atlas-ink">{q.text}</p>
         </div>
 
         <p className="text-xs text-atlas-ink-3 mb-3">
@@ -500,7 +500,7 @@ export default function TakeTest() {
                     )}
                   </div>
                 </div>
-                <p className="font-display italic text-[15px] leading-[1.6]">{explanationText}</p>
+                <p className="text-[14px] leading-[1.65]">{explanationText}</p>
               </div>
             )}
           </div>
