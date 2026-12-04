@@ -45,9 +45,9 @@ export default function Compare() {
 
   if (!user) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <AlertCircle size={48} className="mx-auto text-amber-400 mb-4" />
-        <p className="text-gray-600 mb-4">Войдите в аккаунт для использования сравнения файлов</p>
+      <div className="screen-in max-w-xl mx-auto px-4 py-16 text-center">
+        <AlertCircle size={48} className="mx-auto text-atlas-accent mb-4" />
+        <p className="text-atlas-ink-2 mb-4">Войдите в аккаунт для использования сравнения файлов</p>
         <button onClick={() => navigate('/login')} className="btn-primary">Войти</button>
       </div>
     );
@@ -123,13 +123,13 @@ export default function Compare() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="screen-in max-w-3xl mx-auto px-4 py-8">
       <div className="mb-8">
         <div className="flex items-center gap-3 mb-2">
-          <GitCompare size={28} className="text-indigo-600" />
-          <h1 className="text-2xl font-bold">Сравнение файлов</h1>
+          <GitCompare size={28} className="text-atlas-accent" />
+          <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Сравнение файлов</h1>
         </div>
-        <p className="text-gray-500 text-sm">
+        <p className="text-atlas-ink-3 text-sm">
           Добавьте несколько файлов (PDF, DOC, DOCX) — ИИ извлечёт вопросы из каждого, найдёт уникальные
           и предложит создать тест без повторений.
         </p>
@@ -137,14 +137,14 @@ export default function Compare() {
 
       {/* Drop zone */}
       <div
-        className="border-2 border-dashed border-indigo-300 rounded-xl p-6 sm:p-8 text-center cursor-pointer hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors mb-4"
+        className="border-2 border-dashed border-atlas-accent-line rounded-xl p-6 sm:p-8 text-center cursor-pointer hover:border-atlas-accent hover:bg-atlas-accent-soft transition-colors mb-4"
         onDrop={handleDrop}
         onDragOver={(e) => e.preventDefault()}
         onClick={() => fileInputRef.current?.click()}
       >
-        <Upload size={32} className="mx-auto text-indigo-400 mb-3" />
-        <p className="font-medium text-gray-700">Перетащите файлы или нажмите для выбора</p>
-        <p className="text-sm text-gray-400 mt-1">PDF, DOC, DOCX · до 10 файлов · 50 MB каждый</p>
+        <Upload size={32} className="mx-auto text-atlas-accent mb-3" />
+        <p className="font-medium text-atlas-ink-2">Перетащите файлы или нажмите для выбора</p>
+        <p className="text-sm text-atlas-ink-3 mt-1">PDF, DOC, DOCX · до 10 файлов · 50 MB каждый</p>
         <input
           ref={fileInputRef}
           type="file"
@@ -159,11 +159,11 @@ export default function Compare() {
       {files.length > 0 && (
         <div className="space-y-2 mb-4">
           {files.map((f, i) => (
-            <div key={i} className="flex items-center gap-3 bg-white border border-gray-200 rounded-lg px-4 py-2.5">
-              <FileText size={16} className="text-indigo-500 shrink-0" />
-              <span className="text-sm text-gray-700 flex-1 truncate">{f.name}</span>
-              <span className="text-xs text-gray-400 shrink-0">{(f.size / 1024).toFixed(0)} KB</span>
-              <button onClick={() => removeFile(i)} className="text-gray-400 hover:text-red-500 shrink-0">
+            <div key={i} className="flex items-center gap-3 bg-atlas-surface border border-atlas-border rounded-lg px-4 py-2.5">
+              <FileText size={16} className="text-atlas-accent shrink-0" />
+              <span className="text-sm text-atlas-ink-2 flex-1 truncate">{f.name}</span>
+              <span className="text-xs text-atlas-ink-3 shrink-0">{(f.size / 1024).toFixed(0)} KB</span>
+              <button onClick={() => removeFile(i)} className="text-atlas-ink-3 hover:text-atlas-danger shrink-0">
                 <X size={16} />
               </button>
             </div>
@@ -186,7 +186,7 @@ export default function Compare() {
       )}
 
       {error && (
-        <div className="flex items-center gap-2 text-red-600 bg-red-50 border border-red-200 rounded-lg px-4 py-3 mb-4 text-sm">
+        <div className="flex items-center gap-2 text-atlas-danger bg-atlas-danger-soft border border-atlas-danger-soft rounded-lg px-4 py-3 mb-4 text-sm">
           <AlertCircle size={16} /> {error}
         </div>
       )}
@@ -197,30 +197,30 @@ export default function Compare() {
           {/* Summary cards */}
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div className="card p-4 text-center">
-              <p className="text-2xl font-bold text-gray-800">{result.total_count}</p>
-              <p className="text-xs text-gray-500 mt-1">Всего вопросов</p>
+              <p className="text-2xl font-bold text-atlas-ink">{result.total_count}</p>
+              <p className="text-xs text-atlas-ink-3 mt-1">Всего вопросов</p>
             </div>
-            <div className="card p-4 text-center border-green-200 bg-green-50">
-              <p className="text-2xl font-bold text-green-700">{result.unique_count}</p>
-              <p className="text-xs text-green-600 mt-1">Уникальных</p>
+            <div className="card p-4 text-center border-atlas-success-soft bg-atlas-success-soft">
+              <p className="text-2xl font-bold text-atlas-success">{result.unique_count}</p>
+              <p className="text-xs text-atlas-success mt-1">Уникальных</p>
             </div>
-            <div className="card p-4 text-center border-amber-200 bg-amber-50">
-              <p className="text-2xl font-bold text-amber-700">{result.duplicate_count}</p>
-              <p className="text-xs text-amber-600 mt-1">Дубликатов</p>
+            <div className="card p-4 text-center border-atlas-accent-line bg-atlas-accent-soft">
+              <p className="text-2xl font-bold text-atlas-accent">{result.duplicate_count}</p>
+              <p className="text-xs text-atlas-accent mt-1">Дубликатов</p>
             </div>
           </div>
 
           {/* Per-file breakdown */}
           <div className="card p-4">
-            <h3 className="font-semibold text-sm text-gray-700 mb-3">Файлы</h3>
+            <h3 className="font-semibold text-sm text-atlas-ink-2 mb-3">Файлы</h3>
             <div className="space-y-2">
               {result.files.map((f, i) => (
                 <div key={i} className="flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2 min-w-0">
-                    <FileText size={14} className="text-indigo-400 shrink-0" />
-                    <span className="truncate text-gray-700">{f.name}</span>
+                    <FileText size={14} className="text-atlas-accent shrink-0" />
+                    <span className="truncate text-atlas-ink-2">{f.name}</span>
                   </div>
-                  <span className="text-gray-500 shrink-0 ml-2">{f.count} вопросов</span>
+                  <span className="text-atlas-ink-3 shrink-0 ml-2">{f.count} вопросов</span>
                 </div>
               ))}
             </div>
@@ -228,17 +228,17 @@ export default function Compare() {
 
           {/* Unique questions list */}
           <div className="card p-4">
-            <h3 className="font-semibold text-sm text-gray-700 mb-3">
+            <h3 className="font-semibold text-sm text-atlas-ink-2 mb-3">
               Уникальные вопросы ({result.unique_count})
             </h3>
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {result.unique_questions.map((q, i) => (
-                <div key={i} className="text-sm border-b border-gray-100 pb-2 last:border-0 last:pb-0">
+                <div key={i} className="text-sm border-b border-atlas-border pb-2 last:border-0 last:pb-0">
                   <div className="flex items-start gap-2">
-                    <span className="text-xs font-bold text-indigo-500 shrink-0 mt-0.5">{i + 1}</span>
+                    <span className="text-xs font-bold text-atlas-accent shrink-0 mt-0.5">{i + 1}</span>
                     <div className="min-w-0">
-                      <p className="text-gray-800">{q.text}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">из: {q.source}</p>
+                      <p className="text-atlas-ink">{q.text}</p>
+                      <p className="text-xs text-atlas-ink-3 mt-0.5">из: {q.source}</p>
                     </div>
                   </div>
                 </div>
@@ -286,9 +286,9 @@ export default function Compare() {
               </div>
             )
           ) : (
-            <div className="card p-5 border-green-200 bg-green-50 text-center">
-              <CheckCircle size={32} className="mx-auto text-green-500 mb-2" />
-              <p className="font-semibold text-green-800 mb-3">Тест успешно создан!</p>
+            <div className="card p-5 border-atlas-success-soft bg-atlas-success-soft text-center">
+              <CheckCircle size={32} className="mx-auto text-atlas-success mb-2" />
+              <p className="font-semibold text-atlas-success mb-3">Тест успешно создан!</p>
               <div className="flex gap-2 justify-center">
                 <button onClick={() => navigate(`/tests/${created}/edit`)} className="btn-secondary btn-sm">
                   Редактировать

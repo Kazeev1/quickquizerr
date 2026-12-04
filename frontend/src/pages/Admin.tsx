@@ -14,13 +14,15 @@ export default function Admin() {
   const [tab, setTab] = useState<Tab>('stats');
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="flex items-center gap-3 mb-6">
-        <Shield size={24} className="text-indigo-600" />
-        <h1 className="text-2xl font-bold">Панель администратора</h1>
+    <div className="screen-in container-atlas pt-9 pb-14">
+      <div className="flex justify-between items-end mb-6 flex-wrap gap-3.5">
+        <div>
+          <div className="eyebrow mb-2 flex items-center gap-1.5"><Shield size={12} /> Админ-панель</div>
+          <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0">Управление</h1>
+        </div>
       </div>
 
-      <div className="flex gap-2 mb-6 flex-wrap">
+      <div className="flex gap-0.5 mb-6 flex-wrap border-b border-atlas-border">
         {([
           ['stats', 'Статистика', BarChart3],
           ['users', 'Пользователи', Users],
@@ -32,13 +34,13 @@ export default function Admin() {
           <button
             key={key}
             onClick={() => setTab(key)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+            className={`flex items-center gap-2 px-3 py-2.5 -mb-px text-[13px] font-medium border-b transition-colors ${
               tab === key
-                ? 'bg-indigo-600 text-white'
-                : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                ? 'border-atlas-accent text-atlas-ink'
+                : 'border-transparent text-atlas-ink-3 hover:text-atlas-ink'
             }`}
           >
-            <Icon size={15} />
+            <Icon size={14} />
             {label}
           </button>
         ))}
@@ -55,24 +57,24 @@ export default function Admin() {
 }
 
 const ACTION_STYLES: Record<string, string> = {
-  login:              'bg-blue-100 text-blue-700',
-  register:           'bg-green-100 text-green-700',
-  create_test:        'bg-indigo-100 text-indigo-700',
-  upload_test:        'bg-purple-100 text-purple-700',
-  admin_block_user:   'bg-red-100 text-red-700',
-  admin_delete_user:  'bg-red-100 text-red-700',
+  login:              'bg-atlas-info-soft text-atlas-info',
+  register:           'bg-atlas-success-soft text-atlas-success',
+  create_test:        'bg-atlas-accent-soft text-atlas-accent',
+  upload_test:        'bg-atlas-info-soft text-atlas-info',
+  admin_block_user:   'bg-atlas-danger-soft text-atlas-danger',
+  admin_delete_user:  'bg-atlas-danger-soft text-atlas-danger',
   login_failed:       'bg-rose-100 text-rose-700',
   login_blocked:      'bg-rose-200 text-rose-800',
-  anon_take_test:     'bg-orange-100 text-orange-700',
-  anon_export:        'bg-amber-100 text-amber-700',
-  'explain.request':  'bg-violet-100 text-violet-700',
-  anon_explain_ai:    'bg-orange-100 text-orange-700',
+  anon_take_test:     'bg-atlas-accent-soft text-atlas-accent',
+  anon_export:        'bg-atlas-accent-soft text-atlas-accent',
+  'explain.request':  'bg-atlas-info-soft text-atlas-info',
+  anon_explain_ai:    'bg-atlas-accent-soft text-atlas-accent',
   'test.start':       'bg-sky-100 text-sky-700',
   'test.finish':      'bg-teal-100 text-teal-700',
   'question.ask':     'bg-fuchsia-100 text-fuchsia-700',
-  anon_question_ask:  'bg-orange-100 text-orange-700',
+  anon_question_ask:  'bg-atlas-accent-soft text-atlas-accent',
   'translate.request':'bg-cyan-100 text-cyan-700',
-  anon_translate:     'bg-orange-100 text-orange-700',
+  anon_translate:     'bg-atlas-accent-soft text-atlas-accent',
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -99,7 +101,7 @@ const ACTION_LABELS: Record<string, string> = {
 const ALL_ACTIONS = Object.keys(ACTION_LABELS);
 
 function ActionBadge({ action }: { action: string }) {
-  const style = ACTION_STYLES[action] || 'bg-gray-100 text-gray-700';
+  const style = ACTION_STYLES[action] || 'bg-atlas-surface-2 text-atlas-ink-2';
   const label = ACTION_LABELS[action] || action;
   return <span className={`badge ${style}`}>{label}</span>;
 }
@@ -119,37 +121,41 @@ function StatsTab() {
     <div>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
         {[
-          { label: 'Пользователей', value: stats.users, color: 'text-blue-600', bg: 'bg-blue-50', Icon: Users },
-          { label: 'Тестов', value: stats.tests, color: 'text-indigo-600', bg: 'bg-indigo-50', Icon: BookOpen },
-          { label: 'Прохождений', value: stats.results, color: 'text-green-600', bg: 'bg-green-50', Icon: CheckCircle },
+          { label: 'Пользователей', value: stats.users, color: 'text-atlas-info', bg: 'bg-atlas-info-soft', Icon: Users },
+          { label: 'Тестов', value: stats.tests, color: 'text-atlas-accent', bg: 'bg-atlas-accent-soft', Icon: BookOpen },
+          { label: 'Прохождений', value: stats.results, color: 'text-atlas-success', bg: 'bg-atlas-success-soft', Icon: CheckCircle },
         ].map(({ label, value, color, bg, Icon }) => (
-          <div key={label} className={`card p-5 ${bg}`}>
-            <Icon size={24} className={`mb-2 ${color}`} />
-            <div className={`text-3xl font-bold ${color}`}>{value}</div>
-            <div className="text-sm text-gray-600 mt-1">{label}</div>
+          <div key={label} className="card p-5">
+            <div className="flex items-center gap-1.5 text-atlas-ink-3">
+              <Icon size={13} className={color} />
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.08em]">{label}</span>
+            </div>
+            <div className={`metric text-[30px] mt-2 leading-none ${color}`}>{value}</div>
           </div>
         ))}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
         {[
-          { label: 'Ошибок ИИ', value: stats.aiErrors, color: 'text-red-600', bg: 'bg-red-50', Icon: XCircle },
-          { label: 'Действий анонимов', value: stats.anonActions ?? 0, color: 'text-orange-600', bg: 'bg-orange-50', Icon: UserX },
-          { label: 'Неудачных входов', value: stats.loginFailed ?? 0, color: 'text-rose-600', bg: 'bg-rose-50', Icon: ShieldAlert },
+          { label: 'Ошибок ИИ', value: stats.aiErrors, color: 'text-atlas-danger', bg: 'bg-atlas-danger-soft', Icon: XCircle },
+          { label: 'Действий анонимов', value: stats.anonActions ?? 0, color: 'text-atlas-accent', bg: 'bg-atlas-accent-soft', Icon: UserX },
+          { label: 'Неудачных входов', value: stats.loginFailed ?? 0, color: 'text-atlas-danger', bg: '', Icon: ShieldAlert },
         ].map(({ label, value, color, bg, Icon }) => (
-          <div key={label} className={`card p-5 ${bg}`}>
-            <Icon size={24} className={`mb-2 ${color}`} />
-            <div className={`text-3xl font-bold ${color}`}>{value}</div>
-            <div className="text-sm text-gray-600 mt-1">{label}</div>
+          <div key={label} className="card p-5">
+            <div className="flex items-center gap-1.5 text-atlas-ink-3">
+              <Icon size={13} className={color} />
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.08em]">{label}</span>
+            </div>
+            <div className={`metric text-[30px] mt-2 leading-none ${color}`}>{value}</div>
           </div>
         ))}
       </div>
 
       {stats.pending > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
+        <div className="bg-atlas-accent-soft border border-atlas-accent-line rounded-xl p-4 mb-6">
           <div className="flex items-center gap-2">
-            <AlertTriangle size={16} className="text-amber-600" />
-            <span className="text-amber-800 font-medium">
+            <AlertTriangle size={16} className="text-atlas-accent" />
+            <span className="text-atlas-accent font-medium">
               {stats.pending} вопросов ожидают проверки пользователями
             </span>
           </div>
@@ -160,16 +166,16 @@ function StatsTab() {
         <h2 className="font-semibold mb-4">Последние действия</h2>
         <div className="space-y-2">
           {stats.recentActivity.map((log: any) => (
-            <div key={log.id} className="flex items-center justify-between text-sm py-1.5 border-b dark:border-gray-700 last:border-0">
+            <div key={log.id} className="flex items-center justify-between text-sm py-1.5 border-b border-atlas-border last:border-0">
               <div className="flex items-center gap-3">
                 <ActionBadge action={log.action} />
                 {log.user_id == null
-                  ? <span className="text-orange-500 font-medium flex items-center gap-1"><UserX size={13} /> Аноним</span>
-                  : <span className="text-gray-600 dark:text-gray-300">{log.username || `#${log.user_id}`}</span>
+                  ? <span className="text-atlas-accent font-medium flex items-center gap-1"><UserX size={13} /> Аноним</span>
+                  : <span className="text-atlas-ink-2">{log.username || `#${log.user_id}`}</span>
                 }
-                {log.ip && <span className="text-gray-400 text-xs font-mono hidden sm:inline">{log.ip}</span>}
+                {log.ip && <span className="text-atlas-ink-3 text-xs font-mono hidden sm:inline">{log.ip}</span>}
               </div>
-              <span className="text-gray-400 text-xs shrink-0">{new Date(log.created_at).toLocaleString('ru-RU')}</span>
+              <span className="text-atlas-ink-3 text-xs shrink-0">{new Date(log.created_at).toLocaleString('ru-RU')}</span>
             </div>
           ))}
         </div>
@@ -214,23 +220,23 @@ function UsersTab() {
       {loading ? <LoadingSpinner /> : (
         <div className="card overflow-hidden overflow-x-auto">
           <table className="w-full text-sm min-w-[540px]">
-            <thead className="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700">
+            <thead className="bg-atlas-bg-elev border-b">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Пользователь</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Email</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Дата</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Статус</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Пользователь</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Email</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Дата</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Статус</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u.id} className="border-b dark:border-gray-700 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                  <td className="px-4 py-3 font-medium dark:text-gray-200">{u.username}</td>
-                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{u.email}</td>
-                  <td className="px-4 py-3 text-gray-400 dark:text-gray-500">{new Date(u.created_at).toLocaleDateString('ru-RU')}</td>
+                <tr key={u.id} className="border-b border-atlas-border last:border-0 hover:bg-atlas-bg-elev">
+                  <td className="px-4 py-3 font-medium">{u.username}</td>
+                  <td className="px-4 py-3 text-atlas-ink-3">{u.email}</td>
+                  <td className="px-4 py-3 text-atlas-ink-3">{new Date(u.created_at).toLocaleDateString('ru-RU')}</td>
                   <td className="px-4 py-3">
-                    <span className={`badge ${u.is_blocked ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                    <span className={`badge ${u.is_blocked ? 'bg-atlas-danger-soft text-atlas-danger' : 'bg-atlas-success-soft text-atlas-success'}`}>
                       {u.is_blocked ? 'Заблокирован' : 'Активен'}
                     </span>
                   </td>
@@ -291,26 +297,26 @@ function TestsTab() {
       {loading ? <LoadingSpinner /> : (
         <div className="card overflow-hidden overflow-x-auto">
           <table className="w-full text-sm min-w-[500px]">
-            <thead className="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700">
+            <thead className="bg-atlas-bg-elev border-b">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Название</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Автор</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Вопросов</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Статус</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Название</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Автор</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Вопросов</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Статус</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
               {tests.map((t) => (
-                <tr key={t.id} className="border-b dark:border-gray-700 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                <tr key={t.id} className="border-b border-atlas-border last:border-0 hover:bg-atlas-bg-elev">
                   <td className="px-4 py-3">
-                    <Link to={`/tests/${t.id}`} className="font-medium text-indigo-600 hover:underline">{t.title}</Link>
-                    {t.university && <p className="text-xs text-gray-400 dark:text-gray-500">{t.university}</p>}
+                    <Link to={`/tests/${t.id}`} className="font-medium text-atlas-accent hover:underline">{t.title}</Link>
+                    {t.university && <p className="text-xs text-atlas-ink-3">{t.university}</p>}
                   </td>
-                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{t.author_name}</td>
-                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{t.question_count}</td>
+                  <td className="px-4 py-3 text-atlas-ink-3">{t.author_name}</td>
+                  <td className="px-4 py-3 text-atlas-ink-3">{t.question_count}</td>
                   <td className="px-4 py-3">
-                    <span className={`badge ${t.is_blocked ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                    <span className={`badge ${t.is_blocked ? 'bg-atlas-danger-soft text-atlas-danger' : 'bg-atlas-success-soft text-atlas-success'}`}>
                       {t.is_blocked ? 'Заблокирован' : 'Активен'}
                     </span>
                   </td>
@@ -358,8 +364,8 @@ function AILogsTab() {
         <h2 className="font-semibold">Логи ИИ ({logs.length})</h2>
         {totalTokens > 0 && (
           <div className="card px-4 py-2 text-sm flex items-center gap-2">
-            <span className="text-gray-500">Всего токенов использовано:</span>
-            <span className="font-bold text-indigo-600">{totalTokens.toLocaleString('ru-RU')}</span>
+            <span className="text-atlas-ink-3">Всего токенов использовано:</span>
+            <span className="font-bold text-atlas-accent">{totalTokens.toLocaleString('ru-RU')}</span>
           </div>
         )}
       </div>
@@ -372,37 +378,37 @@ function AILogsTab() {
           return (
             <div key={log.id} className="card p-4 flex items-start gap-3">
               {log.status === 'success'
-                ? <CheckCircle size={16} className="text-green-500 mt-0.5 shrink-0" />
-                : <XCircle size={16} className="text-red-500 mt-0.5 shrink-0" />
+                ? <CheckCircle size={16} className="text-atlas-success mt-0.5 shrink-0" />
+                : <XCircle size={16} className="text-atlas-danger mt-0.5 shrink-0" />
               }
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-sm">{log.test_title || `Тест #${log.test_id}`}</span>
-                  <span className="text-xs text-gray-400 shrink-0">{new Date(log.created_at).toLocaleString('ru-RU')}</span>
+                  <span className="text-xs text-atlas-ink-3 shrink-0">{new Date(log.created_at).toLocaleString('ru-RU')}</span>
                 </div>
-                <p className="text-xs text-gray-500 mt-0.5">{log.username} · {log.status}</p>
+                <p className="text-xs text-atlas-ink-3 mt-0.5">{log.username} · {log.status}</p>
 
                 {tokens && (
                   <div className="flex gap-3 mt-1.5 flex-wrap">
-                    <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded">
+                    <span className="text-xs bg-atlas-info-soft text-atlas-info px-2 py-0.5 rounded">
                       Входящие: {tokens.prompt_tokens.toLocaleString('ru-RU')}
                     </span>
-                    <span className="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded">
+                    <span className="text-xs bg-atlas-info-soft text-atlas-info px-2 py-0.5 rounded">
                       Исходящие: {tokens.completion_tokens.toLocaleString('ru-RU')}
                     </span>
-                    <span className="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-medium">
+                    <span className="text-xs bg-atlas-accent-soft text-atlas-accent px-2 py-0.5 rounded font-medium">
                       Итого: {tokens.total_tokens.toLocaleString('ru-RU')} токенов
                     </span>
                   </div>
                 )}
 
                 {details.total && (
-                  <p className="text-xs text-gray-400 mt-1">
+                  <p className="text-xs text-atlas-ink-3 mt-1">
                     Извлечено вопросов: {details.total} · подтверждено: {details.confirmed} · на проверку: {details.pending}
                   </p>
                 )}
 
-                {log.error_message && <p className="text-xs text-red-600 mt-1">{log.error_message}</p>}
+                {log.error_message && <p className="text-xs text-atlas-danger mt-1">{log.error_message}</p>}
               </div>
             </div>
           );
@@ -482,33 +488,33 @@ function UserLogsTab() {
       {loading ? <LoadingSpinner /> : (
         <div className="card overflow-hidden overflow-x-auto">
           <table className="w-full text-sm min-w-[480px]">
-            <thead className="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700">
+            <thead className="bg-atlas-bg-elev border-b">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Пользователь</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Действие</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">IP</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-300">Дата</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Пользователь</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Действие</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">IP</th>
+                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Дата</th>
               </tr>
             </thead>
             <tbody>
               {logs.map((log) => (
                 <tr
                   key={log.id}
-                  className={`border-b dark:border-gray-700 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-700/30 ${
-                    log.user_id == null ? 'bg-orange-50/40 dark:bg-orange-900/10' : ''
+                  className={`border-b border-atlas-border last:border-0 hover:bg-atlas-bg-elev ${
+                    log.user_id == null ? 'bg-atlas-accent-soft' : ''
                   }`}
                 >
                   <td className="px-4 py-2">
                     {log.user_id == null
-                      ? <span className="flex items-center gap-1 text-orange-600 dark:text-orange-400 font-medium"><UserX size={13} /> Аноним</span>
-                      : <span className="dark:text-gray-300">{log.username || `#${log.user_id}`}</span>
+                      ? <span className="flex items-center gap-1 text-atlas-accent font-medium"><UserX size={13} /> Аноним</span>
+                      : <span className="">{log.username || `#${log.user_id}`}</span>
                     }
                   </td>
                   <td className="px-4 py-2">
                     <ActionBadge action={log.action} />
                   </td>
-                  <td className="px-4 py-2 text-gray-400 dark:text-gray-500 font-mono text-xs">{log.ip || '—'}</td>
-                  <td className="px-4 py-2 text-gray-400 dark:text-gray-500 text-xs">{new Date(log.created_at).toLocaleString('ru-RU')}</td>
+                  <td className="px-4 py-2 text-atlas-ink-3 font-mono text-xs">{log.ip || '—'}</td>
+                  <td className="px-4 py-2 text-atlas-ink-3 text-xs">{new Date(log.created_at).toLocaleString('ru-RU')}</td>
                 </tr>
               ))}
             </tbody>
@@ -604,7 +610,7 @@ function PatchNotesTab() {
               value={form.body}
               onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
             />
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-sm text-atlas-ink-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.is_visible}
@@ -624,22 +630,22 @@ function PatchNotesTab() {
       {loading ? <LoadingSpinner /> : (
         <div className="space-y-3">
           {notes.length === 0 && (
-            <div className="text-center py-12 text-gray-400">Патч-ноты не найдены</div>
+            <div className="text-center py-12 text-atlas-ink-3">Патч-ноты не найдены</div>
           )}
           {notes.map((note) => (
             <div key={note.id} className={`card p-4 ${!note.is_visible ? 'opacity-60' : ''}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
-                    <h3 className="font-medium text-gray-900 dark:text-gray-100">{note.title}</h3>
+                    <h3 className="font-medium text-atlas-ink">{note.title}</h3>
                     {!note.is_visible && (
-                      <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded">скрыто</span>
+                      <span className="text-xs bg-atlas-surface-2 text-atlas-ink-3 px-2 py-0.5 rounded">скрыто</span>
                     )}
                   </div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-1.5">
+                  <p className="text-sm text-atlas-ink-3 mb-1.5">
                     {new Date(note.published_at).toLocaleString('ru-RU')}
                   </p>
-                  <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed line-clamp-3">{note.body}</p>
+                  <p className="text-sm text-atlas-ink-2 whitespace-pre-wrap leading-relaxed line-clamp-3">{note.body}</p>
                 </div>
                 <div className="flex gap-1 shrink-0">
                   <button

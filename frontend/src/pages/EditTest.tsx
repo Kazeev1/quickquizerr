@@ -131,12 +131,12 @@ export default function EditTest() {
   };
 
   if (loading) return <LoadingSpinner label="Загрузка..." />;
-  if (error || !test) return <div className="max-w-xl mx-auto px-4 py-16 text-center"><p className="text-red-600">{error}</p></div>;
+  if (error || !test) return <div className="screen-in max-w-xl mx-auto px-4 py-16 text-center"><p className="text-atlas-danger">{error}</p></div>;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="screen-in max-w-3xl mx-auto px-4 py-8">
       <div className="flex items-center justify-between gap-3 mb-6">
-        <h1 className="text-xl sm:text-2xl font-bold">Редактирование теста</h1>
+        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Редактирование теста</h1>
         <Link to={`/tests/${id}`} className="btn-secondary btn-sm shrink-0">← К тесту</Link>
       </div>
 
@@ -165,12 +165,12 @@ export default function EditTest() {
 
       {/* Pending questions */}
       {pending.length > 0 && (
-        <div className="card p-5 mb-6 border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
+        <div className="card p-5 mb-6 border-atlas-accent-line bg-atlas-accent-soft">
           <div className="flex items-center gap-2 mb-4">
-            <AlertCircle size={18} className="text-amber-600 dark:text-amber-400" />
-            <h2 className="font-semibold text-amber-800 dark:text-amber-200">Вопросы для проверки ({pending.length})</h2>
+            <AlertCircle size={18} className="text-atlas-accent" />
+            <h2 className="font-semibold text-atlas-accent">Вопросы для проверки ({pending.length})</h2>
           </div>
-          <p className="text-sm text-amber-700 dark:text-amber-300 mb-4">ИИ не смог с уверенностью определить правильные ответы. Выберите их вручную.</p>
+          <p className="text-sm text-atlas-accent mb-4">ИИ не смог с уверенностью определить правильные ответы. Выберите их вручную.</p>
           <div className="space-y-4">
             {pending.map((pq) => (
               <PendingQuestionReview key={pq.id} pq={pq} questionType={meta.question_type} onResolve={resolvePending} onSkip={skipPending} />
@@ -181,45 +181,45 @@ export default function EditTest() {
 
       {/* Token usage */}
       {tokenUsage && (
-        <div className="card p-5 mb-6 border-violet-200 bg-violet-50 dark:bg-violet-900/20 dark:border-violet-800">
-          <h2 className="font-semibold text-violet-800 dark:text-violet-200 mb-3">Использование ИИ (GPT-6 Luna · GPT-6.2 Sol)</h2>
+        <div className="card p-5 mb-6 border-atlas-info-soft bg-atlas-info-soft">
+          <h2 className="font-semibold text-atlas-info mb-3">Использование ИИ (GPT-6 Luna · GPT-6.2 Sol)</h2>
           {tokenUsage.total_tokens > 0 ? (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
-                <div className="bg-white dark:bg-gray-800 rounded-lg p-3 text-center border border-violet-100 dark:border-violet-800">
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Входящие токены</p>
-                  <p className="font-bold text-gray-800 dark:text-gray-100">{tokenUsage.prompt_tokens.toLocaleString()}</p>
+                <div className="bg-atlas-surface rounded-lg p-3 text-center border border-atlas-info-soft">
+                  <p className="text-xs text-atlas-ink-3 mb-1">Входящие токены</p>
+                  <p className="font-bold text-atlas-ink">{tokenUsage.prompt_tokens.toLocaleString()}</p>
                 </div>
-                <div className="bg-white dark:bg-gray-800 rounded-lg p-3 text-center border border-violet-100 dark:border-violet-800">
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Исходящие токены</p>
-                  <p className="font-bold text-gray-800 dark:text-gray-100">{tokenUsage.completion_tokens.toLocaleString()}</p>
+                <div className="bg-atlas-surface rounded-lg p-3 text-center border border-atlas-info-soft">
+                  <p className="text-xs text-atlas-ink-3 mb-1">Исходящие токены</p>
+                  <p className="font-bold text-atlas-ink">{tokenUsage.completion_tokens.toLocaleString()}</p>
                 </div>
-                <div className="bg-white dark:bg-gray-800 rounded-lg p-3 text-center border border-violet-100 dark:border-violet-800">
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Всего токенов</p>
-                  <p className="font-bold text-violet-700 dark:text-violet-300">{tokenUsage.total_tokens.toLocaleString()}</p>
+                <div className="bg-atlas-surface rounded-lg p-3 text-center border border-atlas-info-soft">
+                  <p className="text-xs text-atlas-ink-3 mb-1">Всего токенов</p>
+                  <p className="font-bold text-atlas-info">{tokenUsage.total_tokens.toLocaleString()}</p>
                 </div>
               </div>
               {tokenUsage.by_model && (
                 <div className="flex flex-wrap gap-2 mb-3 text-xs">
-                  <span className="bg-white dark:bg-gray-800 border border-violet-100 dark:border-violet-800 rounded-lg px-3 py-1.5 text-gray-700 dark:text-gray-300">
+                  <span className="bg-atlas-surface border border-atlas-info-soft rounded-lg px-3 py-1.5 text-atlas-ink-2">
                     Luna (структура): <strong>{tokenUsage.by_model.luna.total_tokens.toLocaleString()}</strong> ток.
                   </span>
                   {tokenUsage.by_model.sol.total_tokens > 0 && (
-                    <span className="bg-white dark:bg-gray-800 border border-violet-100 dark:border-violet-800 rounded-lg px-3 py-1.5 text-gray-700 dark:text-gray-300">
+                    <span className="bg-atlas-surface border border-atlas-info-soft rounded-lg px-3 py-1.5 text-atlas-ink-2">
                       Sol (ответы): <strong>{tokenUsage.by_model.sol.total_tokens.toLocaleString()}</strong> ток.
                     </span>
                   )}
                 </div>
               )}
-              <div className="bg-white dark:bg-gray-800 rounded-lg px-4 py-2 border border-violet-100 dark:border-violet-800 text-sm flex flex-wrap gap-1">
-                <span className="text-gray-500 dark:text-gray-400">Стоимость:</span>
-                <span className="font-semibold text-gray-800 dark:text-gray-100">${tokenUsage.cost_usd.toFixed(6)}</span>
-                <span className="text-gray-400">·</span>
-                <span className="font-semibold text-gray-800 dark:text-gray-100">{tokenUsage.cost_kzt.toFixed(4)} ₸</span>
+              <div className="bg-atlas-surface rounded-lg px-4 py-2 border border-atlas-info-soft text-sm flex flex-wrap gap-1">
+                <span className="text-atlas-ink-3">Стоимость:</span>
+                <span className="font-semibold text-atlas-ink">${tokenUsage.cost_usd.toFixed(6)}</span>
+                <span className="text-atlas-ink-3">·</span>
+                <span className="font-semibold text-atlas-ink">{tokenUsage.cost_kzt.toFixed(4)} ₸</span>
               </div>
             </>
           ) : (
-            <p className="text-sm text-violet-600 dark:text-violet-300">Тест был загружен до добавления трекинга токенов — данные недоступны для старых тестов.</p>
+            <p className="text-sm text-atlas-info">Тест был загружен до добавления трекинга токенов — данные недоступны для старых тестов.</p>
           )}
         </div>
       )}
@@ -247,7 +247,7 @@ export default function EditTest() {
       </div>
 
       {questions.length === 0 && pending.length === 0 && (
-        <div className="card p-8 text-center text-gray-400">
+        <div className="card p-8 text-center text-atlas-ink-3">
           <p>Нет вопросов. Нажмите «Добавить вопрос».</p>
         </div>
       )}
@@ -291,9 +291,9 @@ function EditableQuestion({ index, question, questionType, onSave, onDelete }: {
   };
 
   return (
-    <div className={`card p-4 ${dirty ? 'ring-2 ring-indigo-300' : ''}`}>
+    <div className={`card p-4 ${dirty ? 'ring-2 ring-atlas-accent-line' : ''}`}>
       <div className="flex items-start gap-2">
-        <span className="bg-gray-100 text-gray-600 text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center shrink-0">{index + 1}</span>
+        <span className="bg-atlas-surface-2 text-atlas-ink-2 text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center shrink-0">{index + 1}</span>
         <textarea
           className="input text-sm resize-none flex-1"
           rows={2}
@@ -301,10 +301,10 @@ function EditableQuestion({ index, question, questionType, onSave, onDelete }: {
           onChange={(e) => update({ text: e.target.value })}
         />
         <div className="flex gap-1 shrink-0">
-          <button onClick={() => setExpanded(!expanded)} className="p-1 text-gray-400 hover:text-gray-600">
+          <button onClick={() => setExpanded(!expanded)} className="p-1 text-atlas-ink-3 hover:text-atlas-ink-2">
             {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </button>
-          <button onClick={onDelete} className="p-1 text-red-400 hover:text-red-600">
+          <button onClick={onDelete} className="p-1 text-atlas-danger hover:text-atlas-danger">
             <Trash2 size={16} />
           </button>
         </div>
@@ -317,7 +317,7 @@ function EditableQuestion({ index, question, questionType, onSave, onDelete }: {
               <button
                 onClick={() => toggleCorrect(oi)}
                 className={`w-5 h-5 rounded${questionType === 'single' ? '-full' : ''} border-2 flex items-center justify-center shrink-0 transition-colors ${
-                  q.correct_answers.includes(oi) ? 'bg-green-500 border-green-500 text-white' : 'border-gray-300'
+                  q.correct_answers.includes(oi) ? 'bg-atlas-success border-atlas-success text-white' : 'border-atlas-border-strong'
                 }`}
               >
                 {q.correct_answers.includes(oi) && <CheckCircle size={12} />}
@@ -336,7 +336,7 @@ function EditableQuestion({ index, question, questionType, onSave, onDelete }: {
                   const opts = q.options.filter((_, i) => i !== oi);
                   const ca = q.correct_answers.filter((ca) => ca !== oi).map((ca) => ca > oi ? ca - 1 : ca);
                   update({ options: opts, correct_answers: ca.length ? ca : [0] });
-                }} className="text-gray-400 hover:text-red-500">
+                }} className="text-atlas-ink-3 hover:text-atlas-danger">
                   <X size={14} />
                 </button>
               )}
@@ -344,7 +344,7 @@ function EditableQuestion({ index, question, questionType, onSave, onDelete }: {
           ))}
           <div className="flex gap-2 pt-1">
             {q.options.length < 8 && (
-              <button onClick={() => update({ options: [...q.options, ''] })} className="text-xs text-indigo-600 hover:underline">
+              <button onClick={() => update({ options: [...q.options, ''] })} className="text-xs text-atlas-accent hover:underline">
                 + Добавить вариант
               </button>
             )}
@@ -388,9 +388,9 @@ function PendingQuestionReview({ pq, questionType, onResolve, onSkip }: {
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg p-4 border border-amber-200 dark:border-amber-800">
-      <p className="font-medium text-sm text-gray-800 dark:text-gray-100 mb-3">{pq.text}</p>
-      <p className="text-xs text-gray-400 dark:text-gray-500 mb-2">Уверенность ИИ: {Math.round(pq.confidence)}%</p>
+    <div className="bg-atlas-surface rounded-lg p-4 border border-atlas-accent-line">
+      <p className="font-medium text-sm text-atlas-ink mb-3">{pq.text}</p>
+      <p className="text-xs text-atlas-ink-3 mb-2">Уверенность ИИ: {Math.round(pq.confidence)}%</p>
       <div className="space-y-1.5 mb-3">
         {pq.options.map((opt, oi) => (
           <button
@@ -399,8 +399,8 @@ function PendingQuestionReview({ pq, questionType, onResolve, onSkip }: {
             disabled={busy}
             className={`w-full text-left text-sm px-3 py-2 rounded border transition-colors ${
               selected.includes(oi)
-                ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/40 dark:text-indigo-200'
-                : 'border-gray-200 dark:border-gray-600 hover:border-indigo-300 dark:text-gray-200'
+                ? 'border-atlas-accent bg-atlas-accent-soft'
+                : 'border-atlas-border hover:border-atlas-accent-line'
             }`}
           >
             {opt}

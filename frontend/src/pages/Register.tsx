@@ -1,7 +1,8 @@
 import { useState, FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import AuthLayout from '../components/AuthLayout';
 
 export default function Register() {
   const { register, loading } = useAuth();
@@ -24,78 +25,39 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-64px)] flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <BookOpen size={40} className="mx-auto text-indigo-600 mb-3" />
-          <h1 className="text-2xl font-bold">Регистрация</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">Создайте аккаунт Quizify</p>
-        </div>
+    <AuthLayout>
+      <div className="eyebrow mb-3.5">Регистрация</div>
+      <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-2.5">
+        Создайте <em className="text-atlas-ink-2">аккаунт.</em>
+      </h1>
+      <p className="text-[13.5px] text-atlas-ink-3 mb-8 leading-[1.55]">Аккаунт Atlas бесплатный. Email нужно будет подтвердить.</p>
 
-        <div className="card p-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {error && (
-              <div className="alert-error">{error}</div>
-            )}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Имя пользователя</label>
-              <input
-                type="text"
-                className="input"
-                value={form.username}
-                onChange={set('username')}
-                required
-                autoFocus
-                placeholder="Ваше имя"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-              <input
-                type="email"
-                className="input"
-                value={form.email}
-                onChange={set('email')}
-                required
-                placeholder="your@email.com"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Пароль</label>
-              <input
-                type="password"
-                className="input"
-                value={form.password}
-                onChange={set('password')}
-                required
-                minLength={6}
-                placeholder="Минимум 6 символов"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Подтверждение пароля</label>
-              <input
-                type="password"
-                className="input"
-                value={form.confirm_password}
-                onChange={set('confirm_password')}
-                required
-                placeholder="Повторите пароль"
-              />
-            </div>
-            <button type="submit" className="btn-primary w-full justify-center" disabled={loading}>
-              {loading ? 'Регистрация...' : 'Создать аккаунт'}
-            </button>
-          </form>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+        {error && <div className="alert-error">{error}</div>}
+        <div>
+          <label className="block text-xs font-medium mb-1.5">Имя пользователя</label>
+          <input type="text" className="input" value={form.username} onChange={set('username')} required autoFocus placeholder="Ваше имя" />
         </div>
+        <div>
+          <label className="block text-xs font-medium mb-1.5">Email</label>
+          <input type="email" className="input" value={form.email} onChange={set('email')} required placeholder="you@university.ru" />
+        </div>
+        <div>
+          <label className="block text-xs font-medium mb-1.5">Пароль</label>
+          <input type="password" className="input" value={form.password} onChange={set('password')} required minLength={6} placeholder="Минимум 6 символов" />
+        </div>
+        <div>
+          <label className="block text-xs font-medium mb-1.5">Подтверждение пароля</label>
+          <input type="password" className="input" value={form.confirm_password} onChange={set('confirm_password')} required placeholder="Повторите пароль" />
+        </div>
+        <button type="submit" className="btn-primary btn-lg w-full justify-center mt-1.5" disabled={loading}>
+          {loading ? 'Регистрация...' : <>Создать аккаунт <ArrowRight size={14} /></>}
+        </button>
+      </form>
 
-        <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-4">
-          Уже есть аккаунт?{' '}
-          <Link to="/login" className="text-indigo-600 font-medium hover:underline">
-            Войти
-          </Link>
-        </p>
-      </div>
-    </div>
+      <p className="mt-6 text-[13px] text-atlas-ink-3 text-center">
+        Уже есть аккаунт? <Link to="/login" className="link">Войти</Link>
+      </p>
+    </AuthLayout>
   );
 }

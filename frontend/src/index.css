@@ -1,81 +1,225 @@
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ── Atlas design tokens ───────────────────────────────── */
+:root {
+  /* Light */
+  --bg:            #f6f4ee;
+  --bg-elev:       #efece4;
+  --surface:       #ffffff;
+  --surface-2:     #f6f4ee;
+  --surface-3:     #ece9df;
+  --border:        #e2ddd0;
+  --border-strong: #c9c3b3;
+  --border-faint:  #ece9df;
+
+  --ink:           #15140f;
+  --ink-2:         #4a4940;
+  --ink-3:         #6f6e64;
+  --muted:         #8a8980;
+
+  --accent:        #a66f2b;
+  --accent-2:      #8a5a1f;
+  --accent-soft:   rgba(166,111,43,0.10);
+  --accent-line:   rgba(166,111,43,0.30);
+  --accent-ink:    #fffaf2;
+
+  --success:       #3a8a55;
+  --success-soft:  rgba(58,138,85,0.10);
+  --danger:        #b8424a;
+  --danger-soft:   rgba(184,66,74,0.10);
+  --info:          #3866a8;
+  --info-soft:     rgba(56,102,168,0.10);
+
+  --shadow-1:      0 1px 0 rgba(255,255,255,0.5) inset, 0 1px 2px rgba(30,25,15,0.06);
+  --shadow-2:      0 1px 0 rgba(255,255,255,0.6) inset, 0 8px 28px -10px rgba(30,25,15,0.18);
+}
+
+.dark {
+  --bg:            #0b0c0f;
+  --bg-elev:       #0f1014;
+  --surface:       #15161b;
+  --surface-2:     #1c1e24;
+  --surface-3:     #232530;
+  --border:        #25272e;
+  --border-strong: #353842;
+  --border-faint:  #1c1d22;
+
+  --ink:           #ecebe6;
+  --ink-2:         #b6b6b0;
+  --ink-3:         #84847f;
+  --muted:         #5d5d5a;
+
+  --accent:        #d6a878;
+  --accent-2:      #e7c39c;
+  --accent-soft:   rgba(214,168,120,0.10);
+  --accent-line:   rgba(214,168,120,0.32);
+  --accent-ink:    #1a1408;
+
+  --success:       #82c096;
+  --success-soft:  rgba(130,192,150,0.12);
+  --danger:        #e0727a;
+  --danger-soft:   rgba(224,114,122,0.12);
+  --info:          #87a5d4;
+  --info-soft:     rgba(135,165,212,0.12);
+
+  --shadow-1:      0 1px 0 rgba(255,255,255,0.03) inset, 0 1px 2px rgba(0,0,0,0.4);
+  --shadow-2:      0 1px 0 rgba(255,255,255,0.03) inset, 0 8px 24px -8px rgba(0,0,0,0.6);
+  color-scheme: dark;
+}
+
 @layer base {
+  html { background: var(--bg); }
   body {
-    @apply bg-gray-50 text-gray-900 antialiased dark:bg-gray-900 dark:text-gray-100;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Geist, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "ss01", "cv11";
+  }
+  h1, h2 {
+    font-family: Newsreader, "Times New Roman", serif;
+    font-weight: 400 !important;
+    letter-spacing: -0.015em;
   }
   label {
-    @apply dark:text-gray-300;
+    color: var(--ink-2);
   }
   select option {
-    @apply dark:bg-gray-700;
+    background: var(--surface);
+    color: var(--ink);
   }
+  ::selection { background: var(--accent-soft); color: var(--accent); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
 }
 
 @layer components {
+  /* Buttons */
   .btn {
-    @apply inline-flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap select-none
+           border border-transparent transition-colors disabled:opacity-45 disabled:cursor-not-allowed
+           focus:outline-none focus-visible:ring-2 focus-visible:ring-atlas-accent-line active:translate-y-px;
   }
   .btn-primary {
-    @apply btn bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-600;
+    @apply btn bg-atlas-accent text-atlas-accent-ink border-atlas-accent;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.15) inset, 0 1px 2px rgba(0,0,0,0.25);
   }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
   .btn-secondary {
-    @apply btn bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-indigo-500
-           dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600;
+    @apply btn bg-transparent text-atlas-ink-2 border-atlas-border;
   }
+  .btn-secondary:hover:not(:disabled) { background: var(--surface); color: var(--ink); border-color: var(--border-strong); }
+  .btn-ghost {
+    @apply btn bg-transparent text-atlas-ink-2 px-2.5 py-1.5;
+  }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface); color: var(--ink); }
   .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-700 focus:ring-red-500;
+    @apply btn bg-atlas-danger-soft text-atlas-danger;
   }
+  .btn-danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
   .btn-sm {
-    @apply px-3 py-1.5 text-sm;
+    @apply px-2.5 py-1.5 text-xs gap-1.5;
   }
+  .btn-lg {
+    @apply px-5 py-3 text-sm gap-2.5;
+  }
+
+  /* Inputs */
   .input {
-    @apply w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent
-           dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400;
+    @apply w-full px-3 py-2.5 rounded-lg text-[13.5px] bg-atlas-surface-2 border border-atlas-border text-atlas-ink
+           placeholder:text-atlas-muted transition-colors focus:outline-none focus:border-atlas-accent-line focus:bg-atlas-surface;
   }
+  textarea.input { line-height: 1.5; }
+  select.input {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 32px;
+  }
+
+  /* Surfaces */
   .card {
-    @apply bg-white rounded-xl shadow-sm border border-gray-200
-           dark:bg-gray-800 dark:border-gray-700;
+    @apply rounded-xl bg-atlas-surface border border-atlas-border;
   }
   .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+    @apply inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10.5px] font-medium uppercase tracking-[0.08em];
   }
+  .chip {
+    @apply badge bg-atlas-surface-2 text-atlas-ink-2 border border-atlas-border;
+  }
+  .chip-accent { @apply badge bg-atlas-accent-soft text-atlas-accent border border-atlas-accent-line; }
+  .chip-success { @apply badge bg-atlas-success-soft text-atlas-success; }
+  .chip-danger { @apply badge bg-atlas-danger-soft text-atlas-danger; }
+  .chip-info { @apply badge bg-atlas-info-soft text-atlas-info; }
+
   .num-badge {
-    @apply bg-gray-100 text-gray-600 rounded-full w-6 h-6 flex items-center justify-center shrink-0 text-xs font-medium
-           dark:bg-gray-700 dark:text-gray-300;
+    @apply w-6 h-6 flex items-center justify-center shrink-0 rounded-md font-mono text-[11px] font-medium
+           bg-atlas-surface-2 text-atlas-ink-2 border border-atlas-border;
   }
   .alert-error {
-    @apply bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3
-           dark:bg-red-900/30 dark:border-red-800 dark:text-red-400;
+    @apply text-sm rounded-lg px-4 py-3 bg-atlas-danger-soft text-atlas-danger border border-atlas-danger-soft;
   }
   .alert-warning {
-    @apply bg-amber-50 border border-amber-200 rounded-xl p-4
-           dark:bg-amber-900/20 dark:border-amber-800;
+    @apply rounded-xl p-4 bg-atlas-accent-soft border border-atlas-accent-line;
   }
   .divider {
-    @apply border-t border-gray-200 dark:border-gray-700;
+    @apply border-t border-atlas-border;
+  }
+
+  /* Type */
+  .h-display { @apply font-display font-normal text-[38px] leading-[1.04] tracking-[-0.02em] sm:text-[56px]; }
+  .eyebrow {
+    @apply font-mono uppercase text-[11px] tracking-[0.14em] font-medium text-atlas-ink-3;
+  }
+  .metric { @apply font-mono; font-feature-settings: "ss01", "tnum"; }
+
+  .container-atlas { @apply max-w-[1240px] mx-auto px-[18px] sm:px-8 w-full; }
+
+  .row-link {
+    @apply block rounded-xl bg-atlas-surface border border-atlas-border transition-colors cursor-pointer
+           hover:border-atlas-border-strong hover:bg-atlas-bg-elev;
+  }
+  .link { @apply text-atlas-accent hover:text-atlas-accent-2 hover:underline underline-offset-[3px]; }
+  .kbd {
+    @apply inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 font-mono text-[10.5px] rounded
+           text-atlas-ink-2 bg-atlas-surface-2 border border-atlas-border border-b-2;
   }
 }
 
 @layer utilities {
   .text-muted {
-    @apply text-gray-500 dark:text-gray-400;
+    color: var(--ink-3);
   }
   .text-secondary {
-    @apply text-gray-600 dark:text-gray-400;
+    color: var(--ink-2);
   }
   .text-body {
-    @apply text-gray-700 dark:text-gray-300;
+    color: var(--ink-2);
   }
   .bg-subtle {
-    @apply bg-gray-50 dark:bg-gray-900;
+    background: var(--bg);
   }
   .bg-inner {
-    @apply bg-gray-100 dark:bg-gray-700;
+    background: var(--surface-2);
   }
   .border-subtle {
-    @apply border-gray-200 dark:border-gray-700;
+    border-color: var(--border);
   }
+  .screen-in { animation: screen-in .28s ease-out both; }
+}
+
+@keyframes screen-in {
+  from { transform: translateY(4px); opacity: .6; }
+  to   { transform: translateY(0); opacity: 1; }
 }

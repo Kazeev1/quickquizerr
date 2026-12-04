@@ -279,14 +279,14 @@ export default function TakeTest() {
   if (loading) return <LoadingSpinner label="Загрузка теста..." />;
   if (error) return (
     <div className="max-w-2xl mx-auto px-4 py-16 text-center">
-      <AlertCircle size={48} className="mx-auto text-red-400 mb-4" />
-      <p className="text-red-600">{error}</p>
+      <AlertCircle size={48} className="mx-auto text-atlas-danger mb-4" />
+      <p className="text-atlas-danger">{error}</p>
       <Link to={`/tests/${id}`} className="btn-secondary mt-4">Назад</Link>
     </div>
   );
   if (!test || questions.length === 0) return (
     <div className="max-w-xl mx-auto px-4 py-16 text-center">
-      <p className="text-gray-500">В тесте нет вопросов</p>
+      <p className="text-atlas-ink-3">В тесте нет вопросов</p>
       <Link to={`/tests/${id}`} className="btn-secondary mt-4">Назад</Link>
     </div>
   );
@@ -300,65 +300,65 @@ export default function TakeTest() {
   const currentTransLoading = transLoading[current];
 
   return (
-    <div className="max-w-2xl mx-auto px-3 sm:px-4 py-5 sm:py-8">
+    <div className="screen-in max-w-[760px] mx-auto px-[18px] sm:px-8 py-6 sm:py-9">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h1 className="font-semibold text-gray-900 dark:text-gray-100 truncate max-w-[180px] sm:max-w-xs">{test.title}</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+      <div className="flex items-end justify-between gap-4 mb-4">
+        <div className="min-w-0">
+          <div className="eyebrow mb-1.5">
             {mode === 'exam' ? 'Режим экзамена' : mode === 'sprint' ? 'Быстрый тест' : 'Обучение'} · {questions.length} вопросов
-          </p>
+          </div>
+          <h1 className="text-[20px] sm:text-[24px] leading-tight text-atlas-ink truncate">{test.title}</h1>
         </div>
-        <div className="flex items-center gap-1.5 bg-gray-100 dark:bg-gray-700 rounded-lg px-3 py-1.5 text-sm font-mono font-medium text-gray-700 dark:text-gray-300">
-          <Clock size={14} />
+        <div className="flex items-center gap-1.5 shrink-0 rounded-lg px-3 py-1.5 border border-atlas-border bg-atlas-surface metric text-[13px] text-atlas-ink-2">
+          <Clock size={13} className="text-atlas-accent" />
           {formatTime(elapsed)}
         </div>
       </div>
 
       {/* Progress bar */}
-      <div className="h-2 bg-gray-200 dark:bg-gray-700 rounded-full mb-6">
-        <div className="h-2 bg-indigo-500 rounded-full transition-all duration-300" style={{ width: `${progress}%` }} />
+      <div className="h-[3px] bg-atlas-surface-3 rounded-full mb-6 overflow-hidden">
+        <div className="h-full bg-atlas-accent rounded-full transition-all duration-300" style={{ width: `${progress}%` }} />
       </div>
 
       {/* Question card */}
       <div className={`card p-4 sm:p-6 mb-4 transition-colors duration-300 ${
         isConfirmed
           ? currentIsCorrect
-            ? 'ring-2 ring-green-400'
-            : 'ring-2 ring-red-400'
+            ? 'ring-2 ring-atlas-success'
+            : 'ring-2 ring-atlas-danger'
           : ''
       }`}>
-        <div className="flex items-start gap-3 mb-5">
-          <span className="bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-bold rounded-full w-8 h-8 flex items-center justify-center shrink-0 text-sm">
-            {current + 1}
-          </span>
-          <p className="text-gray-900 dark:text-gray-100 font-medium leading-relaxed">{q.text}</p>
+        <div className="mb-5">
+          <div className="font-mono text-[11px] tracking-[0.1em] text-atlas-muted mb-2">
+            ВОПРОС <span className="text-atlas-accent">{String(current + 1).padStart(2, '0')}</span> / {String(questions.length).padStart(2, '0')}
+          </div>
+          <p className="font-display text-[19px] sm:text-[22px] leading-[1.35] tracking-[-0.01em] text-atlas-ink">{q.text}</p>
         </div>
 
-        <p className="text-xs text-gray-500 dark:text-gray-300 mb-3 pl-0 sm:pl-11">
+        <p className="text-xs text-atlas-ink-3 mb-3">
           {isMultiple ? 'Выберите все правильные ответы' : 'Выберите один правильный ответ'}
         </p>
 
-        <div className="space-y-2 pl-0 sm:pl-11">
+        <div className="space-y-2">
           {q.options.map((opt, oi) => {
             const isSel = selected.includes(oi);
             const isCorrectOpt = q.correct_answers.includes(oi);
 
-            let optClass = 'border-gray-200 dark:border-gray-600 hover:border-indigo-300 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer dark:text-gray-200';
+            let optClass = 'border-atlas-border hover:border-atlas-accent-line hover:bg-atlas-bg-elev cursor-pointer';
             let icon = null;
 
             if (isConfirmed) {
               if (isCorrectOpt) {
-                optClass = 'border-green-500 bg-green-50 text-green-900 dark:bg-green-900/30 dark:text-green-300 dark:border-green-600 cursor-default';
-                icon = <CheckCircle size={16} className="text-green-500 shrink-0" />;
+                optClass = 'border-atlas-success bg-atlas-success-soft text-atlas-success cursor-default';
+                icon = <CheckCircle size={16} className="text-atlas-success shrink-0" />;
               } else if (isSel && !isCorrectOpt) {
-                optClass = 'border-red-400 bg-red-50 text-red-900 dark:bg-red-900/30 dark:text-red-300 dark:border-red-600 cursor-default';
-                icon = <XCircle size={16} className="text-red-400 shrink-0" />;
+                optClass = 'border-atlas-danger bg-atlas-danger-soft text-atlas-danger cursor-default';
+                icon = <XCircle size={16} className="text-atlas-danger shrink-0" />;
               } else {
-                optClass = 'border-gray-100 dark:border-gray-700 text-gray-500 dark:text-gray-300 cursor-default';
+                optClass = 'border-atlas-border text-atlas-ink-3 cursor-default';
               }
             } else if (isSel) {
-              optClass = 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-900/40 dark:text-indigo-200 cursor-pointer';
+              optClass = 'border-atlas-accent bg-atlas-accent-soft text-atlas-accent cursor-pointer';
             }
 
             return (
@@ -366,19 +366,19 @@ export default function TakeTest() {
                 key={oi}
                 onClick={() => toggle(oi)}
                 disabled={isConfirmed}
-                className={`w-full text-left px-4 py-3 rounded-lg border-2 transition-all text-sm flex items-center gap-2 ${optClass}`}
+                className={`w-full text-left px-4 py-3 rounded-lg border transition-colors text-sm flex items-center gap-3 ${optClass}`}
               >
                 {!isConfirmed && (
-                  <span className={`inline-flex items-center justify-center w-5 h-5 rounded${isMultiple ? '' : '-full'} border-2 shrink-0 transition-colors ${
-                    isSel ? 'border-indigo-500 bg-indigo-500' : 'border-gray-300'
+                  <span className={`inline-flex items-center justify-center w-4 h-4 rounded${isMultiple ? '' : '-full'} border-[1.5px] shrink-0 transition-colors ${
+                    isSel ? 'border-atlas-accent bg-atlas-accent' : 'border-atlas-border-strong'
                   }`}>
-                    {isSel && <span className="w-2 h-2 bg-white rounded-full block" />}
+                    {isSel && <span className="w-1.5 h-1.5 bg-atlas-accent-ink rounded-full block" />}
                   </span>
                 )}
                 {isConfirmed && icon}
                 <span className="flex-1">{opt}</span>
                 {isConfirmed && isCorrectOpt && (
-                  <span className="text-xs font-semibold text-green-600 ml-auto shrink-0">Правильно</span>
+                  <span className="text-xs font-semibold text-atlas-success ml-auto shrink-0">Правильно</span>
                 )}
               </button>
             );
@@ -387,18 +387,18 @@ export default function TakeTest() {
 
         {/* Ask question button — available before confirmation, not in exam mode */}
         {mode !== 'exam' && (
-          <div className="mt-4 ml-0 sm:ml-11">
+          <div className="mt-4">
             {!currentAsk?.open ? (
               <button
                 onClick={() => openAsk(current)}
-                className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400 transition-colors"
+                className="flex items-center gap-1.5 text-sm text-atlas-ink-3 hover:text-atlas-accent-2 transition-colors"
               >
                 <MessageCircleQuestion size={15} />
                 Задать вопрос
               </button>
             ) : (
-              <div className="bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300 mb-2">
+              <div className="bg-atlas-bg-elev border border-atlas-border rounded-lg p-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-atlas-ink-2 mb-2">
                   <MessageCircleQuestion size={13} />
                   Задайте вопрос по теме
                 </div>
@@ -424,12 +424,12 @@ export default function TakeTest() {
                   </div>
                 ) : (
                   <div>
-                    <p className="text-sm text-gray-700 dark:text-gray-200 leading-relaxed">{currentAsk.response}</p>
+                    <p className="text-sm text-atlas-ink-2 leading-relaxed">{currentAsk.response}</p>
                     <button
                       onClick={() =>
                         setAskStates((s) => ({ ...s, [current]: { open: true, input: '', loading: false, response: null } }))
                       }
-                      className="text-xs text-indigo-500 hover:text-indigo-700 mt-2"
+                      className="text-xs text-atlas-accent hover:text-atlas-accent-2 mt-2"
                     >
                       Задать ещё вопрос
                     </button>
@@ -442,8 +442,8 @@ export default function TakeTest() {
 
         {/* Feedback banner (normal/sprint mode) */}
         {isConfirmed && (
-          <div className={`mt-4 ml-0 sm:ml-11 flex items-center gap-2 text-sm font-medium rounded-lg px-4 py-2.5 ${
-            currentIsCorrect ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300'
+          <div className={`mt-4 flex items-center gap-2 text-sm font-medium rounded-lg px-4 py-2.5 ${
+            currentIsCorrect ? 'bg-atlas-success-soft text-atlas-success' : 'bg-atlas-danger-soft text-atlas-danger'
           }`}>
             {currentIsCorrect
               ? <><CheckCircle size={16} /> Верно! Отличная работа.</>
@@ -454,12 +454,12 @@ export default function TakeTest() {
 
         {/* AI Explanation block (after confirming) */}
         {isConfirmed && (
-          <div className="mt-3 ml-0 sm:ml-11">
+          <div className="mt-3">
             {!explanations[current] ? (
               <button
                 onClick={() => fetchExplanation(current)}
                 disabled={loadingExplain[current]}
-                className="flex items-center gap-2 text-sm text-indigo-600 hover:text-indigo-800 font-medium transition-colors"
+                className="flex items-center gap-2 text-sm text-atlas-accent hover:text-atlas-accent-2 font-medium transition-colors"
               >
                 {loadingExplain[current]
                   ? <><Loader2 size={15} className="animate-spin" /> Генерирую объяснение...</>
@@ -467,14 +467,14 @@ export default function TakeTest() {
                 }
               </button>
             ) : (
-              <div className="bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800 rounded-lg px-4 py-3 text-sm text-indigo-900 dark:text-indigo-200 leading-relaxed">
+              <div className="bg-atlas-bg-elev border border-atlas-border rounded-lg px-4 py-3 text-sm text-atlas-ink-2 leading-relaxed">
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-400">
+                  <div className="flex items-center gap-1.5 font-semibold text-atlas-accent">
                     <Lightbulb size={14} /> Объяснение
                   </div>
                   {/* Translation buttons */}
                   <div className="flex items-center gap-1">
-                    <Languages size={13} className="text-indigo-400 mr-0.5" />
+                    <Languages size={13} className="text-atlas-accent mr-0.5" />
                     {(['RU', 'KZ', 'EN'] as TranslationLang[]).map((lang) => (
                       <button
                         key={lang}
@@ -482,8 +482,8 @@ export default function TakeTest() {
                         disabled={!!currentTransLoading}
                         className={`text-xs px-2 py-0.5 rounded font-medium transition-colors ${
                           currentActiveLang === lang
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-800'
+                            ? 'bg-atlas-accent text-atlas-accent-ink'
+                            : 'bg-atlas-accent-soft text-atlas-accent hover:bg-atlas-accent-soft'
                         }`}
                       >
                         {currentTransLoading === lang ? <Loader2 size={10} className="animate-spin inline" /> : lang}
@@ -492,7 +492,7 @@ export default function TakeTest() {
                     {currentActiveLang !== 'original' && (
                       <button
                         onClick={() => setActiveLang((a) => ({ ...a, [current]: 'original' }))}
-                        className="text-xs px-1.5 py-0.5 rounded text-gray-400 hover:text-gray-600 transition-colors"
+                        className="text-xs px-1.5 py-0.5 rounded text-atlas-ink-3 hover:text-atlas-ink-2 transition-colors"
                         title="Показать оригинал"
                       >
                         ↩
@@ -500,7 +500,7 @@ export default function TakeTest() {
                     )}
                   </div>
                 </div>
-                <p>{explanationText}</p>
+                <p className="font-display italic text-[15px] leading-[1.6]">{explanationText}</p>
               </div>
             )}
           </div>
@@ -508,7 +508,7 @@ export default function TakeTest() {
 
         {/* Confirm button for multiple-choice */}
         {mode !== 'exam' && isMultiple && !isConfirmed && selected.length > 0 && (
-          <div className="mt-4 ml-0 sm:ml-11">
+          <div className="mt-4">
             <button onClick={confirmMultiple} className="btn-primary btn-sm">
               Подтвердить ответ
             </button>
@@ -526,7 +526,7 @@ export default function TakeTest() {
           )}
         </div>
 
-        <span className="text-sm text-gray-500 dark:text-gray-400">
+        <span className="metric text-xs text-atlas-ink-3">
           {mode !== 'exam'
             ? `${Object.keys(confirmed).length} / ${questions.length}`
             : `Отвечено: ${answeredCount} / ${questions.length}`
@@ -540,19 +540,19 @@ export default function TakeTest() {
               <ChevronRight size={16} />
             </button>
           ) : (
-            <span className="text-xs text-gray-500 dark:text-gray-300 italic">Выберите ответ</span>
+            <span className="text-xs text-atlas-ink-3 italic">Выберите ответ</span>
           )
         ) : (
           (mode === 'exam' || isConfirmed) ? (
             <button
               onClick={handleSubmit}
               disabled={submitting}
-              className="btn-primary btn-sm bg-green-600 hover:bg-green-700"
+              className="btn-primary btn-sm"
             >
               {submitting ? 'Сохранение...' : 'Завершить тест'}
             </button>
           ) : (
-            <span className="text-xs text-gray-500 dark:text-gray-300 italic">Выберите ответ</span>
+            <span className="text-xs text-atlas-ink-3 italic">Выберите ответ</span>
           )
         )}
       </div>
@@ -571,16 +571,16 @@ export default function TakeTest() {
               key={i}
               onClick={() => setCurrent(i)}
               title={conf ? (correct ? 'Верно' : 'Неверно') : ''}
-              className={`w-7 h-7 rounded text-xs font-medium transition-colors ${
+              className={`w-7 h-7 rounded font-mono text-[11px] font-medium transition-colors ${
                 isCur
-                  ? 'bg-indigo-600 text-white ring-2 ring-indigo-300'
+                  ? 'bg-atlas-accent text-atlas-accent-ink ring-2 ring-atlas-accent-line'
                   : correct
-                  ? 'bg-green-500 text-white'
+                  ? 'bg-atlas-success text-atlas-accent-ink'
                   : wrong
-                  ? 'bg-red-400 text-white'
+                  ? 'bg-atlas-danger text-atlas-accent-ink'
                   : answers[i]
-                  ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300'
-                  : 'bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:hover:bg-gray-600'
+                  ? 'bg-atlas-accent-soft text-atlas-accent'
+                  : 'bg-atlas-surface-2 text-atlas-ink-3 hover:bg-atlas-surface-3'
               }`}
             >
               {i + 1}

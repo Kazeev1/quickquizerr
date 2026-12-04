@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   FileQuestion, Building2, Clock, Lock, Globe, User, Edit, Trash2,
-  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp
+  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, ArrowLeft, ArrowRight, ListChecks
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
@@ -25,13 +25,13 @@ function calcWeight(stat: QuestionStat | undefined): number {
 }
 
 function WeightBadge({ weight }: { weight: number }) {
-  let cls = 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300';
+  let cls = 'bg-atlas-surface-2 text-atlas-ink-2';
   let label = `${weight}`;
-  if (weight === 20) { cls = 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'; label = '20'; }
-  else if (weight === 15) { cls = 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'; label = '15'; }
-  else if (weight === 2.5) { cls = 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300'; label = '2.5'; }
+  if (weight === 20) { cls = 'bg-atlas-danger-soft text-atlas-danger'; label = '20'; }
+  else if (weight === 15) { cls = 'bg-atlas-accent-soft text-atlas-accent'; label = '15'; }
+  else if (weight === 2.5) { cls = 'bg-atlas-success-soft text-atlas-success'; label = '2.5'; }
   return (
-    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold px-1.5 py-0.5 rounded ${cls}`} title="Вес вопроса (вероятность появления в быстром тесте)">
+    <span className={`inline-flex items-center gap-0.5 font-mono text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0 ${cls}`} title="Вес вопроса (вероятность появления в быстром тесте)">
       <TrendingUp size={10} />
       {label}
     </span>
@@ -99,8 +99,8 @@ export default function TestDetail() {
   if (loading) return <LoadingSpinner label="Загрузка теста..." />;
   if (error) return (
     <div className="max-w-2xl mx-auto px-4 py-16 text-center">
-      <AlertCircle size={48} className="mx-auto text-red-400 mb-4" />
-      <p className="text-red-600 text-lg">{error}</p>
+      <AlertCircle size={40} className="mx-auto text-atlas-danger mb-4" />
+      <p className="text-atlas-danger text-lg">{error}</p>
       <Link to="/" className="btn-secondary mt-4">На главную</Link>
     </div>
   );
@@ -108,144 +108,159 @@ export default function TestDetail() {
 
   const isOwner = user && (user.id === test.author_id || user.role === 'admin');
   const canTake = questions.length > 0;
+  const hasSprint = questions.length >= 30;
+  const hasStats = !!user && Object.keys(questionStats).length > 0;
+  const isPrivate = test.access_type === 'private';
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
-      {/* Header */}
-      <div className="card p-6 mb-6">
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">{test.title}</h1>
-          <span className={`badge shrink-0 ${test.access_type === 'private' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>
-            {test.access_type === 'private' ? <><Lock size={10} className="mr-1" />Приватный</> : <><Globe size={10} className="mr-1" />Публичный</>}
-          </span>
-        </div>
+    <div className="screen-in container-atlas pt-9 pb-14">
+      <Link to="/" className="btn-ghost btn-sm pl-0 mb-[18px]">
+        <ArrowLeft size={14} /> Каталог
+      </Link>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm text-gray-600 dark:text-gray-400 mb-6">
-          {test.university && (
-            <div className="flex items-center gap-1.5">
-              <Building2 size={15} className="text-gray-400" />
-              <span>{test.university}</span>
-            </div>
-          )}
-          <div className="flex items-center gap-1.5">
-            <FileQuestion size={15} className="text-gray-400" />
-            <span>{questions.length} вопросов</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <User size={15} className="text-gray-400" />
-            <span>{test.author_name}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Clock size={15} className="text-gray-400" />
-            <span>{formatDate(test.created_at)}</span>
-          </div>
-        </div>
-
-        {/* Action buttons */}
-        <div className="flex flex-col sm:flex-row flex-wrap gap-3">
-          {canTake ? (
-            <>
-              {questions.length >= 30 && (
-                <Link to={`/tests/${id}/take?mode=sprint`} className="btn-primary justify-center sm:justify-start">
-                  <Zap size={18} />
-                  Быстрый тест (30 вопросов)
-                </Link>
-              )}
-              <Link to={`/tests/${id}/take?mode=normal`} className="btn-secondary justify-center sm:justify-start">
-                <PlayCircle size={18} />
-                Пройти полный тест
-              </Link>
-              {questions.length >= 30 && (
-                <Link to={`/tests/${id}/take?mode=exam`} className="btn-secondary justify-center sm:justify-start">
-                  <GraduationCap size={18} />
-                  Режим экзамена (30 вопросов)
-                </Link>
-              )}
-            </>
-          ) : (
-            <p className="text-amber-600 text-sm flex items-center gap-2">
-              <AlertCircle size={16} />
-              В тесте нет вопросов. Добавьте их в редакторе.
-            </p>
-          )}
-          {/* Download button — visible to everyone with access */}
-          {canTake && (
-            <a
-              href={`/api/tests/${id}/export`}
-              download
-              className="btn-secondary justify-center sm:justify-start"
-            >
-              <Download size={16} />
-              Скачать базу
-            </a>
-          )}
-
-          {isOwner && (
-            <div className="flex gap-3 sm:contents">
-              <Link to={`/tests/${id}/edit`} className="btn-secondary flex-1 justify-center sm:flex-none">
-                <Edit size={16} />
-                Редактировать
-              </Link>
-              <button onClick={() => setDeleteModal(true)} className="btn-danger btn-sm flex-1 justify-center sm:flex-none">
-                <Trash2 size={16} />
-                Удалить
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Pending questions review */}
-      {pending.length > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
-          <div className="flex items-center gap-2 mb-2">
-            <AlertCircle size={18} className="text-amber-600" />
-            <span className="font-medium text-amber-800">
-              {pending.length} вопросов ожидают проверки
+      <div className="grid gap-7 lg:grid-cols-[1fr_320px]">
+        {/* Main */}
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 mb-3">
+            <span className={isPrivate ? 'chip' : 'chip-success'}>
+              {isPrivate ? <><Lock size={10} /> Личный</> : <><Globe size={10} /> Публичный</>}
             </span>
           </div>
-          <p className="text-sm text-amber-700 mb-3">
-            ИИ не смог определить правильные ответы для этих вопросов. Перейдите в редактор, чтобы проверить их.
-          </p>
-          <Link to={`/tests/${id}/edit`} className="btn-sm bg-amber-600 text-white hover:bg-amber-700 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium">
-            <Edit size={14} />
-            Проверить вопросы
-          </Link>
-        </div>
-      )}
+          <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-3.5 max-w-[720px]">{test.title}</h1>
 
-      {/* Question list preview */}
-      {questions.length > 0 && (
-        <div className="card p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-lg">Вопросы ({questions.length})</h2>
-            {user && Object.keys(questionStats).length > 0 && (
-              <span className="text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1">
-                <TrendingUp size={12} />
-                Сортировка по весу
-              </span>
+          <div className="flex items-center gap-3 flex-wrap text-[13px] text-atlas-ink-3">
+            {test.university && (
+              <span className="inline-flex items-center gap-1.5"><Building2 size={13} /> {test.university}</span>
             )}
+            <span className="inline-flex items-center gap-1.5"><User size={13} /> {test.author_name}</span>
+            <span className="inline-flex items-center gap-1.5"><Clock size={13} /> {formatDate(test.created_at)}</span>
           </div>
-          <div className="space-y-3">
-            {(user && Object.keys(questionStats).length > 0
-              ? [...questions].sort((a, b) => calcWeight(questionStats[b.id]) - calcWeight(questionStats[a.id]))
-              : questions.slice(0, 5)
-            ).map((q, i) => (
-              <div key={q.id} className="flex gap-3 text-sm items-start">
-                <span className="num-badge shrink-0">{i + 1}</span>
-                <p className="text-gray-700 dark:text-gray-300 line-clamp-2 flex-1">{q.text}</p>
-                {user && Object.keys(questionStats).length > 0 && <WeightBadge weight={calcWeight(questionStats[q.id])} />}
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-7">
+            <StatTile label="вопросов" value={String(questions.length)} icon={<FileQuestion size={13} />} accent />
+            <StatTile label="тип ответа" value={test.question_type === 'multiple' ? 'Несколько' : 'Один'} icon={<ListChecks size={13} />} />
+            {pending.length > 0 && <StatTile label="на проверке" value={String(pending.length)} icon={<AlertCircle size={13} />} />}
+          </div>
+
+          {/* Modes */}
+          <div className="mt-9">
+            <div className="eyebrow mb-3">Режим прохождения</div>
+            {canTake ? (
+              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                {hasSprint && (
+                  <ModeCard
+                    to={`/tests/${id}/take?mode=sprint`}
+                    primary
+                    icon={<Zap size={13} />}
+                    title="Быстрый тест"
+                    desc="30 вопросов, подобранных по весу: чаще попадаются те, где вы ошибались."
+                    cta="Начать быстрый тест"
+                  />
+                )}
+                <ModeCard
+                  to={`/tests/${id}/take?mode=normal`}
+                  primary={!hasSprint}
+                  icon={<PlayCircle size={13} />}
+                  title="Полный тест"
+                  desc={`Все ${questions.length} вопросов. Ответ проверяется сразу, можно спросить ИИ.`}
+                  cta="Пройти полный тест"
+                />
+                {hasSprint && (
+                  <ModeCard
+                    to={`/tests/${id}/take?mode=exam`}
+                    icon={<GraduationCap size={13} />}
+                    title="Режим экзамена"
+                    desc="30 случайных вопросов без подсказок. Результат в конце."
+                    cta="Запустить экзамен"
+                  />
+                )}
               </div>
-            ))}
-            {(!user || Object.keys(questionStats).length === 0) && questions.length > 5 && (
-              <p className="text-sm text-gray-400 dark:text-gray-500 pl-9">... и ещё {questions.length - 5} вопросов</p>
+            ) : (
+              <p className="text-atlas-accent text-sm flex items-center gap-2">
+                <AlertCircle size={16} />
+                В тесте нет вопросов. Добавьте их в редакторе.
+              </p>
             )}
           </div>
+
+          {/* Pending questions review */}
+          {pending.length > 0 && (
+            <div className="mt-6 rounded-xl border border-atlas-accent-line bg-atlas-accent-soft p-4">
+              <div className="flex items-center gap-2 mb-1.5">
+                <AlertCircle size={16} className="text-atlas-accent" />
+                <span className="font-medium text-atlas-ink">{pending.length} вопросов ожидают проверки</span>
+              </div>
+              <p className="text-[13px] text-atlas-ink-2 mb-3">
+                ИИ не смог определить правильные ответы для этих вопросов. Перейдите в редактор, чтобы проверить их.
+              </p>
+              <Link to={`/tests/${id}/edit`} className="btn-primary btn-sm">
+                <Edit size={13} /> Проверить вопросы
+              </Link>
+            </div>
+          )}
+
+          {/* Question list preview */}
+          {questions.length > 0 && (
+            <div className="mt-9">
+              <div className="flex justify-between items-baseline mb-3">
+                <div className="eyebrow">Вопросы · {questions.length}</div>
+                {hasStats && (
+                  <span className="text-xs text-atlas-ink-3 flex items-center gap-1">
+                    <TrendingUp size={12} /> Сортировка по весу
+                  </span>
+                )}
+              </div>
+              <div className="card divide-y divide-atlas-border">
+                {(hasStats
+                  ? [...questions].sort((a, b) => calcWeight(questionStats[b.id]) - calcWeight(questionStats[a.id]))
+                  : questions.slice(0, 5)
+                ).map((q, i) => (
+                  <div key={q.id} className="flex gap-3 text-sm items-start px-4 py-3">
+                    <span className="num-badge">{i + 1}</span>
+                    <p className="text-atlas-ink-2 line-clamp-2 flex-1 pt-0.5">{q.text}</p>
+                    {hasStats && <WeightBadge weight={calcWeight(questionStats[q.id])} />}
+                  </div>
+                ))}
+                {!hasStats && questions.length > 5 && (
+                  <p className="text-[13px] text-atlas-ink-3 px-4 py-3">... и ещё {questions.length - 5} вопросов</p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+
+        {/* Sidebar */}
+        <aside className="flex flex-col gap-3 lg:sticky lg:top-[84px] self-start w-full">
+          <div className="card p-4">
+            <div className="eyebrow mb-3">Действия</div>
+            <div className="flex flex-col gap-1">
+              {canTake && (
+                <a href={`/api/tests/${id}/export`} download className="btn-ghost btn-sm justify-start w-full">
+                  <Download size={13} /> Скачать базу
+                </a>
+              )}
+              {isOwner && (
+                <>
+                  <Link to={`/tests/${id}/edit`} className="btn-ghost btn-sm justify-start w-full">
+                    <Edit size={13} /> Редактировать
+                  </Link>
+                  <button onClick={() => setDeleteModal(true)} className="btn-ghost btn-sm justify-start w-full text-atlas-danger hover:text-atlas-danger">
+                    <Trash2 size={13} /> Удалить
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="card p-4 text-[12.5px] text-atlas-ink-3 leading-relaxed">
+            <div className="eyebrow mb-2">Как работает вес</div>
+            В быстром тесте чаще попадаются вопросы, на которые вы ещё не отвечали или ответили неверно.
+            Вопросы, на которые вы трижды подряд ответили верно, встречаются реже.
+          </div>
+        </aside>
+      </div>
 
       <Modal open={deleteModal} onClose={() => setDeleteModal(false)} title="Удалить тест">
-        <p className="text-gray-600 dark:text-gray-400 mb-6">Вы уверены, что хотите удалить тест <strong>{test.title}</strong>? Это действие нельзя отменить.</p>
+        <p className="text-atlas-ink-2 mb-6">Вы уверены, что хотите удалить тест <strong className="text-atlas-ink">{test.title}</strong>? Это действие нельзя отменить.</p>
         <div className="flex gap-3">
           <button onClick={() => setDeleteModal(false)} className="btn-secondary flex-1 justify-center">Отмена</button>
           <button onClick={handleDelete} disabled={deleting} className="btn-danger flex-1 justify-center">
@@ -254,5 +269,37 @@ export default function TestDetail() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+function StatTile({ label, value, icon, accent }: { label: string; value: string; icon: React.ReactNode; accent?: boolean }) {
+  return (
+    <div className="card px-4 py-3.5">
+      <div className="flex items-center gap-1.5 text-atlas-ink-3">{icon}<span className="font-mono text-[10.5px] uppercase tracking-[0.08em]">{label}</span></div>
+      <div className={`metric text-[22px] mt-1.5 ${accent ? 'text-atlas-accent' : 'text-atlas-ink'}`}>{value}</div>
+    </div>
+  );
+}
+
+function ModeCard({ to, title, desc, cta, icon, primary }: {
+  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean;
+}) {
+  return (
+    <Link
+      to={to}
+      className={`flex flex-col rounded-xl border p-[18px] transition-colors group ${
+        primary
+          ? 'border-atlas-accent-line bg-atlas-accent-soft hover:border-atlas-accent'
+          : 'border-atlas-border bg-atlas-surface hover:border-atlas-border-strong hover:bg-atlas-bg-elev'
+      }`}
+    >
+      <div className={`flex items-center gap-2 text-[15px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink'}`}>
+        {icon} {title}
+      </div>
+      <p className="text-[13px] text-atlas-ink-3 mt-1.5 mb-4 leading-relaxed">{desc}</p>
+      <span className={`mt-auto inline-flex items-center gap-1.5 text-[12.5px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink-2'}`}>
+        {cta} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+      </span>
+    </Link>
   );
 }

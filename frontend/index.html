@@ -1,11 +1,16 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Quizify — Платформа для тестов с ИИ</title>
-    <meta name="description" content="Создавайте и проходите тесты с помощью искусственного интеллекта" />
+    <title>Atlas — Платформа для подготовки к экзаменам</title>
+    <meta name="description" content="Загрузите конспект или методичку — получите готовый тест с ответами. Создавайте и проходите тесты с помощью ИИ." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <script>
+      try { if (localStorage.getItem('theme') === 'light') document.documentElement.classList.remove('dark'); } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

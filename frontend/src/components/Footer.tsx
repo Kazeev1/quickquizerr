@@ -1,28 +1,15 @@
-import { Send, Mail } from 'lucide-react';
+import Logo from './Logo';
 
 export default function Footer() {
   return (
-    <footer className="border-t border-gray-200 bg-white mt-auto dark:bg-gray-900 dark:border-gray-700">
-      <div className="max-w-6xl mx-auto px-4 py-6 text-center text-sm text-gray-500 dark:text-gray-400 space-y-1">
-        <p className="font-medium text-gray-700 dark:text-gray-300">Created by — Kazeev Danil</p>
-        <p>Student of IITU</p>
-        <div className="flex items-center justify-center gap-4 pt-2">
-          <a
-            href="https://t.me/Daneelll"
-            target="_blank"
-            rel="noreferrer"
-            title="Telegram: @Daneelll"
-            className="p-2 rounded-lg hover:bg-blue-50 hover:text-blue-500 dark:hover:bg-blue-900/20 dark:hover:text-blue-400 transition-colors"
-          >
-            <Send size={18} />
-          </a>
-          <a
-            href="mailto:Kazeev2006@gmail.com"
-            title="Kazeev2006@gmail.com"
-            className="p-2 rounded-lg hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-900/20 dark:hover:text-indigo-400 transition-colors"
-          >
-            <Mail size={18} />
-          </a>
+    <footer className="mt-20 border-t border-atlas-border pt-10 pb-14">
+      <div className="container-atlas flex flex-col items-center gap-1.5 text-[13px] text-atlas-ink-3">
+        <div className="mb-2 opacity-80"><Logo size={16} /></div>
+        <div className="text-atlas-ink-2 font-medium">Created by — Kazeev Danil</div>
+        <div>Student of IITU</div>
+        <div className="flex gap-4 mt-1.5">
+          <a href="https://t.me/Daneelll" target="_blank" rel="noreferrer" className="link">Telegram</a>
+          <a href="mailto:Kazeev2006@gmail.com" className="link">Email</a>
         </div>
       </div>
     </footer>

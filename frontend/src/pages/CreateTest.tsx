@@ -35,13 +35,13 @@ export default function CreateTest() {
       <div className="min-h-[calc(100vh-64px)] flex items-center justify-center px-4">
         <div className="max-w-md w-full text-center">
           <div className="card p-8">
-            <div className="w-16 h-16 bg-indigo-100 dark:bg-indigo-900/40 rounded-full flex items-center justify-center mx-auto mb-5">
-              <Lock size={32} className="text-indigo-600 dark:text-indigo-400" />
+            <div className="w-16 h-16 bg-atlas-accent-soft rounded-full flex items-center justify-center mx-auto mb-5">
+              <Lock size={32} className="text-atlas-accent" />
             </div>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">
+            <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">
               Только для зарегистрированных
             </h1>
-            <p className="text-gray-500 dark:text-gray-400 text-sm mb-6 leading-relaxed">
+            <p className="text-atlas-ink-3 text-sm mb-6 leading-relaxed">
               Создавать тесты с помощью ИИ могут только зарегистрированные пользователи.
               Регистрация бесплатна и занимает меньше минуты.
             </p>
@@ -50,9 +50,9 @@ export default function CreateTest() {
               <Link to="/login" className="btn-secondary flex-1 justify-center">Войти</Link>
             </div>
           </div>
-          <p className="text-sm text-gray-400 dark:text-gray-500 mt-4">
+          <p className="text-sm text-atlas-ink-3 mt-4">
             Хотите сначала посмотреть?{' '}
-            <Link to="/" className="text-indigo-600 hover:underline">Открыть каталог тестов</Link>
+            <Link to="/" className="text-atlas-accent hover:underline">Открыть каталог тестов</Link>
           </p>
         </div>
       </div>
@@ -199,29 +199,29 @@ export default function CreateTest() {
 
   if (step === 'meta') {
     return (
-      <div className="max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-6">Создание теста</h1>
+      <div className="screen-in max-w-xl mx-auto px-4 py-8">
+        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-6">Создание теста</h1>
         <div className="card p-6">
           <form onSubmit={handleMetaNext} className="space-y-4">
-            {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">{error}</div>}
+            {error && <div className="bg-atlas-danger-soft border border-atlas-danger-soft text-atlas-danger text-sm rounded-lg px-4 py-3">{error}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Название теста *</label>
+              <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Название теста *</label>
               <input className="input" value={meta.title} onChange={setMetaField('title')} required autoFocus placeholder="Например: Анатомия, раздел 3" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Университет</label>
+              <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Университет</label>
               <input className="input" value={meta.university} onChange={setMetaField('university')} placeholder="Необязательно" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Доступ</label>
+                <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Доступ</label>
                 <select className="input" value={meta.access_type} onChange={setMetaField('access_type')}>
                   <option value="public">Публичный</option>
                   <option value="private">Приватный</option>
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Тип вопросов</label>
+                <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Тип вопросов</label>
                 <select className="input" value={meta.question_type} onChange={setMetaField('question_type')}>
                   <option value="single">Один ответ</option>
                   <option value="multiple">Несколько ответов</option>
@@ -237,25 +237,25 @@ export default function CreateTest() {
 
   if (step === 'method') {
     return (
-      <div className="max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-2">Способ создания</h1>
-        <p className="text-gray-500 mb-6">Тест: <span className="font-medium text-gray-800">{meta.title}</span></p>
+      <div className="screen-in max-w-xl mx-auto px-4 py-8">
+        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Способ создания</h1>
+        <p className="text-atlas-ink-3 mb-6">Тест: <span className="font-medium text-atlas-ink">{meta.title}</span></p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <button
             onClick={() => setStep('upload')}
-            className="card p-6 text-left hover:shadow-md hover:border-indigo-300 transition-all group"
+            className="card p-6 text-left hover:shadow-md hover:border-atlas-accent-line transition-all group"
           >
-            <Upload size={32} className="text-indigo-500 mb-3 group-hover:scale-110 transition-transform" />
+            <Upload size={32} className="text-atlas-accent mb-3 group-hover:scale-110 transition-transform" />
             <h3 className="font-semibold text-lg mb-1">Из файла</h3>
-            <p className="text-sm text-gray-500">Загрузите PDF, DOC или DOCX — ИИ извлечёт вопросы автоматически</p>
+            <p className="text-sm text-atlas-ink-3">Загрузите PDF, DOC или DOCX — ИИ извлечёт вопросы автоматически</p>
           </button>
           <button
             onClick={() => setStep('manual')}
-            className="card p-6 text-left hover:shadow-md hover:border-indigo-300 transition-all group"
+            className="card p-6 text-left hover:shadow-md hover:border-atlas-accent-line transition-all group"
           >
-            <Plus size={32} className="text-indigo-500 mb-3 group-hover:scale-110 transition-transform" />
+            <Plus size={32} className="text-atlas-accent mb-3 group-hover:scale-110 transition-transform" />
             <h3 className="font-semibold text-lg mb-1">Вручную</h3>
-            <p className="text-sm text-gray-500">Добавьте вопросы и ответы самостоятельно</p>
+            <p className="text-sm text-atlas-ink-3">Добавьте вопросы и ответы самостоятельно</p>
           </button>
         </div>
         <button onClick={() => setStep('meta')} className="btn-secondary mt-4">Назад</button>
@@ -265,11 +265,11 @@ export default function CreateTest() {
 
   if (step === 'upload') {
     return (
-      <div className="max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-2">Загрузка файла</h1>
-        <p className="text-gray-500 mb-6">Поддерживаются PDF, DOC, DOCX до 50 MB</p>
+      <div className="screen-in max-w-xl mx-auto px-4 py-8">
+        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Загрузка файла</h1>
+        <p className="text-atlas-ink-3 mb-6">Поддерживаются PDF, DOC, DOCX до 50 MB</p>
 
-        {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3 mb-4">{error}</div>}
+        {error && <div className="bg-atlas-danger-soft border border-atlas-danger-soft text-atlas-danger text-sm rounded-lg px-4 py-3 mb-4">{error}</div>}
 
         {/* Doc mode switcher */}
         <div className="card p-1 flex mb-5 gap-1">
@@ -277,8 +277,8 @@ export default function CreateTest() {
             onClick={() => setDocMode('with_answers')}
             className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors text-center ${
               docMode === 'with_answers'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-gray-500 hover:text-gray-700'
+                ? 'bg-atlas-accent text-atlas-accent-ink shadow-sm'
+                : 'text-atlas-ink-3 hover:text-atlas-ink-2'
             }`}
           >
             ✓ Документ с ответами
@@ -287,37 +287,37 @@ export default function CreateTest() {
             onClick={() => setDocMode('without_answers')}
             className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors text-center ${
               docMode === 'without_answers'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-gray-500 hover:text-gray-700'
+                ? 'bg-atlas-accent text-atlas-accent-ink shadow-sm'
+                : 'text-atlas-ink-3 hover:text-atlas-ink-2'
             }`}
           >
             ? Только вопросы
           </button>
         </div>
-        <p className="text-xs text-gray-400 mb-4 -mt-3">
+        <p className="text-xs text-atlas-ink-3 mb-4 -mt-3">
           {docMode === 'with_answers'
             ? 'GPT-6 Luna извлечёт вопросы и отмеченные ответы; для вопросов без ответа в файле ответы найдёт GPT-6.2 Sol, а спорные отправятся на вашу проверку.'
             : 'GPT-6 Luna извлечёт вопросы и варианты, GPT-6.2 Sol подберёт ответы, а вопросы с низкой уверенностью отправятся на вашу проверку.'}
         </p>
 
         <div
-          className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-colors ${dragging ? 'border-indigo-500 bg-indigo-50' : 'border-gray-300 hover:border-indigo-400'}`}
+          className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-colors ${dragging ? 'border-atlas-accent bg-atlas-accent-soft' : 'border-atlas-border-strong hover:border-atlas-accent-line'}`}
           onDrop={handleDrop}
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onClick={() => fileRef.current?.click()}
         >
           <input ref={fileRef} type="file" accept=".pdf,.doc,.docx" className="hidden" onChange={handleFileChange} />
-          <FileText size={48} className="mx-auto text-gray-300 mb-3" />
+          <FileText size={48} className="mx-auto text-atlas-muted mb-3" />
           {file ? (
             <div>
-              <p className="font-medium text-indigo-600">{file.name}</p>
-              <p className="text-sm text-gray-500 mt-1">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+              <p className="font-medium text-atlas-accent">{file.name}</p>
+              <p className="text-sm text-atlas-ink-3 mt-1">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
             </div>
           ) : (
             <div>
-              <p className="font-medium text-gray-700">Перетащите файл или нажмите для выбора</p>
-              <p className="text-sm text-gray-400 mt-1">PDF, DOC, DOCX</p>
+              <p className="font-medium text-atlas-ink-2">Перетащите файл или нажмите для выбора</p>
+              <p className="text-sm text-atlas-ink-3 mt-1">PDF, DOC, DOCX</p>
             </div>
           )}
         </div>
@@ -344,9 +344,9 @@ export default function CreateTest() {
     return (
       <div className="max-w-md mx-auto px-4 py-12">
         <div className="text-center mb-8">
-          <Loader2 size={44} className="mx-auto text-indigo-600 animate-spin mb-3" />
-          <h2 className="text-xl font-semibold">Обработка файла...</h2>
-          <p className="text-sm text-gray-400 mt-1">{STEPS[Math.min(uploadStep, STEPS.length - 1)]}</p>
+          <Loader2 size={44} className="mx-auto text-atlas-accent animate-spin mb-3" />
+          <h2 className="text-2xl text-atlas-ink">Обработка файла...</h2>
+          <p className="text-sm text-atlas-ink-3 mt-1">{STEPS[Math.min(uploadStep, STEPS.length - 1)]}</p>
         </div>
 
         <div className="card p-5 space-y-3">
@@ -357,26 +357,26 @@ export default function CreateTest() {
               <div key={i} className={`flex items-center gap-3 transition-opacity duration-300 ${i > uploadStep ? 'opacity-35' : ''}`}>
                 {/* Icon */}
                 <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors duration-300 ${
-                  done ? 'bg-green-500' : current ? 'bg-indigo-500' : 'bg-gray-100'
+                  done ? 'bg-atlas-success' : current ? 'bg-atlas-accent' : 'bg-atlas-surface-2'
                 }`}>
                   {done
                     ? <CheckCircle size={15} className="text-white" />
                     : current
                     ? <Loader2 size={14} className="text-white animate-spin" />
-                    : <span className="w-2 h-2 rounded-full bg-gray-300 block" />
+                    : <span className="w-2 h-2 rounded-full bg-atlas-border-strong block" />
                   }
                 </div>
 
                 {/* Label */}
                 <span className={`text-sm font-medium flex-1 ${
-                  done ? 'text-green-700' : current ? 'text-indigo-700' : 'text-gray-400'
+                  done ? 'text-atlas-success' : current ? 'text-atlas-accent' : 'text-atlas-ink-3'
                 }`}>
                   {label}
                 </span>
 
                 {/* Status tag */}
-                {done && <span className="text-xs text-green-500 font-medium">Готово</span>}
-                {current && <span className="text-xs text-indigo-400 animate-pulse">В процессе...</span>}
+                {done && <span className="text-xs text-atlas-success font-medium">Готово</span>}
+                {current && <span className="text-xs text-atlas-accent animate-pulse">В процессе...</span>}
               </div>
             );
           })}
@@ -387,23 +387,23 @@ export default function CreateTest() {
 
   if (step === 'image_warning') {
     return (
-      <div className="max-w-xl mx-auto px-4 py-8">
+      <div className="screen-in max-w-xl mx-auto px-4 py-8">
         <div className="card p-6">
           <div className="flex items-start gap-3 mb-4">
-            <AlertTriangle size={24} className="text-amber-500 shrink-0 mt-0.5" />
+            <AlertTriangle size={24} className="text-atlas-accent shrink-0 mt-0.5" />
             <div>
               <h2 className="font-semibold text-lg">В документе обнаружены изображения</h2>
-              <p className="text-gray-500 text-sm mt-1">Они не могут быть обработаны системой.</p>
+              <p className="text-atlas-ink-3 text-sm mt-1">Они не могут быть обработаны системой.</p>
             </div>
           </div>
 
-          <div className="bg-amber-50 rounded-lg p-4 mb-4 text-sm space-y-1">
+          <div className="bg-atlas-accent-soft rounded-lg p-4 mb-4 text-sm space-y-1">
             {uploadResp?.imageWarnings?.map((w, i) => (
-              <p key={i} className="text-amber-800">• {w}</p>
+              <p key={i} className="text-atlas-accent">• {w}</p>
             ))}
           </div>
 
-          <div className="text-sm text-gray-600 space-y-2 mb-6">
+          <div className="text-sm text-atlas-ink-2 space-y-2 mb-6">
             <p className="font-medium">Последствия:</p>
             <p>• Текст с изображений не будет распознан</p>
             <p>• Часть вопросов может быть потеряна</p>
@@ -428,13 +428,13 @@ export default function CreateTest() {
 
   if (step === 'duplicate_warning') {
     return (
-      <div className="max-w-xl mx-auto px-4 py-8">
+      <div className="screen-in max-w-xl mx-auto px-4 py-8">
         <div className="card p-6">
           <div className="flex items-start gap-3 mb-4">
-            <AlertTriangle size={24} className="text-amber-500 shrink-0 mt-0.5" />
+            <AlertTriangle size={24} className="text-atlas-accent shrink-0 mt-0.5" />
             <div>
               <h2 className="font-semibold text-lg">Возможный дубликат</h2>
-              <p className="text-gray-500 text-sm mt-1">
+              <p className="text-atlas-ink-3 text-sm mt-1">
                 Уже существует тест на основе этого файла: <strong>{uploadResp?.duplicate?.title}</strong>
               </p>
             </div>
@@ -455,16 +455,16 @@ export default function CreateTest() {
 
   // Manual step
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="screen-in max-w-3xl mx-auto px-4 py-8">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold">Ручное создание</h1>
-          <p className="text-gray-500 text-sm mt-1">{meta.title}</p>
+          <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Ручное создание</h1>
+          <p className="text-atlas-ink-3 text-sm mt-1">{meta.title}</p>
         </div>
         <button onClick={() => setStep('method')} className="btn-secondary btn-sm">Назад</button>
       </div>
 
-      {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3 mb-4">{error}</div>}
+      {error && <div className="bg-atlas-danger-soft border border-atlas-danger-soft text-atlas-danger text-sm rounded-lg px-4 py-3 mb-4">{error}</div>}
 
       <div className="space-y-4">
         {questions.map((q, qi) => (
@@ -520,7 +520,7 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
     <div className="card p-5">
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="bg-indigo-100 text-indigo-700 text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center shrink-0">
+          <span className="bg-atlas-accent-soft text-atlas-accent text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center shrink-0">
             {index + 1}
           </span>
           <textarea
@@ -532,11 +532,11 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
           />
         </div>
         <div className="flex gap-1 shrink-0">
-          <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 text-gray-400 hover:text-gray-600">
+          <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 text-atlas-ink-3 hover:text-atlas-ink-2">
             {collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
           </button>
           {onRemove && (
-            <button onClick={onRemove} className="p-1.5 text-red-400 hover:text-red-600">
+            <button onClick={onRemove} className="p-1.5 text-atlas-danger hover:text-atlas-danger">
               <Trash2 size={16} />
             </button>
           )}
@@ -545,7 +545,7 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
 
       {!collapsed && (
         <div className="space-y-2 pl-8">
-          <p className="text-xs text-gray-500 font-medium">
+          <p className="text-xs text-atlas-ink-3 font-medium">
             {questionType === 'multiple' ? 'Отметьте все правильные ответы:' : 'Отметьте правильный ответ:'}
           </p>
           {question.options.map((opt, oi) => (
@@ -555,8 +555,8 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
                 onClick={() => onToggleCorrect(oi)}
                 className={`w-5 h-5 rounded shrink-0 border-2 flex items-center justify-center transition-colors ${
                   question.correct_answers.includes(oi)
-                    ? 'bg-green-500 border-green-500 text-white'
-                    : 'border-gray-300 hover:border-green-400'
+                    ? 'bg-atlas-success border-atlas-success text-white'
+                    : 'border-atlas-border-strong hover:border-atlas-success'
                 } ${questionType === 'single' ? 'rounded-full' : ''}`}
               >
                 {question.correct_answers.includes(oi) && <CheckCircle size={12} />}
@@ -568,14 +568,14 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
                 onChange={(e) => onOptionChange(oi, e.target.value)}
               />
               {question.options.length > 2 && (
-                <button onClick={() => onRemoveOption(oi)} className="text-gray-400 hover:text-red-500 shrink-0">
+                <button onClick={() => onRemoveOption(oi)} className="text-atlas-ink-3 hover:text-atlas-danger shrink-0">
                   <X size={14} />
                 </button>
               )}
             </div>
           ))}
           {question.options.length < 8 && (
-            <button onClick={onAddOption} className="text-sm text-indigo-600 hover:underline flex items-center gap-1 pl-7">
+            <button onClick={onAddOption} className="text-sm text-atlas-accent hover:underline flex items-center gap-1 pl-7">
               <Plus size={14} />
               Добавить вариант
             </button>

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, SlidersHorizontal, Plus, BookOpen, Megaphone, ChevronLeft, ChevronRight as ChevronRightIcon } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Search, Plus, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw } from 'lucide-react';
 import api from '../api/client';
 import type { Test } from '../types';
 import TestCard from '../components/TestCard';
@@ -15,90 +15,100 @@ interface PatchNote {
   is_visible: number;
 }
 
-const PREVIEW_LENGTH = 200;
-
-function PatchNotesBlock() {
-  const [notes, setNotes] = useState<PatchNote[]>([]);
+function PatchNotesRail() {
+  const [note, setNote] = useState<PatchNote | null>(null);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const limit = 3;
+  const [idx, setIdx] = useState(0);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    api.get('/patch-notes', { params: { page, limit } })
+    api.get('/patch-notes', { params: { page: idx + 1, limit: 1 } })
       .then(({ data }) => {
-        setNotes(data.notes);
+        setNote(data.notes[0] ?? null);
         setTotal(data.total);
       })
       .catch(() => { /* ignore */ });
-  }, [page]);
+  }, [idx]);
 
-  if (notes.length === 0) return null;
+  if (!note) return null;
 
-  const totalPages = Math.ceil(total / limit);
-
-  const toggleExpand = (id: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  };
+  const go = (d: number) => { setIdx((i) => (i + d + total) % total); setExpanded(false); };
+  const pad = (n: number) => String(n).padStart(2, '0');
 
   return (
-    <div className="card p-5 mb-8">
-      <div className="flex items-center gap-2 mb-4">
-        <Megaphone size={18} className="text-indigo-600" />
-        <h2 className="font-semibold text-gray-900 dark:text-gray-100">Последние изменения</h2>
-      </div>
-      <div className="space-y-4">
-        {notes.map((note) => {
-          const isLong = note.body.length > PREVIEW_LENGTH;
-          const isOpen = expanded.has(note.id);
-          const displayBody = isLong && !isOpen ? note.body.slice(0, PREVIEW_LENGTH).trimEnd() + '…' : note.body;
-          return (
-            <div key={note.id} className="border-b dark:border-gray-700 last:border-0 pb-4 last:pb-0">
-              <div className="flex items-start justify-between gap-2 mb-1">
-                <h3 className="font-medium text-gray-900 dark:text-gray-100 text-sm">{note.title}</h3>
-                <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">
-                  {new Date(note.published_at).toLocaleDateString('ru-RU', {
-                    day: 'numeric', month: 'long', year: 'numeric',
-                  })}
-                </span>
-              </div>
-              <p className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap leading-relaxed">{displayBody}</p>
-              {isLong && (
-                <button
-                  onClick={() => toggleExpand(note.id)}
-                  className="mt-1 text-xs text-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300 font-medium"
-                >
-                  {isOpen ? 'Свернуть' : 'Подробнее'}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-2 mt-4">
+    <section className="container-atlas">
+      <div className="rounded-xl bg-atlas-surface border border-atlas-border overflow-hidden">
+        <div className="px-[18px] py-3.5 flex items-center gap-4 flex-wrap">
+          <span className="chip-accent shrink-0"><Megaphone size={11} /> Что нового</span>
           <button
-            onClick={() => setPage((p) => p - 1)}
-            disabled={page === 1}
-            className="btn-secondary btn-sm"
+            onClick={() => setExpanded(!expanded)}
+            className="flex-1 min-w-[220px] flex items-baseline gap-3 text-left"
           >
-            <ChevronLeft size={14} />
+            <span className="text-[13px] font-medium text-atlas-ink">{note.title}</span>
+            <span className="font-mono text-[11.5px] text-atlas-muted whitespace-nowrap uppercase">
+              {new Date(note.published_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
+            </span>
           </button>
-          <span className="text-xs text-gray-500">{page} / {totalPages}</span>
-          <button
-            onClick={() => setPage((p) => p + 1)}
-            disabled={page === totalPages}
-            className="btn-secondary btn-sm"
-          >
-            <ChevronRightIcon size={14} />
-          </button>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setExpanded(!expanded)} className="btn-ghost btn-sm text-[11px] px-2 py-1 gap-1">
+              {expanded ? 'Свернуть' : 'Подробнее'}
+              <ChevronDown size={12} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
+            </button>
+            {total > 1 && (
+              <>
+                <span className="w-px h-3.5 bg-atlas-border mx-1" />
+                <span className="font-mono text-[11.5px] text-atlas-muted mr-1.5">{pad(idx + 1)} / {pad(total)}</span>
+                <button className="btn-ghost p-1.5" onClick={() => go(-1)} aria-label="Предыдущее"><ChevronLeft size={14} /></button>
+                <button className="btn-ghost p-1.5" onClick={() => go(1)} aria-label="Следующее"><ChevronRightIcon size={14} /></button>
+              </>
+            )}
+          </div>
         </div>
-      )}
-    </div>
+        {expanded && (
+          <div className="px-[18px] pt-3.5 pb-[18px] border-t border-atlas-border bg-atlas-bg-elev">
+            <p className="text-[13.5px] text-atlas-ink-2 leading-[1.65] whitespace-pre-wrap max-w-[760px]">{note.body}</p>
+            <div className="mt-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-atlas-muted">
+              {new Date(note.published_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Hero({ loggedIn }: { loggedIn: boolean }) {
+  const navigate = useNavigate();
+  return (
+    <section className="container-atlas pt-14 pb-9">
+      <div className="eyebrow flex items-center gap-2 mb-5">
+        <span className="w-1.5 h-1.5 rounded-full bg-atlas-accent" />
+        ИИ-платформа для подготовки к экзаменам
+      </div>
+      <h1 className="h-display text-atlas-ink max-w-[760px] m-0">
+        Готовьтесь к экзаменам — <em className="text-atlas-ink-2">спокойно.</em>
+      </h1>
+      <p className="mt-5 max-w-[560px] text-[15px] leading-[1.6] text-atlas-ink-2">
+        Загрузите конспект или методичку в PDF, DOC или DOCX и получите готовый тест с правильными ответами.
+        Спорные вопросы ИИ отправит вам на проверку. Тест можно составить и вручную.
+      </p>
+      <div
+        className="mt-8 max-w-[720px] w-full flex flex-col items-center gap-3 text-center px-6 py-10 rounded-xl bg-atlas-surface border border-dashed border-atlas-accent cursor-pointer hover:bg-atlas-bg-elev transition-colors"
+        role="button"
+        tabIndex={0}
+        onClick={() => navigate('/create')}
+        onKeyDown={(e) => { if (e.key === 'Enter') navigate('/create'); }}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => { e.preventDefault(); navigate('/create'); }}
+      >
+        <Upload size={26} className="text-atlas-accent" />
+        <span className="font-display text-[26px] leading-tight text-atlas-ink">Создайте тест из файла</span>
+        <span className="text-[13.5px] text-atlas-ink-2">PDF, DOC или DOCX</span>
+        <span className="btn-primary btn-lg mt-2">
+          {loggedIn ? <><Plus size={16} /> Создать тест</> : 'Войдите, чтобы создать тест'}
+        </span>
+      </div>
+    </section>
   );
 }
 
@@ -141,50 +151,51 @@ export default function Home() {
 
   const totalPages = Math.ceil(total / limit);
 
+  const resetFilters = () => { setSearch(''); setUniversity(''); setSort('newest'); };
+  const filtersActive = !!(search || university || sort !== 'newest');
+
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <PatchNotesBlock />
+    <div className="screen-in">
+      <Hero loggedIn={!!user} />
+      <PatchNotesRail />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Тесты</h1>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">{total} тестов в базе</p>
+      <section className="container-atlas mt-14">
+        <div className="flex justify-between items-end mb-[18px] flex-wrap gap-2.5">
+          <div>
+            <div className="eyebrow mb-1.5">Каталог</div>
+            <h2 className="text-[28px] leading-[1.16] text-atlas-ink m-0">Тесты</h2>
+            <div className="mt-1 text-[13px] text-atlas-ink-3">{total} тестов в базе</div>
+          </div>
+          {filtersActive && (
+            <button className="btn-ghost btn-sm text-[11.5px]" onClick={resetFilters}>
+              <RotateCcw size={12} /> Сбросить
+            </button>
+          )}
         </div>
-        {user && (
-          <Link to="/create" className="btn-primary">
-            <Plus size={18} />
-            Создать тест
-          </Link>
-        )}
-      </div>
 
-      {/* Filters */}
-      <div className="card p-4 mb-6 flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            className="input pl-9"
-            placeholder="Поиск по названию или университету..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <div className="relative flex-1 min-w-[140px]">
-            <SlidersHorizontal size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <select
-              className="input pl-9 pr-4 appearance-none"
-              value={university}
-              onChange={(e) => setUniversity(e.target.value)}
-            >
-              <option value="">Все университеты</option>
-              {universities.map((u) => (
-                <option key={u} value={u}>{u}</option>
-              ))}
-            </select>
+        {/* Filters */}
+        <div className="flex gap-2 flex-wrap">
+          <div className="relative flex-[1_1_280px]">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-atlas-muted" />
+            <input
+              className="input pl-9"
+              placeholder="Поиск по названию или университету"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
           <select
-            className="input flex-1 min-w-[130px]"
+            className="input w-full sm:w-[220px]"
+            value={university}
+            onChange={(e) => setUniversity(e.target.value)}
+          >
+            <option value="">Все университеты</option>
+            {universities.map((u) => (
+              <option key={u} value={u}>{u}</option>
+            ))}
+          </select>
+          <select
+            className="input w-full sm:w-[180px]"
             value={sort}
             onChange={(e) => setSort(e.target.value)}
           >
@@ -193,52 +204,59 @@ export default function Home() {
             <option value="name">По названию</option>
           </select>
         </div>
-      </div>
 
-      {loading ? (
-        <LoadingSpinner label="Загрузка тестов..." />
-      ) : tests.length === 0 ? (
-        <div className="text-center py-20">
-          <BookOpen size={48} className="mx-auto text-gray-300 dark:text-gray-600 mb-4" />
-          <p className="text-gray-500 dark:text-gray-400 text-lg">Тесты не найдены</p>
-          {user && (
-            <Link to="/create" className="btn-primary mt-4">
-              <Plus size={16} />
-              Создать первый тест
-            </Link>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {tests.map((t) => (
-              <TestCard key={t.id} test={t} />
-            ))}
-          </div>
-
-          {totalPages > 1 && (
-            <div className="flex justify-center gap-2 mt-8">
-              <button
-                className="btn-secondary btn-sm"
-                disabled={page === 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Назад
-              </button>
-              <span className="flex items-center px-4 text-sm text-gray-600 dark:text-gray-400">
-                {page} / {totalPages}
-              </span>
-              <button
-                className="btn-secondary btn-sm"
-                disabled={page === totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Вперёд
-              </button>
+        {loading ? (
+          <LoadingSpinner label="Загрузка тестов..." />
+        ) : tests.length === 0 ? (
+          <div className="mt-[18px] rounded-xl border border-dashed border-atlas-border-strong px-6 py-14 text-center">
+            <div className="w-10 h-10 mx-auto mb-3.5 rounded-lg inline-flex items-center justify-center bg-atlas-surface-2 border border-atlas-border text-atlas-ink-3">
+              <Search size={18} />
             </div>
-          )}
-        </>
-      )}
+            <div className="text-[17px] font-medium text-atlas-ink">Ничего не найдено</div>
+            <p className="text-[13px] text-atlas-ink-3 mt-1.5">
+              {filtersActive ? 'Попробуйте изменить запрос или сбросить фильтры.' : 'В каталоге пока нет тестов.'}
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              {filtersActive && <button className="btn-secondary btn-sm" onClick={resetFilters}>Сбросить фильтры</button>}
+              {user && (
+                <Link to="/create" className="btn-primary btn-sm">
+                  <Plus size={14} /> Создать тест
+                </Link>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-3.5 mt-[18px] grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
+              {tests.map((t, i) => (
+                <TestCard key={t.id} test={t} featured={i === 0 && page === 1 && sort === 'newest' && !search} />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex justify-center items-center gap-2 mt-8">
+                <button
+                  className="btn-secondary btn-sm"
+                  disabled={page === 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  <ChevronLeft size={14} /> Назад
+                </button>
+                <span className="metric px-4 text-xs text-atlas-ink-3">
+                  {page} / {totalPages}
+                </span>
+                <button
+                  className="btn-secondary btn-sm"
+                  disabled={page === totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Вперёд <ChevronRightIcon size={14} />
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
     </div>
   );
 }
