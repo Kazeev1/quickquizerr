@@ -3,7 +3,7 @@ const multer = require('multer');
 const { getDB } = require('../db/init');
 const { authenticateToken, optionalAuth, requireEmailVerified } = require('../middleware/auth');
 const { processFile } = require('../services/fileProcessor');
-const { extractQuestionsFromText } = require('../services/aiService');
+const { extractQuestionsFromText, normalizeQuestionText } = require('../services/aiService');
 
 const router = express.Router();
 
@@ -215,10 +215,9 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
     );
 
     // Deduplicate questions by normalized text before saving
-    const normalize = (t) => t.toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim();
     const seenTexts = new Set();
     const filterUnique = (qs) => qs.filter((q) => {
-      const key = normalize(q.text);
+      const key = normalizeQuestionText(q.text);
       if (seenTexts.has(key)) return false;
       seenTexts.add(key);
       return true;
@@ -282,9 +281,9 @@ router.post('/upload', authenticateToken, upload.single('file'), async (req, res
 
     res.status(201).json({
       id: testId,
-      confirmed: confirmed.length,
-      pending: pending.length,
-      total,
+      confirmed: uniqueConfirmed.length,
+      pending: uniquePending.length,
+      total: uniqueConfirmed.length + uniquePending.length,
       message: 'Тест создан',
     });
   } catch (err) {
@@ -320,6 +319,9 @@ router.get('/:id/pending', authenticateToken, (req, res) => {
 // POST /api/tests/:id/pending/:pqId — resolve pending question
 router.post('/:id/pending/:pqId', authenticateToken, (req, res) => {
   const { correct_answers } = req.body;
+  if (!Array.isArray(correct_answers) || correct_answers.length === 0) {
+    return res.status(400).json({ error: 'Выберите хотя бы один правильный ответ' });
+  }
   const db = getDB();
 
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
@@ -492,23 +494,52 @@ router.get('/:id/token-usage', authenticateToken, (req, res) => {
 
   let prompt_tokens = 0;
   let completion_tokens = 0;
+  let cost_usd = 0;
+  const luna = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+  const sol = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 
   for (const log of logs) {
     try {
       const d = JSON.parse(log.details || '{}');
       if (d.tokens) {
-        prompt_tokens += d.tokens.prompt_tokens || 0;
-        completion_tokens += d.tokens.completion_tokens || 0;
+        const pt = d.tokens.prompt_tokens || 0;
+        const ct = d.tokens.completion_tokens || 0;
+        prompt_tokens += pt;
+        completion_tokens += ct;
+
+        if (d.tokens.by_model) {
+          const l = d.tokens.by_model.luna || {};
+          const s = d.tokens.by_model.sol || {};
+          luna.prompt_tokens += l.prompt_tokens || 0;
+          luna.completion_tokens += l.completion_tokens || 0;
+          luna.total_tokens += l.total_tokens || 0;
+          sol.prompt_tokens += s.prompt_tokens || 0;
+          sol.completion_tokens += s.completion_tokens || 0;
+          sol.total_tokens += s.total_tokens || 0;
+
+          // gpt-6-luna: $0.10/1M in, $0.50/1M out; gpt-6.2-sol: $2.00/1M in, $10.00/1M out
+          cost_usd += ((l.prompt_tokens || 0) * 0.10 + (l.completion_tokens || 0) * 0.50) / 1_000_000;
+          cost_usd += ((s.prompt_tokens || 0) * 2.00 + (s.completion_tokens || 0) * 10.00) / 1_000_000;
+        } else {
+          // Legacy fallback (gpt-4.1-nano: $0.10/1M in, $0.40/1M out)
+          cost_usd += (pt * 0.10 + ct * 0.40) / 1_000_000;
+        }
       }
     } catch {/* skip malformed */}
   }
 
   const total_tokens = prompt_tokens + completion_tokens;
-  // gpt-4.1-nano: $0.10/1M input, $0.40/1M output
-  const cost_usd = (prompt_tokens * 0.10 + completion_tokens * 0.40) / 1_000_000;
   const cost_kzt = cost_usd * 500;
 
-  res.json({ has_logs: true, prompt_tokens, completion_tokens, total_tokens, cost_usd, cost_kzt });
+  res.json({
+    has_logs: true,
+    prompt_tokens,
+    completion_tokens,
+    total_tokens,
+    cost_usd,
+    cost_kzt,
+    by_model: (luna.total_tokens > 0 || sol.total_tokens > 0) ? { luna, sol } : null,
+  });
 });
 
 // GET /api/tests/:id/export?format=txt — download question bank as text file
@@ -589,7 +620,7 @@ router.get('/:id/export', optionalAuth, (req, res) => {
   lines.push(sep);
 
   const content = lines.join('\n');
-  const filename = `${test.title.replace(/[^\w\s\-а-яёА-ЯЁ]/g, '').trim() || 'test'}.txt`;
+  const filename = `${test.title.replace(/[^\p{L}\p{N}\s\-_]/gu, '').trim() || 'test'}.txt`;
 
   // Log anonymous export
   if (!req.user) {

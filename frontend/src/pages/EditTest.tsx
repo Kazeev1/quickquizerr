@@ -18,7 +18,18 @@ export default function EditTest() {
   const [error, setError] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
   const [meta, setMeta] = useState({ title: '', university: '', access_type: 'public', question_type: 'single' });
-  const [tokenUsage, setTokenUsage] = useState<{ has_logs: boolean; prompt_tokens: number; completion_tokens: number; total_tokens: number; cost_usd: number; cost_kzt: number } | null>(null);
+  const [tokenUsage, setTokenUsage] = useState<{
+    has_logs: boolean;
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+    cost_usd: number;
+    cost_kzt: number;
+    by_model?: {
+      luna: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+      sol: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+    } | null;
+  } | null>(null);
 
   useEffect(() => {
     const fetch = async () => {
@@ -100,15 +111,23 @@ export default function EditTest() {
   };
 
   const resolvePending = async (pq: PendingQuestion, correctAnswers: number[]) => {
-    await api.post(`/tests/${id}/pending/${pq.id}`, { correct_answers: correctAnswers });
-    setPending((p) => p.filter((x) => x.id !== pq.id));
-    const { data } = await api.get(`/tests/${id}`);
-    setQuestions(data.questions);
+    try {
+      await api.post(`/tests/${id}/pending/${pq.id}`, { correct_answers: correctAnswers });
+      setPending((p) => p.filter((x) => x.id !== pq.id));
+      const { data } = await api.get(`/tests/${id}`);
+      setQuestions(data.questions);
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Не удалось сохранить ответ');
+    }
   };
 
   const skipPending = async (pqId: number) => {
-    await api.delete(`/tests/${id}/pending/${pqId}`);
-    setPending((p) => p.filter((x) => x.id !== pqId));
+    try {
+      await api.delete(`/tests/${id}/pending/${pqId}`);
+      setPending((p) => p.filter((x) => x.id !== pqId));
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Не удалось пропустить вопрос');
+    }
   };
 
   if (loading) return <LoadingSpinner label="Загрузка..." />;
@@ -146,12 +165,12 @@ export default function EditTest() {
 
       {/* Pending questions */}
       {pending.length > 0 && (
-        <div className="card p-5 mb-6 border-amber-200 bg-amber-50">
+        <div className="card p-5 mb-6 border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
           <div className="flex items-center gap-2 mb-4">
-            <AlertCircle size={18} className="text-amber-600" />
-            <h2 className="font-semibold text-amber-800">Вопросы для проверки ({pending.length})</h2>
+            <AlertCircle size={18} className="text-amber-600 dark:text-amber-400" />
+            <h2 className="font-semibold text-amber-800 dark:text-amber-200">Вопросы для проверки ({pending.length})</h2>
           </div>
-          <p className="text-sm text-amber-700 mb-4">ИИ не смог с уверенностью определить правильные ответы. Выберите их вручную.</p>
+          <p className="text-sm text-amber-700 dark:text-amber-300 mb-4">ИИ не смог с уверенностью определить правильные ответы. Выберите их вручную.</p>
           <div className="space-y-4">
             {pending.map((pq) => (
               <PendingQuestionReview key={pq.id} pq={pq} questionType={meta.question_type} onResolve={resolvePending} onSkip={skipPending} />
@@ -162,33 +181,45 @@ export default function EditTest() {
 
       {/* Token usage */}
       {tokenUsage && (
-        <div className="card p-5 mb-6 border-violet-200 bg-violet-50">
-          <h2 className="font-semibold text-violet-800 mb-3">Использование ИИ (gpt-4.1-nano)</h2>
+        <div className="card p-5 mb-6 border-violet-200 bg-violet-50 dark:bg-violet-900/20 dark:border-violet-800">
+          <h2 className="font-semibold text-violet-800 dark:text-violet-200 mb-3">Использование ИИ (GPT-6 Luna · GPT-6.2 Sol)</h2>
           {tokenUsage.total_tokens > 0 ? (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
-                <div className="bg-white rounded-lg p-3 text-center border border-violet-100">
-                  <p className="text-xs text-gray-500 mb-1">Входящие токены</p>
-                  <p className="font-bold text-gray-800">{tokenUsage.prompt_tokens.toLocaleString()}</p>
+                <div className="bg-white dark:bg-gray-800 rounded-lg p-3 text-center border border-violet-100 dark:border-violet-800">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Входящие токены</p>
+                  <p className="font-bold text-gray-800 dark:text-gray-100">{tokenUsage.prompt_tokens.toLocaleString()}</p>
                 </div>
-                <div className="bg-white rounded-lg p-3 text-center border border-violet-100">
-                  <p className="text-xs text-gray-500 mb-1">Исходящие токены</p>
-                  <p className="font-bold text-gray-800">{tokenUsage.completion_tokens.toLocaleString()}</p>
+                <div className="bg-white dark:bg-gray-800 rounded-lg p-3 text-center border border-violet-100 dark:border-violet-800">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Исходящие токены</p>
+                  <p className="font-bold text-gray-800 dark:text-gray-100">{tokenUsage.completion_tokens.toLocaleString()}</p>
                 </div>
-                <div className="bg-white rounded-lg p-3 text-center border border-violet-100">
-                  <p className="text-xs text-gray-500 mb-1">Всего токенов</p>
-                  <p className="font-bold text-violet-700">{tokenUsage.total_tokens.toLocaleString()}</p>
+                <div className="bg-white dark:bg-gray-800 rounded-lg p-3 text-center border border-violet-100 dark:border-violet-800">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Всего токенов</p>
+                  <p className="font-bold text-violet-700 dark:text-violet-300">{tokenUsage.total_tokens.toLocaleString()}</p>
                 </div>
               </div>
-              <div className="bg-white rounded-lg px-4 py-2 border border-violet-100 text-sm flex flex-wrap gap-1">
-                <span className="text-gray-500">Стоимость:</span>
-                <span className="font-semibold text-gray-800">${tokenUsage.cost_usd.toFixed(6)}</span>
+              {tokenUsage.by_model && (
+                <div className="flex flex-wrap gap-2 mb-3 text-xs">
+                  <span className="bg-white dark:bg-gray-800 border border-violet-100 dark:border-violet-800 rounded-lg px-3 py-1.5 text-gray-700 dark:text-gray-300">
+                    Luna (структура): <strong>{tokenUsage.by_model.luna.total_tokens.toLocaleString()}</strong> ток.
+                  </span>
+                  {tokenUsage.by_model.sol.total_tokens > 0 && (
+                    <span className="bg-white dark:bg-gray-800 border border-violet-100 dark:border-violet-800 rounded-lg px-3 py-1.5 text-gray-700 dark:text-gray-300">
+                      Sol (ответы): <strong>{tokenUsage.by_model.sol.total_tokens.toLocaleString()}</strong> ток.
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className="bg-white dark:bg-gray-800 rounded-lg px-4 py-2 border border-violet-100 dark:border-violet-800 text-sm flex flex-wrap gap-1">
+                <span className="text-gray-500 dark:text-gray-400">Стоимость:</span>
+                <span className="font-semibold text-gray-800 dark:text-gray-100">${tokenUsage.cost_usd.toFixed(6)}</span>
                 <span className="text-gray-400">·</span>
-                <span className="font-semibold text-gray-800">{tokenUsage.cost_kzt.toFixed(4)} ₸</span>
+                <span className="font-semibold text-gray-800 dark:text-gray-100">{tokenUsage.cost_kzt.toFixed(4)} ₸</span>
               </div>
             </>
           ) : (
-            <p className="text-sm text-violet-600">Тест был загружен до добавления трекинга токенов — данные недоступны для старых тестов.</p>
+            <p className="text-sm text-violet-600 dark:text-violet-300">Тест был загружен до добавления трекинга токенов — данные недоступны для старых тестов.</p>
           )}
         </div>
       )}
@@ -333,27 +364,43 @@ function EditableQuestion({ index, question, questionType, onSave, onDelete }: {
 function PendingQuestionReview({ pq, questionType, onResolve, onSkip }: {
   pq: PendingQuestion;
   questionType: string;
-  onResolve: (pq: PendingQuestion, ca: number[]) => void;
-  onSkip: (id: number) => void;
+  onResolve: (pq: PendingQuestion, ca: number[]) => Promise<void>;
+  onSkip: (id: number) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
 
   const toggle = (oi: number) => {
     if (questionType === 'single') { setSelected([oi]); return; }
     setSelected((s) => s.includes(oi) ? s.filter((x) => x !== oi) : [...s, oi]);
   };
 
+  const handleResolve = async () => {
+    if (!selected.length || busy) return;
+    setBusy(true);
+    try { await onResolve(pq, selected); } finally { setBusy(false); }
+  };
+
+  const handleSkip = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await onSkip(pq.id); } finally { setBusy(false); }
+  };
+
   return (
-    <div className="bg-white rounded-lg p-4 border border-amber-200">
-      <p className="font-medium text-sm text-gray-800 mb-3">{pq.text}</p>
-      <p className="text-xs text-gray-400 mb-2">Уверенность ИИ: {Math.round(pq.confidence)}%</p>
+    <div className="bg-white dark:bg-gray-800 rounded-lg p-4 border border-amber-200 dark:border-amber-800">
+      <p className="font-medium text-sm text-gray-800 dark:text-gray-100 mb-3">{pq.text}</p>
+      <p className="text-xs text-gray-400 dark:text-gray-500 mb-2">Уверенность ИИ: {Math.round(pq.confidence)}%</p>
       <div className="space-y-1.5 mb-3">
         {pq.options.map((opt, oi) => (
           <button
             key={oi}
             onClick={() => toggle(oi)}
+            disabled={busy}
             className={`w-full text-left text-sm px-3 py-2 rounded border transition-colors ${
-              selected.includes(oi) ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 hover:border-indigo-300'
+              selected.includes(oi)
+                ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/40 dark:text-indigo-200'
+                : 'border-gray-200 dark:border-gray-600 hover:border-indigo-300 dark:text-gray-200'
             }`}
           >
             {opt}
@@ -361,10 +408,10 @@ function PendingQuestionReview({ pq, questionType, onResolve, onSkip }: {
         ))}
       </div>
       <div className="flex gap-2">
-        <button onClick={() => onSkip(pq.id)} className="btn-secondary btn-sm text-xs">Пропустить</button>
+        <button onClick={handleSkip} disabled={busy} className="btn-secondary btn-sm text-xs">Пропустить</button>
         <button
-          onClick={() => selected.length && onResolve(pq, selected)}
-          disabled={!selected.length}
+          onClick={handleResolve}
+          disabled={!selected.length || busy}
           className="btn-primary btn-sm text-xs"
         >
           Подтвердить ответ

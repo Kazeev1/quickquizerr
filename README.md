@@ -133,5 +133,5 @@ ADMIN_PASSWORD=admin123
 
 ## Технический стек
 
-**Backend:** Node.js · Express · SQLite (better-sqlite3) · JWT · Multer · pdf-parse · Mammoth · OpenAI SDK (gpt-4.1-nano)  
+**Backend:** Node.js · Express · SQLite (better-sqlite3) · JWT · Multer · pdf-parse · Mammoth · OpenAI SDK (gpt-6-luna, gpt-6.2-sol)  
 **Frontend:** React 18 · TypeScript · Vite · Tailwind CSS · React Router · Axios · Lucide Icons
