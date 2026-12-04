@@ -86,7 +86,7 @@ function Hero({ loggedIn }: { loggedIn: boolean }) {
         ИИ-платформа для подготовки к экзаменам
       </div>
       <h1 className="h-display text-atlas-ink max-w-[760px] m-0">
-        Готовьтесь к экзаменам — <em className="text-atlas-ink-2">спокойно.</em>
+        Готовьтесь к экзаменам <em className="text-atlas-ink-2">с Atlas</em>
       </h1>
       <p className="mt-5 max-w-[560px] text-[15px] leading-[1.6] text-atlas-ink-2">
         Загрузите конспект или методичку в PDF, DOC или DOCX и получите готовый тест с правильными ответами.
