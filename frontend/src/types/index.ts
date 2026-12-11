@@ -66,3 +66,52 @@ export interface UploadResponse {
   total?: number;
   message?: string;
 }
+
+export type DocMode = 'with_answers' | 'without_answers';
+
+export type AnswerMarker =
+  | 'plus' | 'asterisk' | 'check' | 'bold' | 'underline' | 'highlight' | 'letter' | 'key' | 'other';
+
+export interface UploadFileReport {
+  name: string;
+  size: number;
+  doc_mode: DocMode;
+  warnings: string[];
+  duplicate: { id: number; title: string } | null;
+  error: string | null;
+}
+
+export interface UploadJobFile {
+  name: string;
+  size: number;
+  doc_mode: DocMode;
+  status: 'queued' | 'extracting' | 'extracted' | 'done' | 'error';
+  error: string | null;
+  warnings: string[];
+  questions: number;
+  duplicates: number;
+  format: { marker: AnswerMarker | null; count: number; other: number } | null;
+  answers: { file: number; other_file: number; ai: number; pending: number } | null;
+}
+
+export interface UploadJob {
+  id: string;
+  status: 'running' | 'done' | 'error';
+  stage: 'extract' | 'dedupe' | 'answers' | 'save' | 'done';
+  message: string;
+  title: string;
+  files: UploadJobFile[];
+  counters: {
+    found: number;
+    duplicates: number;
+    unique: number;
+    from_file: number;
+    from_other_file: number;
+    ai: number;
+    pending: number;
+    answers_done: number;
+    answers_total: number;
+  };
+  result: { test_id: number; total: number; confirmed: number; pending: number } | null;
+  error: string | null;
+}

@@ -3,7 +3,8 @@ const multer = require('multer');
 const { getDB } = require('../db/init');
 const { authenticateToken, optionalAuth, requireEmailVerified } = require('../middleware/auth');
 const { processFile } = require('../services/fileProcessor');
-const { extractQuestionsFromText, normalizeQuestionText } = require('../services/aiService');
+const { startUploadJob, getJob, publicJob } = require('../services/uploadJobs');
+const crypto = require('crypto');
 
 const router = express.Router();
 
@@ -15,12 +16,13 @@ const upload = multer({
       'application/pdf',
       'application/msword',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'text/plain',
     ];
     const ext = file.originalname.toLowerCase().split('.').pop();
-    if (allowed.includes(file.mimetype) || ['pdf', 'doc', 'docx'].includes(ext)) {
+    if (allowed.includes(file.mimetype) || ['pdf', 'doc', 'docx', 'txt'].includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Неподдерживаемый формат. Используйте PDF, DOC или DOCX.'));
+      cb(new Error('Неподдерживаемый формат. Используйте PDF, DOC, DOCX или TXT.'));
     }
   },
 });
@@ -161,140 +163,131 @@ router.post('/', authenticateToken, (req, res) => {
   res.status(201).json({ id: testId, message: 'Тест создан' });
 });
 
-// POST /api/tests/upload — upload file
-router.post('/upload', authenticateToken, upload.single('file'), async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'Файл не загружен' });
-  }
+const MAX_FILES = 10;
+const MAX_TOTAL_SIZE = 100 * 1024 * 1024;
 
-  const { title, university, access_type, question_type, doc_mode } = req.body;
-  if (!title || !title.trim()) {
-    return res.status(400).json({ error: 'Название теста обязательно' });
-  }
-
-  const db = getDB();
-
+// multer decodes multipart file names as latin1; turn them back into UTF-8 (Cyrillic names)
+function decodeFileName(name) {
   try {
-    // Step 1: Extract text and detect images
-    const { text, hasImages, imageWarnings, hash } = await processFile(
-      req.file.buffer,
-      req.file.mimetype,
-      req.file.originalname
-    );
-
-    // Step 2: Check for duplicates by file hash
-    const duplicate = db
-      .prepare(
-        `SELECT t.id, t.title FROM tests t WHERE t.file_hash = ? AND t.is_blocked = 0`
-      )
-      .get(hash);
-
-    // Step 3: If images found, return warning — client decides to continue
-    if (hasImages && req.body.force !== 'true') {
-      return res.status(200).json({
-        hasImages: true,
-        imageWarnings,
-        duplicate: duplicate || null,
-        textPreview: text.substring(0, 300),
-      });
-    }
-
-    if (duplicate && req.body.ignore_duplicate !== 'true') {
-      return res.status(200).json({
-        duplicate,
-        hasImages: false,
-      });
-    }
-
-    // Step 4: AI extraction
-    const mode = doc_mode === 'without_answers' ? 'without_answers' : 'with_answers';
-    const { confirmed, pending, total, usage } = await extractQuestionsFromText(
-      text,
-      question_type === 'multiple' ? 'multiple' : 'single',
-      mode
-    );
-
-    // Deduplicate questions by normalized text before saving
-    const seenTexts = new Set();
-    const filterUnique = (qs) => qs.filter((q) => {
-      const key = normalizeQuestionText(q.text);
-      if (seenTexts.has(key)) return false;
-      seenTexts.add(key);
-      return true;
-    });
-    const uniqueConfirmed = filterUnique(confirmed);
-    const uniquePending = filterUnique(pending);
-    const duplicatesRemoved = total - uniqueConfirmed.length - uniquePending.length;
-
-    // Step 5: Create test
-    const testResult = db
-      .prepare(
-        `INSERT INTO tests (title, university, author_id, access_type, question_type, file_hash)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        title.trim(),
-        (university || '').trim(),
-        req.user.id,
-        access_type === 'private' ? 'private' : 'public',
-        question_type === 'multiple' ? 'multiple' : 'single',
-        hash
-      );
-
-    const testId = testResult.lastInsertRowid;
-
-    // Step 6: Insert confirmed questions
-    const insertQ = db.prepare(
-      `INSERT INTO questions (test_id, text, options, correct_answers, order_num)
-       VALUES (?, ?, ?, ?, ?)`
-    );
-    uniqueConfirmed.forEach((q, i) => {
-      insertQ.run(testId, q.text, JSON.stringify(q.options), JSON.stringify(q.correct_answers), i);
-    });
-
-    // Step 7: Insert pending questions for review
-    const insertP = db.prepare(
-      `INSERT INTO pending_questions (test_id, text, options, confidence) VALUES (?, ?, ?, ?)`
-    );
-    uniquePending.forEach((q) => {
-      insertP.run(testId, q.text, JSON.stringify(q.options), q.confidence);
-    });
-
-    // Log AI processing
-    db.prepare(
-      `INSERT INTO ai_logs (test_id, user_id, status, details) VALUES (?, ?, 'success', ?)`
-    ).run(
-      testId,
-      req.user.id,
-      JSON.stringify({
-        total,
-        confirmed: uniqueConfirmed.length,
-        pending: uniquePending.length,
-        duplicates_removed: duplicatesRemoved,
-        tokens: usage,
-      })
-    );
-
-    db.prepare(
-      `INSERT INTO user_logs (user_id, action, details) VALUES (?, 'upload_test', ?)`
-    ).run(req.user.id, JSON.stringify({ test_id: testId, title, total }));
-
-    res.status(201).json({
-      id: testId,
-      confirmed: uniqueConfirmed.length,
-      pending: uniquePending.length,
-      total: uniqueConfirmed.length + uniquePending.length,
-      message: 'Тест создан',
-    });
-  } catch (err) {
-    console.error('Upload error:', err);
-
-    db.prepare(
-      `INSERT INTO ai_logs (user_id, status, error_message) VALUES (?, 'error', ?)`
-    ).run(req.user.id, err.message);
-
-    res.status(500).json({ error: err.message || 'Ошибка обработки файла' });
+    const decoded = Buffer.from(name, 'latin1').toString('utf8');
+    return decoded.includes('�') ? name : decoded;
+  } catch {
+    return name;
   }
+}
+
+function parseDocModes(body, count) {
+  let modes = [];
+  try {
+    modes = JSON.parse(body.doc_modes || '[]');
+  } catch { /* ignore */ }
+  const fallback = body.doc_mode === 'without_answers' ? 'without_answers' : 'with_answers';
+  return Array.from({ length: count }, (_, i) =>
+    modes[i] === 'without_answers' || modes[i] === 'with_answers' ? modes[i] : fallback
+  );
+}
+
+// POST /api/tests/upload — upload one or more files; starts a background job.
+// Fields: files[] (or legacy single "file"), title, university, access_type, question_type,
+// doc_modes (JSON array, one per file) or doc_mode, force ("true" = skip warnings).
+// Responses: 200 { needs_confirmation, files } | 202 { job } | 400 { error, files }
+router.post(
+  '/upload',
+  authenticateToken,
+  upload.fields([{ name: 'files', maxCount: MAX_FILES }, { name: 'file', maxCount: 1 }]),
+  async (req, res) => {
+    const uploaded = [...(req.files?.files || []), ...(req.files?.file || [])];
+    if (uploaded.length === 0) {
+      return res.status(400).json({ error: 'Файлы не загружены' });
+    }
+    if (uploaded.length > MAX_FILES) {
+      return res.status(400).json({ error: `Можно загрузить не больше ${MAX_FILES} файлов` });
+    }
+    const totalSize = uploaded.reduce((s, f) => s + f.size, 0);
+    if (totalSize > MAX_TOTAL_SIZE) {
+      return res.status(413).json({ error: 'Слишком большой объём: все файлы вместе должны быть не больше 100 MB' });
+    }
+
+    const { title, university, access_type, question_type } = req.body;
+    if (!title || !title.trim()) {
+      return res.status(400).json({ error: 'Название теста обязательно' });
+    }
+
+    const db = getDB();
+    const docModes = parseDocModes(req.body, uploaded.length);
+    const force = req.body.force === 'true';
+    const findTestByHash = db.prepare(`SELECT id, title FROM tests WHERE file_hash = ? AND is_blocked = 0`);
+
+    // Read text from every file (fast, no AI). A broken file does not stop the others.
+    const seenHashes = new Map();
+    const files = [];
+    for (let i = 0; i < uploaded.length; i++) {
+      const f = uploaded[i];
+      const name = decodeFileName(f.originalname);
+      const entry = { name, size: f.size, doc_mode: docModes[i], warnings: [], duplicate: null, error: null };
+      try {
+        const { text, hasImages, imageWarnings, hash } = await processFile(f.buffer, f.mimetype, name);
+        if (seenHashes.has(hash)) {
+          entry.error = `Тот же файл, что и «${seenHashes.get(hash)}», пропущен`;
+          entry.skipped = true;
+        } else {
+          seenHashes.set(hash, name);
+          Object.assign(entry, { text, hash });
+          if (hasImages) entry.warnings.push(...imageWarnings);
+          entry.duplicate = findTestByHash.get(hash) || null;
+        }
+      } catch (err) {
+        entry.error = err.message || 'Не удалось прочитать файл';
+      }
+      files.push(entry);
+    }
+
+    const okFiles = files.filter((f) => !f.error);
+    const fileReport = files.map(({ name, size, doc_mode, warnings, duplicate, error }) => ({
+      name, size, doc_mode, warnings, duplicate, error,
+    }));
+
+    if (okFiles.length === 0) {
+      return res.status(400).json({ error: 'Не удалось прочитать ни один файл', files: fileReport });
+    }
+
+    const hashes = okFiles.map((f) => f.hash);
+    const fileHash = hashes.length === 1
+      ? hashes[0]
+      : crypto.createHash('sha256').update([...hashes].sort().join(':')).digest('hex');
+    const setDuplicate = hashes.length > 1 ? findTestByHash.get(fileHash) || null : null;
+
+    const needsConfirmation =
+      okFiles.some((f) => f.warnings.length > 0 || f.duplicate) || setDuplicate;
+    if (needsConfirmation && !force) {
+      return res.status(200).json({ needs_confirmation: true, files: fileReport, set_duplicate: setDuplicate });
+    }
+
+    const job = startUploadJob({
+      userId: req.user.id,
+      meta: { title, university, access_type, question_type },
+      files: files
+        .filter((f) => !f.skipped)
+        .map((f) => ({
+          name: f.name,
+          size: f.size,
+          hash: f.hash,
+          text: f.text,
+          doc_mode: f.doc_mode,
+          warnings: f.warnings,
+          error: f.error,
+        })),
+      fileHash,
+    });
+    res.status(202).json({ job, skipped: files.filter((f) => f.skipped).map((f) => ({ name: f.name, error: f.error })) });
+  }
+);
+
+// GET /api/tests/upload-jobs/:jobId — status of a background upload job
+router.get('/upload-jobs/:jobId', authenticateToken, (req, res) => {
+  const job = getJob(req.params.jobId, req.user.id);
+  if (!job) return res.status(404).json({ error: 'Задача не найдена. Возможно, сервер перезапустился — загрузите файлы ещё раз.' });
+  res.json({ job: publicJob(job) });
 });
 
 // GET /api/tests/:id/pending — get pending questions for review

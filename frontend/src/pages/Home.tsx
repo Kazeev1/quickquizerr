@@ -89,7 +89,7 @@ function Hero({ loggedIn }: { loggedIn: boolean }) {
         Готовьтесь к экзаменам <em className="text-atlas-ink-2">с Atlas</em>
       </h1>
       <p className="mt-5 max-w-[560px] text-[15px] leading-[1.6] text-atlas-ink-2">
-        Загрузите конспект или методичку в PDF, DOC или DOCX и получите готовый тест с правильными ответами.
+        Загрузите конспект или методичку в PDF, DOC, DOCX или TXT и получите готовый тест с правильными ответами.
         Спорные вопросы ИИ отправит вам на проверку. Тест можно составить и вручную.
       </p>
       <div
@@ -103,7 +103,7 @@ function Hero({ loggedIn }: { loggedIn: boolean }) {
       >
         <Upload size={26} className="text-atlas-accent" />
         <span className="font-display text-[26px] leading-tight text-atlas-ink">Создайте тест из файла</span>
-        <span className="text-[13.5px] text-atlas-ink-2">PDF, DOC или DOCX</span>
+        <span className="text-[13.5px] text-atlas-ink-2">PDF, DOC, DOCX или TXT</span>
         <span className="btn-primary btn-lg mt-2">
           {loggedIn ? <><Plus size={16} /> Создать тест</> : 'Войдите, чтобы создать тест'}
         </span>

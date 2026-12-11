@@ -12,8 +12,8 @@ const upload = multer({
   limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const ext = file.originalname.toLowerCase().split('.').pop();
-    if (['pdf', 'doc', 'docx'].includes(ext)) cb(null, true);
-    else cb(new Error('Используйте PDF, DOC или DOCX'));
+    if (['pdf', 'doc', 'docx', 'txt'].includes(ext)) cb(null, true);
+    else cb(new Error('Используйте PDF, DOC, DOCX или TXT'));
   },
 });
 
