@@ -24,7 +24,7 @@ export default function TestCard({ test, featured = false }: { test: Test; featu
           }`}
         >
           {isPrivate ? <Lock size={10} /> : <Globe size={10} />}
-          {isPrivate ? 'Личный' : 'Публичный'}
+          {isPrivate ? 'По ссылке' : 'Публичный'}
         </span>
       </div>
 

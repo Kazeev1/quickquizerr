@@ -270,7 +270,7 @@ export default function Compare() {
                   />
                   <select className="input" value={testAccess} onChange={(e) => setTestAccess(e.target.value)}>
                     <option value="public">Публичный</option>
-                    <option value="private">Приватный</option>
+                    <option value="private">Приватный (по ссылке)</option>
                   </select>
                   <div className="flex gap-2">
                     <button onClick={() => setShowForm(false)} className="btn-secondary flex-1">Отмена</button>

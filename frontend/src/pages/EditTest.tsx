@@ -149,7 +149,7 @@ export default function EditTest() {
           <div className="grid grid-cols-2 gap-3">
             <select className="input" value={meta.access_type} onChange={(e) => setMeta((m) => ({ ...m, access_type: e.target.value }))}>
               <option value="public">Публичный</option>
-              <option value="private">Приватный</option>
+              <option value="private">Приватный (по ссылке)</option>
             </select>
             <select className="input" value={meta.question_type} onChange={(e) => setMeta((m) => ({ ...m, question_type: e.target.value }))}>
               <option value="single">Один ответ</option>
