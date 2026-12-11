@@ -25,7 +25,10 @@ function authenticateToken(req, res, next) {
     req.user = user;
     next();
   } catch {
-    return res.status(403).json({ error: 'Недействительный токен' });
+    // Expired or forged token (or JWT_SECRET changed): 401 so the client drops the session and re-logs in.
+    return res
+      .status(401)
+      .json({ error: 'Сессия истекла, войдите снова', code: 'TOKEN_INVALID' });
   }
 }
 
