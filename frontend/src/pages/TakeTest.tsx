@@ -66,6 +66,8 @@ export default function TakeTest() {
   const { user } = useAuth();
   const rawMode = params.get('mode');
   const mode = rawMode === 'exam' ? 'exam' : rawMode === 'sprint' ? 'sprint' : 'normal';
+  // Только полный тест можно пройти по порядку; быстрый и экзамен всегда выбирают случайные вопросы.
+  const keepOrder = mode === 'normal' && params.get('shuffle') === '0';
 
   const [test, setTest] = useState<Test | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -94,7 +96,7 @@ export default function TakeTest() {
       try {
         const { data } = await api.get(`/tests/${id}`);
         setTest(data.test);
-        let allQs: Question[] = shuffle(data.questions);
+        let allQs: Question[] = keepOrder ? [...data.questions] : shuffle(data.questions);
 
         if (mode === 'sprint' && user) {
           try {
@@ -135,7 +137,7 @@ export default function TakeTest() {
       }
     };
     fetchTest();
-  }, [id, mode]);
+  }, [id, mode, keepOrder]);
 
   const q = questions[current];
   const isMultiple = test?.question_type === 'multiple';
