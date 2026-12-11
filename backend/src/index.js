@@ -29,6 +29,8 @@ app.use(express.urlencoded({ extended: true }));
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 500,
+  // The create-test screen polls job status every ~1.5 s; don't let that eat the limit
+  skip: (req) => req.method === 'GET' && req.path.startsWith('/tests/upload-jobs/'),
   message: { error: 'Слишком много запросов. Попробуйте позже.' },
 });
 app.use('/api/', globalLimiter);
@@ -56,6 +58,12 @@ if (fs.existsSync(frontendDist)) {
 app.use((err, req, res, next) => {
   if (err.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({ error: 'Файл слишком большой. Максимум 50 MB.' });
+  }
+  if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+    return res.status(400).json({ error: 'Можно загрузить не больше 10 файлов за раз.' });
+  }
+  if (/Используйте PDF, DOC, DOCX или TXT/.test(err.message || '')) {
+    return res.status(400).json({ error: err.message });
   }
   console.error(err.stack);
   res.status(500).json({ error: 'Внутренняя ошибка сервера' });

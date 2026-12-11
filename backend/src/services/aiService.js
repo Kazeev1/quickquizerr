@@ -47,28 +47,43 @@ function addUsage(bucket, usage) {
 }
 
 /**
- * docMode:
- *   'with_answers'    — document may contain marked answers (*, +, ✓, etc.)
- *                       Phase 1 (Luna): extracts questions and detects explicitly marked answers.
- *                       Questions without a clearly marked answer are flagged and sent to Phase 2 (Sol).
- *   'without_answers' — only questions + options, no answers marked
- *                       Phase 1 (Luna): extracts questions
- *                       Phase 2 (Sol): finds answers in batches of 10
+ * How answers can be marked in a document. Phase 1 reports one of these per question,
+ * so the upload screen can say "в файле ответы отмечены знаком «+»".
  */
-async function extractQuestionsFromText(text, questionType = 'single', docMode = 'with_answers') {
+const ANSWER_MARKERS = ['plus', 'asterisk', 'check', 'bold', 'underline', 'highlight', 'letter', 'key', 'other'];
+
+function getClient() {
   if (!process.env.OPENAI_API_KEY) {
     throw new Error('OPENAI_API_KEY is not configured. Add the key to the .env file');
   }
+  return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+}
 
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+function typeNoteFor(questionType) {
+  return questionType === 'multiple'
+    ? 'Some questions may have MULTIPLE correct answers.'
+    : 'Each question has EXACTLY ONE correct answer.';
+}
+
+function parseJsonLoose(text, errorMessage) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    const jsonMatch = text.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) throw new Error(errorMessage);
+    return JSON.parse(jsonMatch[0]);
+  }
+}
+
+/**
+ * PHASE 1 (Luna): extract & structure questions from one document.
+ * Returns questions with any answer explicitly marked in the document, and the marker kind.
+ */
+async function extractQuestionsPhase1(text, questionType = 'single', docMode = 'with_answers') {
+  const client = getClient();
   const truncatedText = text.length > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
+  const typeNote = typeNoteFor(questionType);
 
-  const typeNote =
-    questionType === 'multiple'
-      ? 'Some questions may have MULTIPLE correct answers.'
-      : 'Each question has EXACTLY ONE correct answer.';
-
-  // ── PHASE 1: extract & structure questions (Luna) ─────────────────────────
   const phase1System = `You are an assistant that extracts and structures test questions from educational documents.
 
 Rules:
@@ -82,12 +97,13 @@ ${
     ? `
 The document MAY contain marked correct answers (*, +, ✓, bold/underlined text, a letter/number in parentheses, answer key, etc.), OR some/all questions may have NO marked answer.
 Your ONLY task in this phase is extraction — NEVER guess or infer answers from your own knowledge!
-- If a correct answer is EXPLICITLY and CLEARLY marked in the document → set "has_marked_answer": true, "correct_answers": [0-based index...], "confidence": 90–100.
-- If NO answer is marked in the document, or the marking is ambiguous/unclear → set "has_marked_answer": false, "correct_answers": [], "confidence": 0.
+- If a correct answer is EXPLICITLY and CLEARLY marked in the document → set "has_marked_answer": true, "correct_answers": [0-based index...], "confidence": 90–100, and "marker" = how it was marked:
+  "plus" (+ sign), "asterisk" (*), "check" (✓, ✔, v), "bold", "underline", "highlight", "letter" (the right letter/number written after the question, e.g. "Ответ: Б"), "key" (an answer key table/list elsewhere in the document), "other".
+- If NO answer is marked in the document, or the marking is ambiguous/unclear → set "has_marked_answer": false, "correct_answers": [], "confidence": 0, "marker": null.
 (All questions with has_marked_answer: false will be solved in a second pass by the answer-finding model.)`
     : `
 The document does NOT contain correct answers — only questions and options.
-For ALL questions set: "has_marked_answer": false, "correct_answers": [], "confidence": 0.
+For ALL questions set: "has_marked_answer": false, "correct_answers": [], "confidence": 0, "marker": null.
 (Correct answers will be determined in a second pass by the answer-finding model.)`
 }
 
@@ -98,7 +114,8 @@ Return ONLY a valid JSON object:
     "options": ["Option A", "Option B", "Option C", "Option D"],
     "has_marked_answer": false,
     "correct_answers": [],
-    "confidence": 0
+    "confidence": 0,
+    "marker": null
   }
 ]}`;
 
@@ -109,18 +126,12 @@ Return ONLY a valid JSON object:
       { role: 'user', content: `Extract ALL questions from the document:\n\n${truncatedText}` },
     ],
     response_format: { type: 'json_object' },
-    
   });
 
-  const phase1Text = phase1Response.choices[0].message.content || '';
-  let parsed;
-  try {
-    parsed = JSON.parse(phase1Text);
-  } catch {
-    const jsonMatch = phase1Text.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) throw new Error('AI did not return valid JSON with questions');
-    parsed = JSON.parse(jsonMatch[0]);
-  }
+  const parsed = parseJsonLoose(
+    phase1Response.choices[0].message.content || '',
+    'AI did not return valid JSON with questions'
+  );
 
   const rawQuestions = Array.isArray(parsed)
     ? parsed
@@ -130,13 +141,16 @@ Return ONLY a valid JSON object:
     throw new Error('No questions found in the document');
   }
 
-  const extracted = rawQuestions
+  const questions = rawQuestions
     .filter((q) => q.text && Array.isArray(q.options) && q.options.length >= 2)
     .map((q) => {
       const options = q.options.map((o) => String(o).trim());
       const sanitizedAnswers = sanitizeCorrectAnswers(q.correct_answers, options.length, questionType);
       const hasMarkedAnswer = docMode === 'with_answers' && q.has_marked_answer === true && sanitizedAnswers.length > 0;
       const confidence = hasMarkedAnswer ? normalizeConfidence(q.confidence) : 0;
+      const marker = hasMarkedAnswer
+        ? (ANSWER_MARKERS.includes(q.marker) ? q.marker : 'other')
+        : null;
 
       return {
         text: String(q.text).trim(),
@@ -144,37 +158,32 @@ Return ONLY a valid JSON object:
         has_marked_answer: hasMarkedAnswer,
         correct_answers: hasMarkedAnswer ? sanitizedAnswers : [],
         confidence,
+        marker,
       };
     });
 
-  if (extracted.length === 0) {
+  if (questions.length === 0) {
     throw new Error('Could not extract any valid questions');
   }
 
-  // Track token usage per model
-  const lunaUsage = createUsageBucket();
-  const solUsage = createUsageBucket();
-  addUsage(lunaUsage, phase1Response.usage);
+  const usage = createUsageBucket();
+  addUsage(usage, phase1Response.usage);
 
-  // Determine which questions need Sol to find answers:
-  // - in 'without_answers' mode: all questions
-  // - in 'with_answers' mode: every question where Luna did NOT find a clear marked answer
-  const indicesNeedingAnswers = extracted
-    .map((q, idx) => ({ q, idx }))
-    .filter(({ q }) =>
-      docMode === 'without_answers' ||
-      !q.has_marked_answer ||
-      q.correct_answers.length === 0 ||
-      q.confidence < CONFIDENCE_THRESHOLD
-    )
-    .map(({ idx }) => idx);
+  return { questions, usage, truncated: text.length > MAX_TEXT_LENGTH };
+}
 
-  // ── PHASE 2: find answers with Sol for questions without marked answers ───
-  const answeredQuestions = [...extracted];
+/**
+ * PHASE 2 (Sol): find answers for the given questions, in batches of ANSWER_BATCH_SIZE.
+ * Mutates each question's correct_answers / confidence. A failed batch leaves confidence 0
+ * (the question goes to pending review). onProgress(doneCount, totalCount) after each batch.
+ */
+async function findAnswersPhase2(questions, questionType = 'single', onProgress) {
+  const usage = createUsageBucket();
+  if (questions.length === 0) return { usage };
 
-  if (indicesNeedingAnswers.length > 0) {
-    const phase2System = `You are an expert educator who determines the correct answers to academic test questions.
-${typeNote}
+  const client = getClient();
+  const phase2System = `You are an expert educator who determines the correct answers to academic test questions.
+${typeNoteFor(questionType)}
 
 For each numbered question given (with its "index"), determine the correct answer(s) based on your knowledge.
 Be honest and conservative with your confidence score (0–100 integer):
@@ -194,85 +203,94 @@ Return ONLY a valid JSON object:
 - correct_answers: 0-based indices of the correct option(s)
 - confidence: integer 0–100`;
 
-    for (let batchStart = 0; batchStart < indicesNeedingAnswers.length; batchStart += ANSWER_BATCH_SIZE) {
-      const batchIndices = indicesNeedingAnswers.slice(batchStart, batchStart + ANSWER_BATCH_SIZE);
+  for (let batchStart = 0; batchStart < questions.length; batchStart += ANSWER_BATCH_SIZE) {
+    const batch = questions.slice(batchStart, batchStart + ANSWER_BATCH_SIZE);
 
-      const questionsText = batchIndices
-        .map((globalIdx, localIdx) => {
-          const q = answeredQuestions[globalIdx];
-          return (
-            `[index: ${localIdx}] Question ${globalIdx + 1}:\n${q.text}\n` +
-            q.options.map((opt, oi) => `  ${oi}. ${opt}`).join('\n')
-          );
-        })
-        .join('\n\n');
+    const questionsText = batch
+      .map((q, localIdx) => (
+        `[index: ${localIdx}] Question ${batchStart + localIdx + 1}:\n${q.text}\n` +
+        q.options.map((opt, oi) => `  ${oi}. ${opt}`).join('\n')
+      ))
+      .join('\n\n');
 
-      let batchResponse;
-      try {
-        batchResponse = await client.chat.completions.create({
-          model: MODEL_SOL,
-          messages: [
-            { role: 'system', content: phase2System },
-            { role: 'user', content: questionsText },
-          ],
-          response_format: { type: 'json_object' },
-         
-        });
-      } catch (err) {
-        // If Sol fails for this batch, confidence remains 0 → goes to pending review
-        console.error(`[aiService] Phase 2 (Sol) batch ${batchStart}–${batchStart + batchIndices.length} failed:`, err.message);
-        continue;
-      }
+    try {
+      const batchResponse = await client.chat.completions.create({
+        model: MODEL_SOL,
+        messages: [
+          { role: 'system', content: phase2System },
+          { role: 'user', content: questionsText },
+        ],
+        response_format: { type: 'json_object' },
+      });
+      addUsage(usage, batchResponse.usage);
 
-      addUsage(solUsage, batchResponse.usage);
-
-      const batchText = batchResponse.choices[0].message.content || '';
-      let batchParsed;
-      try {
-        batchParsed = JSON.parse(batchText);
-      } catch {
-        const jsonMatch = batchText.match(/\[[\s\S]*\]/);
-        if (!jsonMatch) continue;
-        batchParsed = JSON.parse(jsonMatch[0]);
-      }
-
+      const batchParsed = parseJsonLoose(batchResponse.choices[0].message.content || '', 'bad json');
       const answers = Array.isArray(batchParsed)
         ? batchParsed
         : batchParsed.answers || Object.values(batchParsed)[0];
 
-      if (!Array.isArray(answers)) continue;
+      if (Array.isArray(answers)) {
+        answers.forEach((ans, posIdx) => {
+          const localIdx =
+            Number.isInteger(ans?.index) && ans.index >= 0 && ans.index < batch.length
+              ? ans.index
+              : posIdx;
+          if (localIdx >= batch.length) return;
 
-      answers.forEach((ans, posIdx) => {
-        const localIdx =
-          Number.isInteger(ans?.index) && ans.index >= 0 && ans.index < batchIndices.length
-            ? ans.index
-            : posIdx;
-        if (localIdx >= batchIndices.length) return;
-
-        const globalIdx = batchIndices[localIdx];
-        const q = answeredQuestions[globalIdx];
-        const validAnswers = sanitizeCorrectAnswers(ans?.correct_answers, q.options.length, questionType);
-
-        if (validAnswers.length > 0) {
-          q.correct_answers = validAnswers;
-          q.confidence = normalizeConfidence(ans?.confidence);
-        } else {
-          q.correct_answers = [];
-          q.confidence = 0;
-        }
-      });
+          const q = batch[localIdx];
+          const validAnswers = sanitizeCorrectAnswers(ans?.correct_answers, q.options.length, questionType);
+          if (validAnswers.length > 0) {
+            q.correct_answers = validAnswers;
+            q.confidence = normalizeConfidence(ans?.confidence);
+          } else {
+            q.correct_answers = [];
+            q.confidence = 0;
+          }
+        });
+      }
+    } catch (err) {
+      // If Sol fails for this batch, confidence remains 0 → goes to pending review
+      console.error(`[aiService] Phase 2 (Sol) batch ${batchStart}–${batchStart + batch.length} failed:`, err.message);
     }
+
+    if (onProgress) onProgress(Math.min(batchStart + batch.length, questions.length), questions.length);
   }
 
-  // Split by confidence threshold (questions without valid answers or low confidence go to pending)
-  const confirmed = answeredQuestions.filter(
+  return { usage };
+}
+
+/**
+ * docMode:
+ *   'with_answers'    — document may contain marked answers (*, +, ✓, etc.)
+ *                       Phase 1 (Luna): extracts questions and detects explicitly marked answers.
+ *                       Questions without a clearly marked answer are flagged and sent to Phase 2 (Sol).
+ *   'without_answers' — only questions + options, no answers marked
+ *                       Phase 1 (Luna): extracts questions
+ *                       Phase 2 (Sol): finds answers in batches of 10
+ */
+async function extractQuestionsFromText(text, questionType = 'single', docMode = 'with_answers') {
+  const { questions, usage: lunaUsage } = await extractQuestionsPhase1(text, questionType, docMode);
+
+  const needAnswers = questions.filter((q) =>
+    docMode === 'without_answers' ||
+    !q.has_marked_answer ||
+    q.correct_answers.length === 0 ||
+    q.confidence < CONFIDENCE_THRESHOLD
+  );
+  const { usage: solUsage } = await findAnswersPhase2(needAnswers, questionType);
+
+  const confirmed = questions.filter(
     (q) => q.confidence >= CONFIDENCE_THRESHOLD && q.correct_answers.length > 0
   );
-  const pending = answeredQuestions.filter(
+  const pending = questions.filter(
     (q) => q.confidence < CONFIDENCE_THRESHOLD || q.correct_answers.length === 0
   );
 
-  const totalUsage = {
+  return { confirmed, pending, total: questions.length, usage: combineUsage(lunaUsage, solUsage) };
+}
+
+function combineUsage(lunaUsage, solUsage) {
+  return {
     prompt_tokens: lunaUsage.prompt_tokens + solUsage.prompt_tokens,
     completion_tokens: lunaUsage.completion_tokens + solUsage.completion_tokens,
     total_tokens: lunaUsage.total_tokens + solUsage.total_tokens,
@@ -281,8 +299,6 @@ Return ONLY a valid JSON object:
       sol: { model: MODEL_SOL, ...solUsage },
     },
   };
-
-  return { confirmed, pending, total: answeredQuestions.length, usage: totalUsage };
 }
 
 async function explainQuestion(text, options, correctAnswers) {
@@ -395,4 +411,4 @@ async function extractUniqueQuestions(files) {
   };
 }
 
-module.exports = { extractQuestionsFromText, explainQuestion, askAboutQuestion, translateText, extractUniqueQuestions, normalizeQuestionText, CONFIDENCE_THRESHOLD };
+module.exports = { extractQuestionsFromText, extractQuestionsPhase1, findAnswersPhase2, createUsageBucket, addUsage, combineUsage, explainQuestion, askAboutQuestion, translateText, extractUniqueQuestions, normalizeQuestionText, CONFIDENCE_THRESHOLD };

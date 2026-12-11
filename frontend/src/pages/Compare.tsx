@@ -57,7 +57,7 @@ export default function Compare() {
     if (!newFiles) return;
     const valid = Array.from(newFiles).filter((f) => {
       const ext = f.name.toLowerCase().split('.').pop();
-      return ['pdf', 'doc', 'docx'].includes(ext || '');
+      return ['pdf', 'doc', 'docx', 'txt'].includes(ext || '');
     });
     setFiles((prev) => {
       const existing = new Set(prev.map((f) => f.name));
@@ -130,7 +130,7 @@ export default function Compare() {
           <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Сравнение файлов</h1>
         </div>
         <p className="text-atlas-ink-3 text-sm">
-          Добавьте несколько файлов (PDF, DOC, DOCX) — ИИ извлечёт вопросы из каждого, найдёт уникальные
+          Добавьте несколько файлов (PDF, DOC, DOCX, TXT) — ИИ извлечёт вопросы из каждого, найдёт уникальные
           и предложит создать тест без повторений.
         </p>
       </div>
@@ -144,12 +144,12 @@ export default function Compare() {
       >
         <Upload size={32} className="mx-auto text-atlas-accent mb-3" />
         <p className="font-medium text-atlas-ink-2">Перетащите файлы или нажмите для выбора</p>
-        <p className="text-sm text-atlas-ink-3 mt-1">PDF, DOC, DOCX · до 10 файлов · 50 MB каждый</p>
+        <p className="text-sm text-atlas-ink-3 mt-1">PDF, DOC, DOCX, TXT · до 10 файлов · 50 MB каждый</p>
         <input
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".pdf,.doc,.docx"
+          accept=".pdf,.doc,.docx,.txt"
           className="hidden"
           onChange={(e) => addFiles(e.target.files)}
         />

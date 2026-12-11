@@ -2,10 +2,11 @@ import { useState, useRef, DragEvent, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Upload, FileText, Plus, Trash2, AlertTriangle, CheckCircle,
-  Loader2, ChevronDown, ChevronUp, X, Lock
+  Loader2, ChevronDown, ChevronUp, X, Lock, Files
 } from 'lucide-react';
 import api from '../api/client';
-import type { UploadResponse } from '../types';
+import type { DocMode, UploadFileReport, UploadJob } from '../types';
+import { UploadProcessing, UploadDone, UploadFailed, type ClientPhase, type DisplayFile } from '../components/UploadProgress';
 import { useAuth } from '../contexts/AuthContext';
 
 interface QuestionForm {
@@ -20,55 +21,48 @@ const emptyQuestion = (): QuestionForm => ({
   correct_answers: [0],
 });
 
-type Step = 'meta' | 'method' | 'upload' | 'manual' | 'uploading' | 'image_warning' | 'duplicate_warning' | 'done';
+type Step = 'meta' | 'method' | 'upload' | 'manual' | 'processing' | 'confirm' | 'done' | 'failed';
+
+interface PickedFile { file: File; doc_mode: DocMode }
+
+const MAX_FILES = 10;
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_TOTAL_SIZE = 100 * 1024 * 1024;
+const JOB_STORAGE_KEY = 'atlas_upload_job';
+const POLL_MS = 1500;
+
+const savedJob = (): { id: string; title: string } | null => {
+  try { return JSON.parse(sessionStorage.getItem(JOB_STORAGE_KEY) || 'null'); } catch { return null; }
+};
+const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(bytes < 1024 * 1024 ? 2 : 1);
+const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${mb(bytes)} MB`);
 
 export default function CreateTest() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [step, setStep] = useState<Step>('meta');
+  const resumeJob = useRef(savedJob());
+  const [step, setStep] = useState<Step>(resumeJob.current ? 'processing' : 'meta');
 
-  // Auth wall
-  if (!user) {
-    return (
-      <div className="min-h-[calc(100vh-64px)] flex items-center justify-center px-4">
-        <div className="max-w-md w-full text-center">
-          <div className="card p-8">
-            <div className="w-16 h-16 bg-atlas-accent-soft rounded-full flex items-center justify-center mx-auto mb-5">
-              <Lock size={32} className="text-atlas-accent" />
-            </div>
-            <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">
-              Только для зарегистрированных
-            </h1>
-            <p className="text-atlas-ink-3 text-sm mb-6 leading-relaxed">
-              Создавать тесты с помощью ИИ могут только зарегистрированные пользователи.
-              Регистрация бесплатна и занимает меньше минуты.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <Link to="/register" className="btn-primary flex-1 justify-center">Зарегистрироваться</Link>
-              <Link to="/login" className="btn-secondary flex-1 justify-center">Войти</Link>
-            </div>
-          </div>
-          <p className="text-sm text-atlas-ink-3 mt-4">
-            Хотите сначала посмотреть?{' '}
-            <Link to="/" className="text-atlas-accent hover:underline">Открыть каталог тестов</Link>
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const [meta, setMeta] = useState({ title: '', university: '', access_type: 'public', question_type: 'single' });
-  const [docMode, setDocMode] = useState<'with_answers' | 'without_answers'>('with_answers');
-  const [file, setFile] = useState<File | null>(null);
+  const [meta, setMeta] = useState({ title: resumeJob.current?.title || '', university: '', access_type: 'public', question_type: 'single' });
+  const [docMode, setDocMode] = useState<DocMode>('with_answers');
+  const [picked, setPicked] = useState<PickedFile[]>([]);
   const [dragging, setDragging] = useState(false);
-  const [uploadResp, setUploadResp] = useState<UploadResponse | null>(null);
   const [questions, setQuestions] = useState<QuestionForm[]>([emptyQuestion()]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [uploadStep, setUploadStep] = useState(0);
-  const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Upload / background job state
+  const [phase, setPhase] = useState<ClientPhase>(resumeJob.current ? 'job' : 'uploading');
+  const [uploadPct, setUploadPct] = useState(0);
+  const [jobId, setJobId] = useState<string | null>(resumeJob.current?.id || null);
+  const [job, setJob] = useState<UploadJob | null>(null);
+  const [skipped, setSkipped] = useState<{ name: string; error: string }[]>([]);
+  const [connectionLost, setConnectionLost] = useState(false);
+  const [confirmFiles, setConfirmFiles] = useState<UploadFileReport[]>([]);
+  const [setDuplicate, setSetDuplicate] = useState<{ id: number; title: string } | null>(null);
+  const [failure, setFailure] = useState<{ error: string; files: DisplayFile[] } | null>(null);
 
   const setMetaField = (k: keyof typeof meta) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setMeta((m) => ({ ...m, [k]: e.target.value }));
@@ -82,77 +76,156 @@ export default function CreateTest() {
   };
 
   // --- File handling ---
+  const addFiles = (list: FileList | File[]) => {
+    const incoming = Array.from(list);
+    const problems: string[] = [];
+    const next = [...picked];
+    for (const f of incoming) {
+      const ext = f.name.toLowerCase().split('.').pop() || '';
+      if (!['pdf', 'doc', 'docx', 'txt'].includes(ext)) { problems.push(`«${f.name}»: нужен PDF, DOC, DOCX или TXT`); continue; }
+      if (f.size > MAX_FILE_SIZE) { problems.push(`«${f.name}» больше 50 MB`); continue; }
+      if (next.some((p) => p.file.name === f.name && p.file.size === f.size)) continue;
+      if (next.length >= MAX_FILES) { problems.push(`Можно загрузить не больше ${MAX_FILES} файлов`); break; }
+      next.push({ file: f, doc_mode: docMode });
+    }
+    setPicked(next);
+    setError(problems.join('. '));
+  };
+
   const handleDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    const f = e.dataTransfer.files[0];
-    if (f) setFile(f);
+    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.[0]) setFile(e.target.files[0]);
+    if (e.target.files?.length) addFiles(e.target.files);
+    e.target.value = '';
   };
 
-  // Cleanup timer on unmount
-  useEffect(() => () => { if (stepTimerRef.current) clearInterval(stepTimerRef.current); }, []);
+  const setAllModes = (mode: DocMode) => {
+    setDocMode(mode);
+    setPicked((prev) => prev.map((p) => ({ ...p, doc_mode: mode })));
+  };
 
-  // --- Upload & AI processing ---
-  const handleUpload = async (force = false, ignoreDuplicate = false) => {
-    if (!file) { setError('Выберите файл'); return; }
+  const totalSize = picked.reduce((s, p) => s + p.file.size, 0);
+
+  // --- Upload & background processing ---
+  const resetJob = () => {
+    sessionStorage.removeItem(JOB_STORAGE_KEY);
+    setJobId(null);
+    setJob(null);
+    setConnectionLost(false);
+  };
+
+  const handleUpload = async (force = false) => {
+    if (picked.length === 0) { setError('Выберите хотя бы один файл'); return; }
+    if (totalSize > MAX_TOTAL_SIZE) { setError('Все файлы вместе должны быть не больше 100 MB'); return; }
     setError('');
-    setUploadStep(0);
-    setStep('uploading');
-    if (stepTimerRef.current) clearInterval(stepTimerRef.current);
+    resetJob();
+    setSkipped([]);
+    setFailure(null);
+    setUploadPct(0);
+    setPhase('uploading');
+    setStep('processing');
 
     const formData = new FormData();
-    formData.append('file', file);
+    picked.forEach((p) => formData.append('files', p.file));
+    formData.append('doc_modes', JSON.stringify(picked.map((p) => p.doc_mode)));
     formData.append('title', meta.title);
     formData.append('university', meta.university);
     formData.append('access_type', meta.access_type);
     formData.append('question_type', meta.question_type);
-    formData.append('doc_mode', docMode);
     if (force) formData.append('force', 'true');
-    if (ignoreDuplicate) formData.append('ignore_duplicate', 'true');
 
     try {
-      const { data } = await api.post<UploadResponse>('/tests/upload', formData, {
+      const { data } = await api.post('/tests/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         onUploadProgress: (e) => {
-          // File transferred to server → advance to step 1, then simulate server stages
-          if (e.total && e.loaded >= e.total * 0.95) {
-            setUploadStep(1);
-            if (stepTimerRef.current) clearInterval(stepTimerRef.current);
-            let s = 1;
-            stepTimerRef.current = setInterval(() => {
-              s++;
-              setUploadStep(s);
-              if (s >= 3) {
-                clearInterval(stepTimerRef.current!);
-                stepTimerRef.current = null;
-              }
-            }, 2200);
-          }
+          const pct = e.total ? e.loaded / e.total : 0;
+          setUploadPct(pct);
+          if (pct >= 0.999) setPhase('reading');
         },
       });
 
-      if (stepTimerRef.current) clearInterval(stepTimerRef.current);
-      setUploadStep(4);
-
-      setUploadResp(data);
-
-      if (data.hasImages && !force) {
-        setStep('image_warning');
-      } else if (data.duplicate && !ignoreDuplicate) {
-        setStep('duplicate_warning');
-      } else if (data.id) {
-        navigate(`/tests/${data.id}/edit`);
+      if (data.needs_confirmation) {
+        setConfirmFiles(data.files);
+        setSetDuplicate(data.set_duplicate || null);
+        setStep('confirm');
+        return;
       }
+
+      const newJob: UploadJob = data.job;
+      sessionStorage.setItem(JOB_STORAGE_KEY, JSON.stringify({ id: newJob.id, title: meta.title }));
+      setSkipped(data.skipped || []);
+      setJob(newJob);
+      setJobId(newJob.id);
+      setPhase('job');
     } catch (err: any) {
-      if (stepTimerRef.current) clearInterval(stepTimerRef.current);
-      setError(err.response?.data?.error || 'Ошибка обработки файла');
-      setStep('upload');
+      const reports: UploadFileReport[] = err.response?.data?.files || [];
+      setFailure({
+        error: err.response?.data?.error || 'Не удалось отправить файлы. Проверьте соединение.',
+        files: reports.map((r) => ({ name: r.name, size: r.size, doc_mode: r.doc_mode, status: r.error ? 'error' : 'done', error: r.error })),
+      });
+      setStep('failed');
     }
   };
+
+  // Poll the background job until it finishes
+  useEffect(() => {
+    if (!jobId || step !== 'processing') return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const poll = async () => {
+      try {
+        const { data } = await api.get<{ job: UploadJob }>(`/tests/upload-jobs/${jobId}`);
+        if (cancelled) return;
+        setConnectionLost(false);
+        setJob(data.job);
+        if (!meta.title) setMeta((m) => ({ ...m, title: data.job.title }));
+        if (data.job.status === 'done') {
+          sessionStorage.removeItem(JOB_STORAGE_KEY);
+          setTimeout(() => !cancelled && setStep('done'), 700);
+          return;
+        }
+        if (data.job.status === 'error') {
+          sessionStorage.removeItem(JOB_STORAGE_KEY);
+          setFailure({
+            error: data.job.error || 'Ошибка обработки файлов',
+            files: data.job.files.map((f) => ({ ...f })),
+          });
+          setStep('failed');
+          return;
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        if (err.response?.status === 404) {
+          sessionStorage.removeItem(JOB_STORAGE_KEY);
+          setFailure({ error: err.response.data?.error || 'Задача не найдена', files: [] });
+          setStep('failed');
+          return;
+        }
+        setConnectionLost(true);
+      }
+      timer = setTimeout(poll, POLL_MS);
+    };
+    poll();
+    return () => { cancelled = true; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId, step]);
+
+  const displayFiles: DisplayFile[] = job
+    ? [
+        ...job.files,
+        ...skipped.map((s) => ({ name: s.name, size: 0, doc_mode: 'with_answers' as DocMode, status: 'error' as const, error: s.error })),
+      ]
+    : picked.map((p) => ({
+        name: p.file.name,
+        size: p.file.size,
+        doc_mode: p.doc_mode,
+        status: phase === 'uploading' ? 'uploading' : 'reading',
+      }));
 
   // --- Manual questions ---
   const addQuestion = () => setQuestions((q) => [...q, emptyQuestion()]);
@@ -197,9 +270,40 @@ export default function CreateTest() {
 
   // ===== RENDER =====
 
+  // Auth wall
+  if (!user) {
+    return (
+      <div className="min-h-[calc(100vh-64px)] flex items-center justify-center px-4">
+        <div className="max-w-md w-full text-center">
+          <div className="card p-8">
+            <div className="w-16 h-16 bg-atlas-accent-soft rounded-full flex items-center justify-center mx-auto mb-5">
+              <Lock size={32} className="text-atlas-accent" />
+            </div>
+            <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">
+              Только для зарегистрированных
+            </h1>
+            <p className="text-atlas-ink-3 text-sm mb-6 leading-relaxed">
+              Создавать тесты с помощью ИИ могут только зарегистрированные пользователи.
+              Регистрация бесплатна и занимает меньше минуты.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Link to="/register" className="btn-primary flex-1 justify-center">Зарегистрироваться</Link>
+              <Link to="/login" className="btn-secondary flex-1 justify-center">Войти</Link>
+            </div>
+          </div>
+          <p className="text-sm text-atlas-ink-3 mt-4">
+            Хотите сначала посмотреть?{' '}
+            <Link to="/" className="text-atlas-accent hover:underline">Открыть каталог тестов</Link>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+
   if (step === 'meta') {
     return (
-      <div className="screen-in max-w-xl mx-auto px-4 py-8">
+      <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
         <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-6">Создание теста</h1>
         <div className="card p-6">
           <form onSubmit={handleMetaNext} className="space-y-4">
@@ -237,7 +341,7 @@ export default function CreateTest() {
 
   if (step === 'method') {
     return (
-      <div className="screen-in max-w-xl mx-auto px-4 py-8">
+      <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
         <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Способ создания</h1>
         <p className="text-atlas-ink-3 mb-6">Тест: <span className="font-medium text-atlas-ink">{meta.title}</span></p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -247,7 +351,7 @@ export default function CreateTest() {
           >
             <Upload size={32} className="text-atlas-accent mb-3 group-hover:scale-110 transition-transform" />
             <h3 className="font-semibold text-lg mb-1">Из файла</h3>
-            <p className="text-sm text-atlas-ink-3">Загрузите PDF, DOC или DOCX — ИИ извлечёт вопросы автоматически</p>
+            <p className="text-sm text-atlas-ink-3">Загрузите PDF, DOC, DOCX или TXT — ИИ извлечёт вопросы автоматически</p>
           </button>
           <button
             onClick={() => setStep('manual')}
@@ -264,190 +368,193 @@ export default function CreateTest() {
   }
 
   if (step === 'upload') {
+    const modeButton = (mode: DocMode, active: boolean, onClick: () => void, label: string, small = false) => (
+      <button
+        type="button"
+        onClick={onClick}
+        className={`flex-1 rounded-md font-medium transition-all duration-200 text-center ${small ? 'py-1 px-2 text-[11.5px]' : 'py-2.5 px-3 text-sm'} ${
+          active ? 'bg-atlas-accent text-atlas-accent-ink shadow-sm' : 'text-atlas-ink-3 hover:text-atlas-ink-2'
+        }`}
+        aria-pressed={active}
+        data-mode={mode}
+      >
+        {label}
+      </button>
+    );
+
     return (
-      <div className="screen-in max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Загрузка файла</h1>
-        <p className="text-atlas-ink-3 mb-6">Поддерживаются PDF, DOC, DOCX до 50 MB</p>
+      <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
+        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Загрузка файлов</h1>
+        <p className="text-atlas-ink-3 mb-6">
+          PDF, DOC, DOCX, TXT · до {MAX_FILES} файлов, каждый до 50 MB. Одинаковые вопросы из разных файлов попадут в тест один раз.
+        </p>
 
-        {error && <div className="bg-atlas-danger-soft border border-atlas-danger-soft text-atlas-danger text-sm rounded-lg px-4 py-3 mb-4">{error}</div>}
+        {error && <div className="alert-error mb-4 up-fade-in">{error}</div>}
 
-        {/* Doc mode switcher */}
-        <div className="card p-1 flex mb-5 gap-1">
-          <button
-            onClick={() => setDocMode('with_answers')}
-            className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors text-center ${
-              docMode === 'with_answers'
-                ? 'bg-atlas-accent text-atlas-accent-ink shadow-sm'
-                : 'text-atlas-ink-3 hover:text-atlas-ink-2'
-            }`}
-          >
-            ✓ Документ с ответами
-          </button>
-          <button
-            onClick={() => setDocMode('without_answers')}
-            className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors text-center ${
-              docMode === 'without_answers'
-                ? 'bg-atlas-accent text-atlas-accent-ink shadow-sm'
-                : 'text-atlas-ink-3 hover:text-atlas-ink-2'
-            }`}
-          >
-            ? Только вопросы
-          </button>
+        {/* Default doc mode for all files */}
+        <p className="eyebrow mb-2">{picked.length > 1 ? 'Режим для всех файлов' : 'Режим'}</p>
+        <div className="card p-1 flex mb-2 gap-1">
+          {modeButton('with_answers', picked.length ? picked.every((p) => p.doc_mode === 'with_answers') : docMode === 'with_answers', () => setAllModes('with_answers'), '✓ Документ с ответами')}
+          {modeButton('without_answers', picked.length ? picked.every((p) => p.doc_mode === 'without_answers') : docMode === 'without_answers', () => setAllModes('without_answers'), '? Только вопросы')}
         </div>
-        <p className="text-xs text-atlas-ink-3 mb-4 -mt-3">
+        <p className="text-xs text-atlas-ink-3 mb-5">
           {docMode === 'with_answers'
             ? 'GPT-6 Luna извлечёт вопросы и отмеченные ответы; для вопросов без ответа в файле ответы найдёт GPT-6.2 Sol, а спорные отправятся на вашу проверку.'
             : 'GPT-6 Luna извлечёт вопросы и варианты, GPT-6.2 Sol подберёт ответы, а вопросы с низкой уверенностью отправятся на вашу проверку.'}
+          {picked.length > 1 && ' Режим можно поменять для каждого файла отдельно.'}
         </p>
 
         <div
-          className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-colors ${dragging ? 'border-atlas-accent bg-atlas-accent-soft' : 'border-atlas-border-strong hover:border-atlas-accent-line'}`}
+          className={`border-2 border-dashed rounded-xl text-center cursor-pointer transition-all duration-200 ${picked.length ? 'p-6' : 'p-10'} ${dragging ? 'border-atlas-accent bg-atlas-accent-soft scale-[1.01]' : 'border-atlas-border-strong hover:border-atlas-accent-line'}`}
           onDrop={handleDrop}
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onClick={() => fileRef.current?.click()}
         >
-          <input ref={fileRef} type="file" accept=".pdf,.doc,.docx" className="hidden" onChange={handleFileChange} />
-          <FileText size={48} className="mx-auto text-atlas-muted mb-3" />
-          {file ? (
-            <div>
-              <p className="font-medium text-atlas-accent">{file.name}</p>
-              <p className="text-sm text-atlas-ink-3 mt-1">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-            </div>
+          <input ref={fileRef} type="file" accept=".pdf,.doc,.docx,.txt" multiple className="hidden" onChange={handleFileChange} />
+          {picked.length ? (
+            <p className="font-medium text-atlas-ink-2 flex items-center justify-center gap-2"><Plus size={16} /> Добавить ещё файлы</p>
           ) : (
-            <div>
-              <p className="font-medium text-atlas-ink-2">Перетащите файл или нажмите для выбора</p>
-              <p className="text-sm text-atlas-ink-3 mt-1">PDF, DOC, DOCX</p>
-            </div>
+            <>
+              <Files size={48} className={`mx-auto mb-3 transition-colors ${dragging ? 'text-atlas-accent' : 'text-atlas-muted'}`} />
+              <p className="font-medium text-atlas-ink-2">Перетащите файлы или нажмите для выбора</p>
+              <p className="text-sm text-atlas-ink-3 mt-1">Можно выбрать сразу несколько</p>
+            </>
           )}
         </div>
 
+        {picked.length > 0 && (
+          <ul className="mt-4 space-y-2">
+            {picked.map((p, i) => (
+              <li key={p.file.name + p.file.size} className="card px-3 py-2.5 up-row-in" style={{ animationDelay: `${i * 40}ms` }}>
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-lg bg-atlas-accent-soft text-atlas-accent flex items-center justify-center shrink-0">
+                    <FileText size={15} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-atlas-ink truncate">{p.file.name}</p>
+                    <p className="text-xs text-atlas-ink-3 metric">{fileSize(p.file.size)}</p>
+                  </div>
+                  {picked.length > 1 && (
+                    <div className="hidden sm:flex rounded-lg bg-atlas-surface-2 border border-atlas-border p-0.5 gap-0.5 w-[230px] whitespace-nowrap">
+                      {modeButton('with_answers', p.doc_mode === 'with_answers', () => setPicked((prev) => prev.map((x, xi) => (xi === i ? { ...x, doc_mode: 'with_answers' } : x))), 'С ответами', true)}
+                      {modeButton('without_answers', p.doc_mode === 'without_answers', () => setPicked((prev) => prev.map((x, xi) => (xi === i ? { ...x, doc_mode: 'without_answers' } : x))), 'Только вопросы', true)}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPicked((prev) => prev.filter((_, xi) => xi !== i))}
+                    className="p-1.5 text-atlas-ink-3 hover:text-atlas-danger transition-colors"
+                    aria-label={`Убрать ${p.file.name}`}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                {picked.length > 1 && (
+                  <div className="sm:hidden flex rounded-lg bg-atlas-surface-2 border border-atlas-border p-0.5 gap-0.5 mt-2">
+                    {modeButton('with_answers', p.doc_mode === 'with_answers', () => setPicked((prev) => prev.map((x, xi) => (xi === i ? { ...x, doc_mode: 'with_answers' } : x))), 'С ответами', true)}
+                    {modeButton('without_answers', p.doc_mode === 'without_answers', () => setPicked((prev) => prev.map((x, xi) => (xi === i ? { ...x, doc_mode: 'without_answers' } : x))), 'Только вопросы', true)}
+                  </div>
+                )}
+              </li>
+            ))}
+            <li className={`text-xs text-right metric ${totalSize > MAX_TOTAL_SIZE ? 'text-atlas-danger' : 'text-atlas-ink-3'}`}>
+              {picked.length} из {MAX_FILES} · {mb(totalSize)} из 100 MB
+            </li>
+          </ul>
+        )}
+
         <div className="flex gap-3 mt-4">
           <button onClick={() => setStep('method')} className="btn-secondary">Назад</button>
-          <button onClick={() => handleUpload()} disabled={!file} className="btn-primary flex-1 justify-center">
+          <button onClick={() => handleUpload()} disabled={picked.length === 0 || totalSize > MAX_TOTAL_SIZE} className="btn-primary flex-1 justify-center">
             <Upload size={16} />
-            Обработать с ИИ
+            {picked.length > 1 ? `Обработать ${picked.length} ${picked.length >= 5 ? 'файлов' : 'файла'} с ИИ` : 'Обработать с ИИ'}
           </button>
         </div>
       </div>
     );
   }
 
-  if (step === 'uploading') {
-    const STEPS = [
-      'Загрузка файла',
-      'Проверка содержимого',
-      'Анализ документа',
-      'Поиск ответов',
-      'Создание теста',
-    ];
+  if (step === 'processing') {
     return (
-      <div className="max-w-md mx-auto px-4 py-12">
-        <div className="text-center mb-8">
-          <Loader2 size={44} className="mx-auto text-atlas-accent animate-spin mb-3" />
-          <h2 className="text-2xl text-atlas-ink">Обработка файла...</h2>
-          <p className="text-sm text-atlas-ink-3 mt-1">{STEPS[Math.min(uploadStep, STEPS.length - 1)]}</p>
-        </div>
-
-        <div className="card p-5 space-y-3">
-          {STEPS.map((label, i) => {
-            const done = i < uploadStep;
-            const current = i === uploadStep;
-            return (
-              <div key={i} className={`flex items-center gap-3 transition-opacity duration-300 ${i > uploadStep ? 'opacity-35' : ''}`}>
-                {/* Icon */}
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors duration-300 ${
-                  done ? 'bg-atlas-success' : current ? 'bg-atlas-accent' : 'bg-atlas-surface-2'
-                }`}>
-                  {done
-                    ? <CheckCircle size={15} className="text-white" />
-                    : current
-                    ? <Loader2 size={14} className="text-white animate-spin" />
-                    : <span className="w-2 h-2 rounded-full bg-atlas-border-strong block" />
-                  }
-                </div>
-
-                {/* Label */}
-                <span className={`text-sm font-medium flex-1 ${
-                  done ? 'text-atlas-success' : current ? 'text-atlas-accent' : 'text-atlas-ink-3'
-                }`}>
-                  {label}
-                </span>
-
-                {/* Status tag */}
-                {done && <span className="text-xs text-atlas-success font-medium">Готово</span>}
-                {current && <span className="text-xs text-atlas-accent animate-pulse">В процессе...</span>}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <UploadProcessing
+        title={meta.title}
+        phase={phase}
+        uploadPct={uploadPct}
+        job={job}
+        files={displayFiles}
+        connectionLost={connectionLost}
+      />
     );
   }
 
-  if (step === 'image_warning') {
+  if (step === 'done' && job?.result) {
+    const testId = job.result.test_id;
     return (
-      <div className="screen-in max-w-xl mx-auto px-4 py-8">
+      <UploadDone
+        job={job}
+        onOpen={() => navigate(`/tests/${testId}`)}
+        onReview={() => navigate(`/tests/${testId}/edit`)}
+      />
+    );
+  }
+
+  if (step === 'failed' && failure) {
+    return <UploadFailed error={failure.error} files={failure.files} onBack={() => { resetJob(); setStep('upload'); }} />;
+  }
+
+  if (step === 'confirm') {
+    const withNotes = confirmFiles.filter((f) => f.warnings.length > 0 || f.duplicate || f.error);
+    const hasImages = confirmFiles.some((f) => f.warnings.length > 0);
+    return (
+      <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
         <div className="card p-6">
           <div className="flex items-start gap-3 mb-4">
-            <AlertTriangle size={24} className="text-atlas-accent shrink-0 mt-0.5" />
+            <AlertTriangle size={24} className="text-atlas-accent shrink-0 mt-0.5 up-pop" />
             <div>
-              <h2 className="font-semibold text-lg">В документе обнаружены изображения</h2>
-              <p className="text-atlas-ink-3 text-sm mt-1">Они не могут быть обработаны системой.</p>
+              <h2 className="font-semibold text-lg">Проверьте перед обработкой</h2>
+              <p className="text-atlas-ink-3 text-sm mt-1">В некоторых файлах есть то, о чём стоит знать.</p>
             </div>
           </div>
 
-          <div className="bg-atlas-accent-soft rounded-lg p-4 mb-4 text-sm space-y-1">
-            {uploadResp?.imageWarnings?.map((w, i) => (
-              <p key={i} className="text-atlas-accent">• {w}</p>
-            ))}
-          </div>
+          {setDuplicate && (
+            <div className="alert-warning mb-3 text-sm up-row-in">
+              Тест из этих же файлов уже есть:{' '}
+              <Link to={`/tests/${setDuplicate.id}`} className="link font-medium">{setDuplicate.title}</Link>
+            </div>
+          )}
 
-          <div className="text-sm text-atlas-ink-2 space-y-2 mb-6">
-            <p className="font-medium">Последствия:</p>
-            <p>• Текст с изображений не будет распознан</p>
-            <p>• Часть вопросов может быть потеряна</p>
-            <p className="font-medium mt-3">Рекомендации:</p>
-            <p>• Вручную перепишите вопросы из изображений</p>
-            <p>• Сохраните их в текстовый файл и загрузите повторно</p>
-          </div>
+          <ul className="space-y-2 mb-4">
+            {withNotes.map((f, i) => (
+              <li key={f.name + i} className="rounded-lg border border-atlas-border p-3 up-row-in" style={{ animationDelay: `${i * 60}ms` }}>
+                <p className="text-sm font-medium text-atlas-ink truncate">{f.name}</p>
+                {f.error && <p className="text-xs text-atlas-danger mt-1">• {f.error} — файл будет пропущен</p>}
+                {f.warnings.map((w, wi) => <p key={wi} className="text-xs text-atlas-accent mt-1">• {w}</p>)}
+                {f.duplicate && (
+                  <p className="text-xs text-atlas-ink-2 mt-1">
+                    • Уже есть тест из этого файла:{' '}
+                    <Link to={`/tests/${f.duplicate.id}`} className="link">{f.duplicate.title}</Link>
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {hasImages && (
+            <p className="text-xs text-atlas-ink-3 mb-5">
+              Текст с изображений не распознаётся, поэтому часть вопросов может потеряться. Их можно переписать вручную и загрузить отдельным файлом.
+            </p>
+          )}
 
           <div className="flex gap-3">
             <button onClick={() => setStep('upload')} className="btn-secondary flex-1 justify-center">
               <X size={16} />
               Отменить
             </button>
-            <button onClick={() => handleUpload(true, false)} className="btn-primary flex-1 justify-center">
-              Продолжить без изображений
+            <button onClick={() => handleUpload(true)} className="btn-primary flex-1 justify-center">
+              Всё равно продолжить
             </button>
           </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (step === 'duplicate_warning') {
-    return (
-      <div className="screen-in max-w-xl mx-auto px-4 py-8">
-        <div className="card p-6">
-          <div className="flex items-start gap-3 mb-4">
-            <AlertTriangle size={24} className="text-atlas-accent shrink-0 mt-0.5" />
-            <div>
-              <h2 className="font-semibold text-lg">Возможный дубликат</h2>
-              <p className="text-atlas-ink-3 text-sm mt-1">
-                Уже существует тест на основе этого файла: <strong>{uploadResp?.duplicate?.title}</strong>
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button onClick={() => navigate(`/tests/${uploadResp?.duplicate?.id}`)} className="btn-secondary flex-1 justify-center">
-              Открыть существующий
-            </button>
-            <button onClick={() => handleUpload(true, true)} className="btn-primary flex-1 justify-center">
-              Создать новый
-            </button>
-          </div>
-          <button onClick={() => setStep('upload')} className="btn-secondary w-full justify-center mt-3">Отменить</button>
         </div>
       </div>
     );
