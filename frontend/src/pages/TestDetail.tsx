@@ -131,7 +131,7 @@ export default function TestDetail() {
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-3">
             <span className={isPrivate ? 'chip' : 'chip-success'}>
-              {isPrivate ? <><Lock size={10} /> Личный</> : <><Globe size={10} /> Публичный</>}
+              {isPrivate ? <><Lock size={10} /> По ссылке</> : <><Globe size={10} /> Публичный</>}
             </span>
           </div>
           <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-3.5 max-w-[720px]">{test.title}</h1>

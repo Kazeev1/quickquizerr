@@ -321,7 +321,7 @@ export default function CreateTest() {
                 <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Доступ</label>
                 <select className="input" value={meta.access_type} onChange={setMetaField('access_type')}>
                   <option value="public">Публичный</option>
-                  <option value="private">Приватный</option>
+                  <option value="private">Приватный (по ссылке)</option>
                 </select>
               </div>
               <div>

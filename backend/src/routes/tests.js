@@ -95,11 +95,7 @@ router.get('/:id', optionalAuth, (req, res) => {
 
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
 
-  if (test.access_type === 'private') {
-    if (!req.user || (req.user.id !== test.author_id && req.user.role !== 'admin')) {
-      return res.status(403).json({ error: 'Доступ к тесту ограничен' });
-    }
-  }
+  // Private tests are hidden from the catalog but open to anyone who has the link.
 
   const questions = db
     .prepare('SELECT * FROM questions WHERE test_id = ? ORDER BY order_num, id')
@@ -540,13 +536,6 @@ router.get('/:id/export', optionalAuth, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-
-  // Private test — only owner/admin can export
-  if (test.access_type === 'private') {
-    if (!req.user || (req.user.id !== test.author_id && req.user.role !== 'admin')) {
-      return res.status(403).json({ error: 'Нет доступа' });
-    }
-  }
 
   const questions = db
     .prepare('SELECT * FROM questions WHERE test_id = ? ORDER BY order_num')
