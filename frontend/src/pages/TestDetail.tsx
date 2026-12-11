@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   FileQuestion, Building2, Clock, Lock, Globe, User, Edit, Trash2,
-  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, ArrowLeft, ArrowRight, ListChecks
+  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
@@ -38,6 +38,8 @@ function WeightBadge({ weight }: { weight: number }) {
   );
 }
 
+const SHUFFLE_KEY = 'shuffleQuestions';
+
 function formatDate(s: string) {
   return new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 }
@@ -55,6 +57,12 @@ export default function TestDetail() {
   const [deleteModal, setDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [questionStats, setQuestionStats] = useState<Record<number, QuestionStat>>({});
+  const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
+
+  const toggleShuffle = (value: boolean) => {
+    setShuffleQuestions(value);
+    localStorage.setItem(SHUFFLE_KEY, value ? '1' : '0');
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -158,12 +166,13 @@ export default function TestDetail() {
                   />
                 )}
                 <ModeCard
-                  to={`/tests/${id}/take?mode=normal`}
+                  to={`/tests/${id}/take?mode=normal${shuffleQuestions ? '' : '&shuffle=0'}`}
                   primary={!hasSprint}
                   icon={<PlayCircle size={13} />}
                   title="Полный тест"
                   desc={`Все ${questions.length} вопросов. Ответ проверяется сразу, можно спросить ИИ.`}
                   cta="Пройти полный тест"
+                  extra={<ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />}
                 />
                 {hasSprint && (
                   <ModeCard
@@ -281,25 +290,56 @@ function StatTile({ label, value, icon, accent }: { label: string; value: string
   );
 }
 
-function ModeCard({ to, title, desc, cta, icon, primary }: {
-  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean;
+function ModeCard({ to, title, desc, cta, icon, primary, extra }: {
+  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean; extra?: React.ReactNode;
 }) {
   return (
-    <Link
-      to={to}
-      className={`flex flex-col rounded-xl border p-[18px] transition-colors group ${
+    <div
+      className={`flex flex-col rounded-xl border transition-colors ${
         primary
           ? 'border-atlas-accent-line bg-atlas-accent-soft hover:border-atlas-accent'
           : 'border-atlas-border bg-atlas-surface hover:border-atlas-border-strong hover:bg-atlas-bg-elev'
       }`}
     >
-      <div className={`flex items-center gap-2 text-[15px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink'}`}>
-        {icon} {title}
-      </div>
-      <p className="text-[13px] text-atlas-ink-3 mt-1.5 mb-4 leading-relaxed">{desc}</p>
-      <span className={`mt-auto inline-flex items-center gap-1.5 text-[12.5px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink-2'}`}>
-        {cta} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+      <Link to={to} className="flex flex-col flex-1 p-[18px] group">
+        <div className={`flex items-center gap-2 text-[15px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink'}`}>
+          {icon} {title}
+        </div>
+        <p className="text-[13px] text-atlas-ink-3 mt-1.5 mb-4 leading-relaxed">{desc}</p>
+        <span className={`mt-auto inline-flex items-center gap-1.5 text-[12.5px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink-2'}`}>
+          {cta} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </Link>
+      {extra && (
+        <div className={`border-t px-[18px] py-2.5 ${primary ? 'border-atlas-accent-line' : 'border-atlas-border'}`}>
+          {extra}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ShuffleToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2.5 cursor-pointer select-none text-[13px] text-atlas-ink-2 hover:text-atlas-ink">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden
+        className={`flex items-center justify-center w-[18px] h-[18px] rounded-[5px] border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-atlas-accent-line ${
+          checked
+            ? 'bg-atlas-accent border-atlas-accent text-atlas-accent-ink'
+            : 'bg-atlas-surface border-atlas-border-strong text-transparent'
+        }`}
+      >
+        <Check size={12} strokeWidth={3} />
       </span>
-    </Link>
+      <Shuffle size={13} className={checked ? 'text-atlas-accent' : 'text-atlas-ink-3'} />
+      Перемешивать вопросы
+    </label>
   );
 }
