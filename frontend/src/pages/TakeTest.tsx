@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Clock, ChevronRight, AlertCircle, CheckCircle, XCircle,
-  Lightbulb, Loader2, MessageCircleQuestion, Languages,
+  Lightbulb, Loader2, MessageCircleQuestion, Languages, PencilLine, Check, X,
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question } from '../types';
@@ -52,6 +52,9 @@ interface QuestionStat {
 
 type TranslationLang = 'RU' | 'KZ' | 'EN';
 
+// Вопрос в прохождении: варианты перемешаны, order[i] — исходный индекс i-го показанного варианта.
+type PlayQuestion = Question & { order: number[] };
+
 interface AskState {
   open: boolean;
   input: string;
@@ -70,7 +73,7 @@ export default function TakeTest() {
   const keepOrder = mode === 'normal' && params.get('shuffle') === '0';
 
   const [test, setTest] = useState<Test | null>(null);
-  const [questions, setQuestions] = useState<Question[]>([]);
+  const [questions, setQuestions] = useState<PlayQuestion[]>([]);
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number[]>>({});
   const [confirmed, setConfirmed] = useState<Record<number, boolean>>({});
@@ -83,6 +86,10 @@ export default function TakeTest() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Правка правильного ответа прямо в тесте (автор теста или админ)
+  const [editing, setEditing] = useState<{ idx: number; draft: number[] } | null>(null);
+  const [savingAnswer, setSavingAnswer] = useState(false);
+  const [editError, setEditError] = useState('');
   const startTime = useRef(Date.now());
   const [elapsed, setElapsed] = useState(0);
 
@@ -119,12 +126,13 @@ export default function TakeTest() {
           allQs = allQs.slice(0, 30);
         }
 
-        const qs = allQs.map((q) => {
+        const qs: PlayQuestion[] = allQs.map((q) => {
           const indices = shuffle(q.options.map((_, i) => i));
           return {
             ...q,
             options: indices.map((i) => q.options[i]),
             correct_answers: q.correct_answers.map((ca) => indices.indexOf(ca)),
+            order: indices,
           };
         });
         setQuestions(qs);
@@ -144,7 +152,46 @@ export default function TakeTest() {
   const selected = answers[current] || [];
   const isConfirmed = mode !== 'exam' ? !!confirmed[current] : false;
 
+  const canEditAnswers = !!user && !!test && (user.role === 'admin' || user.id === test.author_id);
+  const isEditing = editing !== null && editing.idx === current;
+
+  const startEdit = () => {
+    setEditError('');
+    setEditing({ idx: current, draft: [...q.correct_answers] });
+  };
+
+  const toggleDraft = (oi: number) => {
+    setEditing((e) => {
+      if (!e) return e;
+      if (!isMultiple) return { ...e, draft: [oi] };
+      return { ...e, draft: e.draft.includes(oi) ? e.draft.filter((x) => x !== oi) : [...e.draft, oi] };
+    });
+  };
+
+  const saveEdit = async () => {
+    if (!editing || editing.draft.length === 0 || savingAnswer) return;
+    const question = questions[editing.idx];
+    const draft = [...editing.draft].sort((a, b) => a - b);
+    const original = draft.map((i) => question.order[i]).sort((a, b) => a - b);
+    setSavingAnswer(true);
+    setEditError('');
+    try {
+      await api.put(`/tests/${id}/questions/${question.id}`, { correct_answers: original });
+      setQuestions((qs) => qs.map((qq, i) => (i === editing.idx ? { ...qq, correct_answers: draft } : qq)));
+      // Старое объяснение ИИ опиралось на прежний ответ
+      setExplanations((e) => { const n = { ...e }; delete n[editing.idx]; return n; });
+      setTranslations((t) => { const n = { ...t }; delete n[editing.idx]; return n; });
+      setActiveLang((a) => { const n = { ...a }; delete n[editing.idx]; return n; });
+      setEditing(null);
+    } catch (err: any) {
+      setEditError(err.response?.data?.error || 'Не удалось сохранить');
+    } finally {
+      setSavingAnswer(false);
+    }
+  };
+
   const toggle = (oi: number) => {
+    if (isEditing) { toggleDraft(oi); return; }
     if (isConfirmed) return;
     setAnswers((a) => {
       const cur = a[current] || [];
@@ -348,8 +395,13 @@ export default function TakeTest() {
 
             let optClass = 'border-atlas-border hover:border-atlas-accent-line hover:bg-atlas-bg-elev cursor-pointer';
             let icon = null;
+            const isDraftOpt = isEditing && editing!.draft.includes(oi);
 
-            if (isConfirmed) {
+            if (isEditing) {
+              optClass = isDraftOpt
+                ? 'border-atlas-success bg-atlas-success-soft text-atlas-success cursor-pointer'
+                : 'border-dashed border-atlas-border-strong text-atlas-ink-2 hover:border-atlas-success cursor-pointer';
+            } else if (isConfirmed) {
               if (isCorrectOpt) {
                 optClass = 'border-atlas-success bg-atlas-success-soft text-atlas-success cursor-default';
                 icon = <CheckCircle size={16} className="text-atlas-success shrink-0" />;
@@ -367,25 +419,73 @@ export default function TakeTest() {
               <button
                 key={oi}
                 onClick={() => toggle(oi)}
-                disabled={isConfirmed}
+                disabled={isConfirmed && !isEditing}
                 className={`w-full text-left px-4 py-3 rounded-lg border transition-colors text-sm flex items-center gap-3 ${optClass}`}
               >
-                {!isConfirmed && (
+                {isEditing && (
+                  <span className={`inline-flex items-center justify-center w-4 h-4 rounded${isMultiple ? '' : '-full'} border-[1.5px] shrink-0 transition-colors ${
+                    isDraftOpt ? 'border-atlas-success bg-atlas-success' : 'border-atlas-border-strong'
+                  }`}>
+                    {isDraftOpt && <Check size={10} strokeWidth={3} className="text-atlas-accent-ink" />}
+                  </span>
+                )}
+                {!isEditing && !isConfirmed && (
                   <span className={`inline-flex items-center justify-center w-4 h-4 rounded${isMultiple ? '' : '-full'} border-[1.5px] shrink-0 transition-colors ${
                     isSel ? 'border-atlas-accent bg-atlas-accent' : 'border-atlas-border-strong'
                   }`}>
                     {isSel && <span className="w-1.5 h-1.5 bg-atlas-accent-ink rounded-full block" />}
                   </span>
                 )}
-                {isConfirmed && icon}
+                {!isEditing && isConfirmed && icon}
                 <span className="flex-1">{opt}</span>
-                {isConfirmed && isCorrectOpt && (
+                {!isEditing && isConfirmed && isCorrectOpt && (
                   <span className="text-xs font-semibold text-atlas-success ml-auto shrink-0">Правильно</span>
                 )}
               </button>
             );
           })}
         </div>
+
+        {/* Правка правильного ответа — только автору теста и админу */}
+        {canEditAnswers && (
+          isEditing ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+              <span className="text-atlas-ink-3">
+                {isMultiple ? 'Отметьте правильные варианты' : 'Выберите правильный вариант'}
+              </span>
+              <div className="flex items-center gap-1.5 ml-auto">
+                <button
+                  onClick={saveEdit}
+                  disabled={savingAnswer || editing!.draft.length === 0}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium bg-atlas-success-soft text-atlas-success hover:opacity-90 disabled:opacity-50 transition-opacity"
+                >
+                  {savingAnswer ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                  Сохранить
+                </button>
+                <button
+                  onClick={() => { setEditing(null); setEditError(''); }}
+                  disabled={savingAnswer}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-atlas-ink-3 hover:text-atlas-ink-2 transition-colors"
+                >
+                  <X size={12} />
+                  Отмена
+                </button>
+              </div>
+              {editError && <span className="w-full text-atlas-danger">{editError}</span>}
+            </div>
+          ) : (
+            <div className="mt-2.5 flex justify-end">
+              <button
+                onClick={startEdit}
+                title="Изменить правильный ответ в тесте"
+                className="inline-flex items-center gap-1 text-xs text-atlas-muted hover:text-atlas-accent transition-colors"
+              >
+                <PencilLine size={12} />
+                Изменить ответ
+              </button>
+            </div>
+          )
+        )}
 
         {/* Ask question button — available before confirmation, not in exam mode */}
         {mode !== 'exam' && (

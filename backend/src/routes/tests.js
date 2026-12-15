@@ -437,6 +437,19 @@ router.put('/:id/questions/:qId', authenticateToken, (req, res) => {
   if (!q) return res.status(404).json({ error: 'Вопрос не найден' });
 
   const { text, options, correct_answers } = req.body;
+
+  if (correct_answers !== undefined) {
+    const optCount = (options || JSON.parse(q.options)).length;
+    const valid =
+      Array.isArray(correct_answers) &&
+      correct_answers.length > 0 &&
+      correct_answers.every((i) => Number.isInteger(i) && i >= 0 && i < optCount) &&
+      new Set(correct_answers).size === correct_answers.length;
+    if (!valid) {
+      return res.status(400).json({ error: 'Некорректный правильный ответ' });
+    }
+  }
+
   db.prepare(
     `UPDATE questions SET text=?, options=?, correct_answers=? WHERE id=?`
   ).run(
