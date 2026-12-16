@@ -38,14 +38,15 @@ router.post('/explain', optionalAuth, async (req, res) => {
 
 // POST /api/ai/ask — user asks a custom question about a quiz question
 router.post('/ask', optionalAuth, async (req, res) => {
-  const { text, options, correct_answers, user_question } = req.body;
+  // correct_answers намеренно не используется: функция не должна раскрывать ответ
+  const { text, options, user_question } = req.body;
 
-  if (!text || !Array.isArray(options) || !Array.isArray(correct_answers) || !user_question?.trim()) {
+  if (!text || !Array.isArray(options) || !user_question?.trim()) {
     return res.status(400).json({ error: 'Неверные данные' });
   }
 
   try {
-    const answer = await askAboutQuestion(text, options, correct_answers, user_question.trim());
+    const answer = await askAboutQuestion(text, options, user_question.trim());
 
     try {
       const db = getDB();
