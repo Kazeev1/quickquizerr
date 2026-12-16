@@ -437,12 +437,11 @@ function ScoreRing({ percent }: { percent: number }) {
           className="result-ring-arc"
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <div className="flex items-start leading-none">
-          <span className="font-display text-[52px] leading-none tracking-[-0.03em] text-atlas-ink tabular-nums">{count}</span>
-          <span className="font-display text-[20px] text-atlas-ink-2 mt-1.5 ml-0.5">%</span>
+      <div className="absolute inset-0 flex items-center justify-center">
+        <div className="flex items-baseline leading-none text-atlas-ink">
+          <span className="text-[50px] font-semibold tracking-[-0.04em] tabular-nums">{count}</span>
+          <span className="text-[26px] font-medium text-atlas-ink-2 ml-0.5">%</span>
         </div>
-        <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-atlas-ink-2 mt-2">итоговый балл</div>
       </div>
     </div>
   );
