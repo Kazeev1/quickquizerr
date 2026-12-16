@@ -2,6 +2,7 @@ const { DatabaseSync } = require('node:sqlite');
 const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
+const practiceData = require('../data/practiceData');
 
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '../../data/testpad.db');
 
@@ -186,30 +187,72 @@ function initDB() {
 }
 
 // Upsert the bundled practice tasks by their stable code, so edits to the JSON reach existing databases.
+// Each task has a content revision (`rev`). When a task's rev goes up (for example the tasks were rewritten
+// for another schema), users' progress on it no longer fits the new statement: it is copied to
+// practice_progress_archive and reset (draft, check, hints, solution, done mark), keeping the row.
 function seedPracticeTasks() {
-  const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/practiceTasks.json'), 'utf8'));
+  try { db.exec('ALTER TABLE practice_tasks ADD COLUMN rev INTEGER DEFAULT 1'); } catch {}
+  try { db.exec("ALTER TABLE practice_tasks ADD COLUMN tables TEXT DEFAULT '[]'"); } catch {}
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS practice_progress_archive (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      task_id INTEGER NOT NULL,
+      task_rev INTEGER,
+      draft TEXT,
+      last_check TEXT,
+      completed INTEGER,
+      hints_shown INTEGER,
+      solution_visible INTEGER,
+      updated_at DATETIME,
+      archived_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  const data = practiceData.load();
+  const current = db.prepare('SELECT id, rev FROM practice_tasks WHERE code = ?');
+  const archive = db.prepare(`
+    INSERT INTO practice_progress_archive
+      (user_id, task_id, task_rev, draft, last_check, completed, hints_shown, solution_visible, updated_at)
+    SELECT user_id, task_id, ?, draft, last_check, completed, hints_shown, solution_visible, updated_at
+    FROM practice_progress WHERE task_id = ?
+  `);
+  const reset = db.prepare(`
+    UPDATE practice_progress
+    SET draft = '', last_check = NULL, completed = 0, hints_shown = 0, solution_visible = 0,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE task_id = ?
+  `);
   const upsert = db.prepare(`
     INSERT INTO practice_tasks
       (code, set_code, order_num, title, topic, difficulty, statement_en, statement_ru,
-       requirements, hints, starter, solution, checks, warnings)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       requirements, hints, starter, solution, checks, warnings, tables, rev)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(code) DO UPDATE SET
       set_code = excluded.set_code, order_num = excluded.order_num, title = excluded.title,
       topic = excluded.topic, difficulty = excluded.difficulty, statement_en = excluded.statement_en,
       statement_ru = excluded.statement_ru, requirements = excluded.requirements, hints = excluded.hints,
       starter = excluded.starter, solution = excluded.solution, checks = excluded.checks,
-      warnings = excluded.warnings
+      warnings = excluded.warnings, tables = excluded.tables, rev = excluded.rev
   `);
   db.exec('BEGIN');
   try {
+    let resetRows = 0;
     for (const t of data.tasks) {
+      const rev = t.rev || 1;
+      const existing = current.get(t.code);
+      if (existing && (existing.rev || 1) < rev) {
+        archive.run(existing.rev || 1, existing.id);
+        resetRows += Number(reset.run(existing.id).changes);
+      }
       upsert.run(
         t.code, data.set.code, t.order_num, t.title, t.topic, t.difficulty, t.statement_en, t.statement_ru,
         JSON.stringify(t.requirements), JSON.stringify(t.hints), t.starter, t.solution,
-        JSON.stringify(t.checks), JSON.stringify(t.warnings || [])
+        JSON.stringify(t.checks), JSON.stringify(t.warnings || []), JSON.stringify(t.tables || []), rev
       );
     }
     db.exec('COMMIT');
+    if (resetRows) console.log(`✓ Practice tasks updated: ${resetRows} progress rows archived and reset`);
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;

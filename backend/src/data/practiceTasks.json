@@ -1,92 +1,314 @@
 {
   "set": {
     "code": "plsql",
-    "title": "PL/SQL Code Lab"
+    "title": "PL/SQL Code Lab · Oracle HR",
+    "schema_name": "HR",
+    "schema": [
+      {
+        "table": "EMPLOYEES",
+        "note": "Сотрудники (107 строк). Руководитель сотрудника тоже сотрудник: MANAGER_ID ссылается на EMPLOYEES.",
+        "columns": [
+          {
+            "name": "EMPLOYEE_ID",
+            "type": "NUMBER(6)",
+            "note": "PK"
+          },
+          {
+            "name": "FIRST_NAME",
+            "type": "VARCHAR2(20)",
+            "note": ""
+          },
+          {
+            "name": "LAST_NAME",
+            "type": "VARCHAR2(25)",
+            "note": "NOT NULL"
+          },
+          {
+            "name": "EMAIL",
+            "type": "VARCHAR2(25)",
+            "note": "UNIQUE"
+          },
+          {
+            "name": "PHONE_NUMBER",
+            "type": "VARCHAR2(20)",
+            "note": ""
+          },
+          {
+            "name": "HIRE_DATE",
+            "type": "DATE",
+            "note": ""
+          },
+          {
+            "name": "JOB_ID",
+            "type": "VARCHAR2(10)",
+            "note": "FK → JOBS"
+          },
+          {
+            "name": "SALARY",
+            "type": "NUMBER(8,2)",
+            "note": "> 0"
+          },
+          {
+            "name": "COMMISSION_PCT",
+            "type": "NUMBER(2,2)",
+            "note": "часто NULL"
+          },
+          {
+            "name": "MANAGER_ID",
+            "type": "NUMBER(6)",
+            "note": "FK → EMPLOYEES"
+          },
+          {
+            "name": "DEPARTMENT_ID",
+            "type": "NUMBER(4)",
+            "note": "FK → DEPARTMENTS"
+          }
+        ]
+      },
+      {
+        "table": "DEPARTMENTS",
+        "note": "Отделы: 10 Administration, 20 Marketing, 50 Shipping, 60 IT, 80 Sales, 90 Executive, 100 Finance…",
+        "columns": [
+          {
+            "name": "DEPARTMENT_ID",
+            "type": "NUMBER(4)",
+            "note": "PK"
+          },
+          {
+            "name": "DEPARTMENT_NAME",
+            "type": "VARCHAR2(30)",
+            "note": "NOT NULL"
+          },
+          {
+            "name": "MANAGER_ID",
+            "type": "NUMBER(6)",
+            "note": "FK → EMPLOYEES"
+          },
+          {
+            "name": "LOCATION_ID",
+            "type": "NUMBER(4)",
+            "note": "FK → LOCATIONS"
+          }
+        ]
+      },
+      {
+        "table": "JOBS",
+        "note": "Должности с вилкой зарплат: IT_PROG, SA_REP, ST_CLERK, AD_PRES…",
+        "columns": [
+          {
+            "name": "JOB_ID",
+            "type": "VARCHAR2(10)",
+            "note": "PK"
+          },
+          {
+            "name": "JOB_TITLE",
+            "type": "VARCHAR2(35)",
+            "note": "NOT NULL"
+          },
+          {
+            "name": "MIN_SALARY",
+            "type": "NUMBER(6)",
+            "note": ""
+          },
+          {
+            "name": "MAX_SALARY",
+            "type": "NUMBER(6)",
+            "note": ""
+          }
+        ]
+      },
+      {
+        "table": "JOB_HISTORY",
+        "note": "Прошлые должности сотрудников. PK: (EMPLOYEE_ID, START_DATE).",
+        "columns": [
+          {
+            "name": "EMPLOYEE_ID",
+            "type": "NUMBER(6)",
+            "note": "PK, FK → EMPLOYEES"
+          },
+          {
+            "name": "START_DATE",
+            "type": "DATE",
+            "note": "PK"
+          },
+          {
+            "name": "END_DATE",
+            "type": "DATE",
+            "note": "> START_DATE"
+          },
+          {
+            "name": "JOB_ID",
+            "type": "VARCHAR2(10)",
+            "note": "FK → JOBS"
+          },
+          {
+            "name": "DEPARTMENT_ID",
+            "type": "NUMBER(4)",
+            "note": "FK → DEPARTMENTS"
+          }
+        ]
+      },
+      {
+        "table": "LOCATIONS",
+        "note": "Адреса офисов и складов.",
+        "columns": [
+          {
+            "name": "LOCATION_ID",
+            "type": "NUMBER(4)",
+            "note": "PK"
+          },
+          {
+            "name": "STREET_ADDRESS",
+            "type": "VARCHAR2(40)",
+            "note": ""
+          },
+          {
+            "name": "POSTAL_CODE",
+            "type": "VARCHAR2(12)",
+            "note": ""
+          },
+          {
+            "name": "CITY",
+            "type": "VARCHAR2(30)",
+            "note": "NOT NULL"
+          },
+          {
+            "name": "STATE_PROVINCE",
+            "type": "VARCHAR2(25)",
+            "note": ""
+          },
+          {
+            "name": "COUNTRY_ID",
+            "type": "CHAR(2)",
+            "note": "FK → COUNTRIES"
+          }
+        ]
+      },
+      {
+        "table": "COUNTRIES",
+        "note": "Страны, ключ из двух букв: US, UK, CA, DE…",
+        "columns": [
+          {
+            "name": "COUNTRY_ID",
+            "type": "CHAR(2)",
+            "note": "PK"
+          },
+          {
+            "name": "COUNTRY_NAME",
+            "type": "VARCHAR2(40)",
+            "note": ""
+          },
+          {
+            "name": "REGION_ID",
+            "type": "NUMBER",
+            "note": "FK → REGIONS"
+          }
+        ]
+      },
+      {
+        "table": "REGIONS",
+        "note": "Регионы: 1 Europe, 2 Americas, 3 Asia, 4 Middle East and Africa.",
+        "columns": [
+          {
+            "name": "REGION_ID",
+            "type": "NUMBER",
+            "note": "PK"
+          },
+          {
+            "name": "REGION_NAME",
+            "type": "VARCHAR2(25)",
+            "note": ""
+          }
+        ]
+      }
+    ]
   },
   "tasks": [
     {
       "code": "plsql-01",
-      "order_num": 1,
-      "title": "Movie Report Procedure",
+      "title": "Department Staff Report",
       "topic": "Procedures · Explicit Cursor",
       "difficulty": "Средний",
-      "statement_en": "Write a procedure show_movies_by_year(p_year IN NUMBER) that prints all matching movies using an explicit cursor. Count the results and print a message when no movies are found.",
-      "statement_ru": "Напиши процедуру, которая получает год, находит фильмы с помощью явного курсора, выводит ID и название каждого фильма и подсчитывает результат.",
+      "tables": [
+        "EMPLOYEES"
+      ],
+      "statement_en": "Write a procedure show_employees_by_dept(p_dept_id IN NUMBER) that prints every employee of the department using an explicit cursor. Count the rows and print No employees found when the department is empty.",
+      "statement_ru": "Напиши процедуру, которая получает номер отдела, находит его сотрудников с помощью явного курсора, выводит ID и фамилию каждого и подсчитывает результат.",
       "requirements": [
-        "Процедура show_movies_by_year с IN-параметром p_year.",
-        "Явный курсор c_movies: movie_id и title из MOVIES за переданный год.",
+        "Процедура show_employees_by_dept с IN-параметром p_dept_id.",
+        "Явный курсор c_emps: employee_id и last_name из EMPLOYEES, где department_id = p_dept_id.",
         "Открытие курсора через OPEN, получение строк через FETCH, проверка %NOTFOUND и CLOSE.",
-        "Вывод каждого фильма через DBMS_OUTPUT.PUT_LINE.",
-        "Если фильмов нет — No movies found, иначе — Total movies: N."
+        "Вывод каждого сотрудника через DBMS_OUTPUT.PUT_LINE.",
+        "Если сотрудников нет — No employees found, иначе — Total employees: N. Проверь на отделе 60 (IT)."
       ],
       "hints": [
-        "В секции IS объяви CURSOR c_movies IS SELECT ... WHERE release_year = p_year;",
-        "В цикле порядок такой: FETCH → EXIT WHEN c_movies%NOTFOUND → вывод → увеличение счётчика.",
-        "Проверку v_count = 0 выполняй после CLOSE c_movies."
+        "В секции IS объяви CURSOR c_emps IS SELECT employee_id, last_name FROM EMPLOYEES WHERE department_id = p_dept_id;",
+        "Переменные удобно объявить через %TYPE: v_id EMPLOYEES.employee_id%TYPE;",
+        "В цикле порядок такой: FETCH → EXIT WHEN c_emps%NOTFOUND → вывод → увеличение счётчика. Проверку v_count = 0 делай после CLOSE."
       ],
-      "starter": "CREATE OR REPLACE PROCEDURE show_movies_by_year(\n    p_year IN NUMBER\n)\nIS\n    -- Declare cursor and variables\nBEGIN\n    -- OPEN, FETCH, CLOSE\nEND show_movies_by_year;\n/",
-      "solution": "CREATE OR REPLACE PROCEDURE show_movies_by_year(\n    p_year IN NUMBER\n)\nIS\n    CURSOR c_movies IS\n        SELECT movie_id, title\n        FROM MOVIES\n        WHERE release_year = p_year;\n    v_id MOVIES.movie_id%TYPE;\n    v_title MOVIES.title%TYPE;\n    v_count NUMBER := 0;\nBEGIN\n    OPEN c_movies;\n    LOOP\n        FETCH c_movies INTO v_id, v_title;\n        EXIT WHEN c_movies%NOTFOUND;\n        DBMS_OUTPUT.PUT_LINE('ID: ' || v_id || ' | Title: ' || v_title);\n        v_count := v_count + 1;\n    END LOOP;\n    CLOSE c_movies;\n    IF v_count = 0 THEN\n        DBMS_OUTPUT.PUT_LINE('No movies found');\n    ELSE\n        DBMS_OUTPUT.PUT_LINE('Total movies: ' || v_count);\n    END IF;\nEND show_movies_by_year;\n/",
+      "starter": "CREATE OR REPLACE PROCEDURE show_employees_by_dept(\n    p_dept_id IN NUMBER\n)\nIS\n    -- Declare cursor and variables\nBEGIN\n    -- OPEN, FETCH, CLOSE\nEND show_employees_by_dept;\n/\n\nBEGIN\n    show_employees_by_dept(60);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE show_employees_by_dept(\n    p_dept_id IN NUMBER\n)\nIS\n    CURSOR c_emps IS\n        SELECT employee_id, last_name\n        FROM EMPLOYEES\n        WHERE department_id = p_dept_id;\n    v_id    EMPLOYEES.employee_id%TYPE;\n    v_name  EMPLOYEES.last_name%TYPE;\n    v_count NUMBER := 0;\nBEGIN\n    OPEN c_emps;\n    LOOP\n        FETCH c_emps INTO v_id, v_name;\n        EXIT WHEN c_emps%NOTFOUND;\n        DBMS_OUTPUT.PUT_LINE('ID: ' || v_id || ' | ' || v_name);\n        v_count := v_count + 1;\n    END LOOP;\n    CLOSE c_emps;\n    IF v_count = 0 THEN\n        DBMS_OUTPUT.PUT_LINE('No employees found');\n    ELSE\n        DBMS_OUTPUT.PUT_LINE('Total employees: ' || v_count);\n    END IF;\nEND show_employees_by_dept;\n/\n\nBEGIN\n    show_employees_by_dept(60);\nEND;\n/",
       "checks": [
         {
-          "label": "Объявлена процедура show_movies_by_year",
+          "label": "Объявлена процедура show_employees_by_dept",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_movies_by_year\\b",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_employees_by_dept\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Параметр p_year IN NUMBER",
+          "label": "Параметр p_dept_id IN NUMBER",
           "rule": {
-            "re": "p_year\\s+IN\\s+NUMBER",
+            "re": "p_dept_id\\s+IN\\s+(?:NUMBER|EMPLOYEES\\.department_id\\s*%\\s*TYPE)",
             "flags": "i"
           }
         },
         {
-          "label": "Объявлен явный курсор c_movies",
+          "label": "Объявлен явный курсор c_emps",
           "rule": {
-            "re": "CURSOR\\s+c_movies\\s+IS",
+            "re": "CURSOR\\s+c_emps\\s+IS",
             "flags": "i"
           }
         },
         {
-          "label": "Выбираются movie_id и title из MOVIES",
+          "label": "Выбираются employee_id и last_name из EMPLOYEES",
           "rule": {
-            "re": "SELECT\\s+movie_id\\s*,\\s*title\\s+FROM\\s+MOVIES",
+            "re": "SELECT\\s+(?:\\w+\\.)?employee_id\\s*,\\s*(?:\\w+\\.)?last_name\\s+FROM\\s+EMPLOYEES\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Есть фильтр release_year = p_year",
+          "label": "Есть фильтр department_id = p_dept_id",
           "rule": {
-            "re": "WHERE\\s+release_year\\s*=\\s*p_year",
+            "re": "WHERE\\s+(?:\\w+\\.)?department_id\\s*=\\s*p_dept_id",
             "flags": "i"
           }
         },
         {
           "label": "Курсор открывается через OPEN",
           "rule": {
-            "re": "OPEN\\s+c_movies\\s*;",
+            "re": "OPEN\\s+c_emps\\s*;",
             "flags": "i"
           }
         },
         {
           "label": "Используется FETCH ... INTO",
           "rule": {
-            "re": "FETCH\\s+c_movies\\s+INTO\\s+\\w+\\s*,\\s*\\w+\\s*;",
+            "re": "FETCH\\s+c_emps\\s+INTO\\s+\\w+\\s*,\\s*\\w+\\s*;",
             "flags": "i"
           }
         },
         {
-          "label": "Проверяется c_movies%NOTFOUND",
+          "label": "Проверяется c_emps%NOTFOUND",
           "rule": {
-            "re": "EXIT\\s+WHEN\\s+c_movies\\s*%\\s*NOTFOUND",
+            "re": "EXIT\\s+WHEN\\s+c_emps\\s*%\\s*NOTFOUND",
             "flags": "i"
           }
         },
         {
           "label": "Курсор закрывается через CLOSE",
           "rule": {
-            "re": "CLOSE\\s+c_movies\\s*;",
+            "re": "CLOSE\\s+c_emps\\s*;",
             "flags": "i"
           }
         },
@@ -114,53 +336,57 @@
                 "flags": "i"
               },
               {
-                "re": "No movies found",
+                "re": "No employees found",
                 "flags": "i"
               },
               {
-                "re": "Total movies:",
+                "re": "Total employees:",
                 "flags": "i"
               }
             ]
           }
         }
       ],
-      "warnings": []
+      "warnings": [],
+      "order_num": 1,
+      "rev": 2
     },
     {
       "code": "plsql-02",
-      "order_num": 2,
-      "title": "Movie Title Lookup Function",
+      "title": "Employee Name Lookup Function",
       "topic": "Functions · Exceptions",
       "difficulty": "Средний",
-      "statement_en": "Write get_movie_title(p_movie_id IN MOVIES.movie_id%TYPE) RETURN VARCHAR2. Retrieve the title using SELECT INTO, return Movie not found on NO_DATA_FOUND, and call the function from an anonymous block.",
-      "statement_ru": "Создай функцию поиска названия фильма по ID. Если фильм не найден, верни Movie not found. Затем вызови функцию из анонимного блока и выведи результат.",
+      "tables": [
+        "EMPLOYEES"
+      ],
+      "statement_en": "Write get_employee_name(p_emp_id IN EMPLOYEES.employee_id%TYPE) RETURN VARCHAR2. Build the full name from first_name and last_name with SELECT INTO, return Employee not found on NO_DATA_FOUND, and call the function from an anonymous block for IDs 100 and 999.",
+      "statement_ru": "Создай функцию, которая по ID сотрудника возвращает его полное имя (имя и фамилия через пробел). Если сотрудника нет, верни Employee not found. Вызови функцию из анонимного блока для 100 (Steven King) и 999.",
       "requirements": [
-        "Функция get_movie_title с p_movie_id IN MOVIES.movie_id%TYPE.",
+        "Функция get_employee_name с p_emp_id IN EMPLOYEES.employee_id%TYPE.",
         "RETURN VARCHAR2 в заголовке и RETURN значения внутри.",
-        "SELECT title INTO ... FROM MOVIES WHERE movie_id = p_movie_id.",
-        "EXCEPTION WHEN NO_DATA_FOUND THEN RETURN Movie not found.",
-        "Анонимный блок вызывает функцию и печатает результат."
+        "SELECT first_name || ' ' || last_name INTO ... FROM EMPLOYEES WHERE employee_id = p_emp_id.",
+        "EXCEPTION WHEN NO_DATA_FOUND THEN RETURN Employee not found.",
+        "Анонимный блок вызывает функцию для 100 и 999 и печатает результаты."
       ],
       "hints": [
         "Функция объявляется через CREATE OR REPLACE FUNCTION ... RETURN VARCHAR2 IS.",
-        "При отсутствии одной строки в SELECT INTO возникает NO_DATA_FOUND.",
-        "Для строковой переменной используй VARCHAR2(200) или MOVIES.title%TYPE, но не просто VARCHAR2."
+        "Склеить имя и фамилию можно прямо в SELECT: SELECT first_name || ' ' || last_name INTO v_name ...",
+        "При отсутствии строки SELECT INTO выбрасывает NO_DATA_FOUND. Переменной нужен размер: VARCHAR2(50), а не просто VARCHAR2."
       ],
-      "starter": "CREATE OR REPLACE FUNCTION get_movie_title(\n    p_movie_id IN MOVIES.movie_id%TYPE\n)\nRETURN VARCHAR2\nIS\nBEGIN\n    -- SELECT INTO, RETURN, EXCEPTION\nEND get_movie_title;\n/\n\nBEGIN\n    -- Call and print\nEND;\n/",
-      "solution": "CREATE OR REPLACE FUNCTION get_movie_title(\n    p_movie_id IN MOVIES.movie_id%TYPE\n)\nRETURN VARCHAR2\nIS\n    v_title MOVIES.title%TYPE;\nBEGIN\n    SELECT title INTO v_title\n    FROM MOVIES\n    WHERE movie_id = p_movie_id;\n    RETURN v_title;\nEXCEPTION\n    WHEN NO_DATA_FOUND THEN\n        RETURN 'Movie not found';\nEND get_movie_title;\n/\n\nDECLARE\n    v_result VARCHAR2(200);\nBEGIN\n    v_result := get_movie_title(999);\n    DBMS_OUTPUT.PUT_LINE(v_result);\nEND;\n/",
+      "starter": "CREATE OR REPLACE FUNCTION get_employee_name(\n    p_emp_id IN EMPLOYEES.employee_id%TYPE\n)\nRETURN VARCHAR2\nIS\nBEGIN\n    -- SELECT INTO, RETURN, EXCEPTION\nEND get_employee_name;\n/\n\nBEGIN\n    -- Call for 100 and 999 and print\nEND;\n/",
+      "solution": "CREATE OR REPLACE FUNCTION get_employee_name(\n    p_emp_id IN EMPLOYEES.employee_id%TYPE\n)\nRETURN VARCHAR2\nIS\n    v_name VARCHAR2(50);\nBEGIN\n    SELECT first_name || ' ' || last_name INTO v_name\n    FROM EMPLOYEES\n    WHERE employee_id = p_emp_id;\n    RETURN v_name;\nEXCEPTION\n    WHEN NO_DATA_FOUND THEN\n        RETURN 'Employee not found';\nEND get_employee_name;\n/\n\nBEGIN\n    DBMS_OUTPUT.PUT_LINE(get_employee_name(100));\n    DBMS_OUTPUT.PUT_LINE(get_employee_name(999));\nEND;\n/",
       "checks": [
         {
-          "label": "Функция get_movie_title объявлена",
+          "label": "Функция get_employee_name объявлена",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?FUNCTION\\s+get_movie_title\\b",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?FUNCTION\\s+get_employee_name\\b",
             "flags": "i"
           }
         },
         {
           "label": "Параметр использует %TYPE",
           "rule": {
-            "re": "p_movie_id\\s+IN\\s+MOVIES\\.movie_id\\s*%\\s*TYPE",
+            "re": "p_emp_id\\s+IN\\s+EMPLOYEES\\.employee_id\\s*%\\s*TYPE",
             "flags": "i"
           }
         },
@@ -172,16 +398,16 @@
           }
         },
         {
-          "label": "Есть SELECT title INTO",
+          "label": "Имя и фамилия склеиваются в SELECT ... INTO",
           "rule": {
-            "re": "SELECT\\s+title\\s+INTO\\s+\\w+",
+            "re": "SELECT\\s+(?:\\w+\\.)?first_name\\s*\\|\\|[\\s\\S]*?(?:\\w+\\.)?last_name\\s+INTO\\s+\\w+",
             "flags": "i"
           }
         },
         {
-          "label": "Выборка из MOVIES по movie_id",
+          "label": "Выборка из EMPLOYEES по employee_id",
           "rule": {
-            "re": "FROM\\s+MOVIES\\s+WHERE\\s+movie_id\\s*=\\s*p_movie_id",
+            "re": "FROM\\s+EMPLOYEES(?:\\s+\\w+)?\\s+WHERE\\s+(?:\\w+\\.)?employee_id\\s*=\\s*p_emp_id",
             "flags": "i"
           }
         },
@@ -200,17 +426,25 @@
           }
         },
         {
-          "label": "Обработчик возвращает Movie not found",
+          "label": "Обработчик возвращает Employee not found",
           "rule": {
-            "re": "RETURN\\s*'Movie not found'\\s*;",
+            "re": "RETURN\\s*'Employee not found'\\s*;",
             "flags": "i"
           }
         },
         {
-          "label": "Функция вызывается в анонимном блоке",
+          "label": "Функция вызывается для 100 и 999",
           "rule": {
-            "re": "END\\s*(?:get_movie_title)?\\s*;[\\s\\S]*?\\bget_movie_title\\s*\\(",
-            "flags": "i"
+            "all": [
+              {
+                "re": "END\\s*(?:get_employee_name)?\\s*;[\\s\\S]*?\\bget_employee_name\\s*\\(\\s*100\\s*\\)",
+                "flags": "i"
+              },
+              {
+                "re": "\\bget_employee_name\\s*\\(\\s*999\\s*\\)",
+                "flags": "i"
+              }
+            ]
           }
         },
         {
@@ -221,79 +455,90 @@
           }
         }
       ],
-      "warnings": []
+      "warnings": [],
+      "order_num": 2,
+      "rev": 2
     },
     {
       "code": "plsql-03",
-      "order_num": 3,
-      "title": "Student Score Analyzer",
+      "title": "Department Salary Analyzer",
       "topic": "Collections · Loops",
       "difficulty": "Средний",
-      "statement_en": "Create analyze_scores with five IN NUMBER parameters. Store scores in an associative array (INDEX BY PLS_INTEGER), find maximum and average using a FOR LOOP, and call it with 70,85,92,60,88.",
-      "statement_ru": "Создай процедуру с пятью оценками, запиши их в ассоциативный массив, найди максимум и среднее через цикл без GREATEST. Вызови процедуру с 70, 85, 92, 60, 88.",
+      "tables": [
+        "EMPLOYEES"
+      ],
+      "statement_en": "Create analyze_salaries(p_dept_id IN NUMBER). Load the salaries of the department into an associative array (INDEX BY PLS_INTEGER) with a cursor FOR loop, then find the maximum without GREATEST/MAX and the average using FOR i IN 1..COUNT. Call it for department 60.",
+      "statement_ru": "Создай процедуру, которая загружает зарплаты сотрудников отдела в ассоциативный массив, а затем отдельным циклом FOR находит максимум (без GREATEST и MAX) и среднее. Для отдела 60 (IT) должно получиться 9000 и 5760.",
       "requirements": [
-        "Процедура analyze_scores с пятью IN NUMBER параметрами.",
-        "Тип TYPE ... IS TABLE OF NUMBER INDEX BY PLS_INTEGER.",
-        "Заполнение массива элементами 1–5.",
-        "Цикл FOR для поиска максимума без GREATEST.",
-        "Суммирование и среднее через деление на COUNT.",
-        "Вывод Maximum score и Average score, анонимный вызов с 70,85,92,60,88."
+        "Процедура analyze_salaries с параметром p_dept_id IN NUMBER.",
+        "Тип TYPE ... IS TABLE OF NUMBER INDEX BY PLS_INTEGER (можно OF EMPLOYEES.salary%TYPE).",
+        "Заполнение массива в цикле FOR r IN (SELECT salary FROM EMPLOYEES WHERE department_id = p_dept_id): элемент COUNT + 1.",
+        "Если массив пуст — No employees found и выход из процедуры.",
+        "Цикл FOR i IN 1..COUNT ищет максимум сравнением и суммирует зарплаты; среднее — деление на COUNT.",
+        "Вывод Maximum salary и Average salary, анонимный вызов analyze_salaries(60)."
       ],
       "hints": [
-        "Синтаксис: TYPE t_scores IS TABLE OF NUMBER INDEX BY PLS_INTEGER;",
-        "Инициализируй максимум первым элементом, например v_max := v_scores(1);",
-        "Среднее: v_avg := v_sum / v_scores.COUNT; — когда массив заполнен и индексы непрерывны."
+        "Синтаксис: TYPE t_salaries IS TABLE OF NUMBER INDEX BY PLS_INTEGER;",
+        "Добавление в конец: v_sal(v_sal.COUNT + 1) := r.salary; Индексы получатся подряд 1, 2, 3…",
+        "Для пустого отдела v_sal.COUNT = 0: выведи сообщение и сделай RETURN, иначе получишь деление на ноль. Максимум начни с v_sal(1)."
       ],
-      "starter": "CREATE OR REPLACE PROCEDURE analyze_scores(\n    p1 IN NUMBER, p2 IN NUMBER, p3 IN NUMBER,\n    p4 IN NUMBER, p5 IN NUMBER\n)\nIS\n    -- TYPE t_scores IS ...\nBEGIN\n    -- Fill array, loop, average, print\nEND analyze_scores;\n/\n\nBEGIN\n    analyze_scores(70, 85, 92, 60, 88);\nEND;\n/",
-      "solution": "CREATE OR REPLACE PROCEDURE analyze_scores(\n    p1 IN NUMBER, p2 IN NUMBER, p3 IN NUMBER,\n    p4 IN NUMBER, p5 IN NUMBER\n)\nIS\n    TYPE t_scores IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\n    v_scores t_scores;\n    v_max NUMBER;\n    v_sum NUMBER := 0;\n    v_avg NUMBER;\nBEGIN\n    v_scores(1) := p1;\n    v_scores(2) := p2;\n    v_scores(3) := p3;\n    v_scores(4) := p4;\n    v_scores(5) := p5;\n    v_max := v_scores(1);\n    FOR i IN 1..v_scores.COUNT LOOP\n        IF v_scores(i) > v_max THEN\n            v_max := v_scores(i);\n        END IF;\n        v_sum := v_sum + v_scores(i);\n    END LOOP;\n    v_avg := v_sum / v_scores.COUNT;\n    DBMS_OUTPUT.PUT_LINE('Maximum score: ' || v_max);\n    DBMS_OUTPUT.PUT_LINE('Average score: ' || v_avg);\nEND analyze_scores;\n/\n\nBEGIN\n    analyze_scores(70, 85, 92, 60, 88);\nEND;\n/",
+      "starter": "CREATE OR REPLACE PROCEDURE analyze_salaries(\n    p_dept_id IN NUMBER\n)\nIS\n    -- TYPE t_salaries IS ...\nBEGIN\n    -- Fill array from EMPLOYEES, loop, average, print\nEND analyze_salaries;\n/\n\nBEGIN\n    analyze_salaries(60);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE analyze_salaries(\n    p_dept_id IN NUMBER\n)\nIS\n    TYPE t_salaries IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\n    v_sal t_salaries;\n    v_max NUMBER;\n    v_sum NUMBER := 0;\n    v_avg NUMBER;\nBEGIN\n    FOR r IN (SELECT salary FROM EMPLOYEES WHERE department_id = p_dept_id) LOOP\n        v_sal(v_sal.COUNT + 1) := r.salary;\n    END LOOP;\n\n    IF v_sal.COUNT = 0 THEN\n        DBMS_OUTPUT.PUT_LINE('No employees found');\n        RETURN;\n    END IF;\n\n    v_max := v_sal(1);\n    FOR i IN 1..v_sal.COUNT LOOP\n        IF v_sal(i) > v_max THEN\n            v_max := v_sal(i);\n        END IF;\n        v_sum := v_sum + v_sal(i);\n    END LOOP;\n    v_avg := v_sum / v_sal.COUNT;\n    DBMS_OUTPUT.PUT_LINE('Maximum salary: ' || v_max);\n    DBMS_OUTPUT.PUT_LINE('Average salary: ' || ROUND(v_avg, 2));\nEND analyze_salaries;\n/\n\nBEGIN\n    analyze_salaries(60);\nEND;\n/",
       "checks": [
         {
-          "label": "Есть процедура analyze_scores",
+          "label": "Есть процедура analyze_salaries",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+analyze_scores\\b",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+analyze_salaries\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Используются пять IN NUMBER параметров",
+          "label": "Параметр p_dept_id IN NUMBER",
           "rule": {
-            "count": {
-              "re": "\\bIN\\s+NUMBER\\b",
-              "flags": "gi"
-            },
-            "min": 5
+            "re": "p_dept_id\\s+IN\\s+(?:NUMBER|EMPLOYEES\\.department_id\\s*%\\s*TYPE)",
+            "flags": "i"
           }
         },
         {
           "label": "Объявлен ассоциативный массив с IS",
           "rule": {
-            "re": "TYPE\\s+\\w+\\s+IS\\s+TABLE\\s+OF\\s+NUMBER\\s+INDEX\\s+BY\\s+PLS_INTEGER",
+            "re": "TYPE\\s+\\w+\\s+IS\\s+TABLE\\s+OF\\s+(?:NUMBER|EMPLOYEES\\.salary\\s*%\\s*TYPE)\\s+INDEX\\s+BY\\s+PLS_INTEGER",
             "flags": "i"
           }
         },
         {
-          "label": "Есть присваивания элементам массива 1–5",
+          "label": "Зарплаты отдела выбираются из EMPLOYEES",
           "rule": {
             "all": [
               {
-                "re": "\\w+\\s*\\(1\\)\\s*:=",
-                "flags": ""
+                "re": "SELECT\\s+(?:\\w+\\.)?salary\\b[\\s\\S]*?FROM\\s+EMPLOYEES\\b",
+                "flags": "i"
               },
               {
-                "re": "\\w+\\s*\\(2\\)\\s*:=",
-                "flags": ""
+                "re": "(?:\\w+\\.)?department_id\\s*=\\s*p_dept_id",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Массив заполняется по индексу COUNT + 1",
+          "rule": {
+            "re": "\\w+\\s*\\(\\s*\\w+\\.COUNT\\s*\\+\\s*1\\s*\\)\\s*:=",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Пустой отдел обрабатывается отдельно",
+          "rule": {
+            "all": [
+              {
+                "re": "IF\\s+\\w+\\.COUNT\\s*=\\s*0\\s+THEN",
+                "flags": "i"
               },
               {
-                "re": "\\w+\\s*\\(3\\)\\s*:=",
-                "flags": ""
-              },
-              {
-                "re": "\\w+\\s*\\(4\\)\\s*:=",
-                "flags": ""
-              },
-              {
-                "re": "\\w+\\s*\\(5\\)\\s*:=",
-                "flags": ""
+                "re": "No employees found",
+                "flags": "i"
               }
             ]
           }
@@ -306,17 +551,27 @@
           }
         },
         {
-          "label": "Используется FOR LOOP",
+          "label": "Используется FOR i IN 1..COUNT",
           "rule": {
-            "re": "FOR\\s+\\w+\\s+IN\\s+.+?LOOP",
+            "re": "FOR\\s+\\w+\\s+IN\\s+1\\s*\\.\\.\\s*\\w+\\.COUNT\\s+LOOP",
             "flags": "i"
           }
         },
         {
-          "label": "Есть сравнение для поиска максимума",
+          "label": "Максимум ищется сравнением без GREATEST/MAX",
           "rule": {
-            "re": "IF\\s+\\w+\\s*\\([^)]*\\)\\s*>\\s*\\w+\\s+THEN",
-            "flags": "i"
+            "all": [
+              {
+                "re": "IF\\s+\\w+\\s*\\([^)]*\\)\\s*>\\s*\\w+\\s+THEN",
+                "flags": "i"
+              },
+              {
+                "not": {
+                  "re": "\\b(?:GREATEST|MAX)\\s*\\(",
+                  "flags": "i"
+                }
+              }
+            ]
           }
         },
         {
@@ -338,11 +593,11 @@
           "rule": {
             "all": [
               {
-                "re": "Maximum score",
+                "re": "Maximum salary",
                 "flags": "i"
               },
               {
-                "re": "Average score",
+                "re": "Average salary",
                 "flags": "i"
               },
               {
@@ -353,49 +608,54 @@
           }
         },
         {
-          "label": "Есть вызов со значениями 70, 85, 92, 60, 88",
+          "label": "Есть вызов analyze_salaries(60)",
           "rule": {
-            "re": "analyze_scores\\s*\\(\\s*70\\s*,\\s*85\\s*,\\s*92\\s*,\\s*60\\s*,\\s*88\\s*\\)",
+            "re": "analyze_salaries\\s*\\(\\s*60\\s*\\)\\s*;",
             "flags": "i"
           }
         }
       ],
-      "warnings": []
+      "warnings": [],
+      "order_num": 3,
+      "rev": 2
     },
     {
       "code": "plsql-04",
-      "order_num": 4,
-      "title": "Movie Statistics Package",
+      "title": "Department Statistics Package",
       "topic": "Packages · Private Function",
       "difficulty": "Средний",
-      "statement_en": "Create movie_stats_pkg. Specification: public show_movie_count(p_year IN NUMBER). Body: private count_movies(p_year IN NUMBER) RETURN NUMBER using COUNT(*), called by the public procedure. Invoke from an anonymous block.",
-      "statement_ru": "Создай пакет со спецификацией и телом. В спецификации — публичная процедура show_movie_count. В теле — приватная функция count_movies с SELECT COUNT(*) INTO. Выведи результат и вызови пакет.",
+      "tables": [
+        "EMPLOYEES",
+        "DEPARTMENTS"
+      ],
+      "statement_en": "Create dept_stats_pkg. Specification: public show_dept_stats(p_dept_id IN NUMBER). Body: private count_employees(p_dept_id IN NUMBER) RETURN NUMBER using COUNT(*), called by the public procedure, which also reads department_name from DEPARTMENTS. Invoke it for department 90.",
+      "statement_ru": "Создай пакет со спецификацией и телом. В спецификации — публичная процедура show_dept_stats. В теле — приватная функция count_employees с SELECT COUNT(*) INTO. Процедура берёт название отдела из DEPARTMENTS и выводит его вместе с числом сотрудников. Вызови для отдела 90 (Executive, 3 сотрудника).",
       "requirements": [
-        "PACKAGE movie_stats_pkg IS ... END; / — спецификация только с публичной процедурой.",
-        "PACKAGE BODY movie_stats_pkg IS ... END; / — тело с приватной функцией count_movies.",
-        "Функция принимает год, использует SELECT COUNT(*) INTO и RETURN NUMBER.",
-        "Публичная процедура вызывает приватную функцию и выводит результат.",
-        "Анонимный блок вызывает movie_stats_pkg.show_movie_count(2020)."
+        "PACKAGE dept_stats_pkg IS ... END; / — спецификация только с публичной процедурой.",
+        "PACKAGE BODY dept_stats_pkg IS ... END; / — тело с приватной функцией count_employees.",
+        "Функция принимает номер отдела, использует SELECT COUNT(*) INTO из EMPLOYEES и RETURN NUMBER.",
+        "Публичная процедура читает department_name из DEPARTMENTS, вызывает приватную функцию и выводит результат.",
+        "Анонимный блок вызывает dept_stats_pkg.show_dept_stats(90)."
       ],
       "hints": [
         "Сначала отдельно создай CREATE OR REPLACE PACKAGE ... IS, затем CREATE OR REPLACE PACKAGE BODY ... IS.",
-        "Приватную функцию объявляй только внутри тела: FUNCTION count_movies(...) RETURN NUMBER IS ... END;",
-        "В конце каждой команды CREATE PACKAGE и CREATE PACKAGE BODY поставь / на отдельной строке в SQL*Plus/Run Script."
+        "Приватную функцию объявляй только внутри тела и выше процедуры, которая её вызывает: FUNCTION count_employees(...) RETURN NUMBER IS ... END;",
+        "Название отдела: SELECT department_name INTO v_name FROM DEPARTMENTS WHERE department_id = p_dept_id; В конце каждой команды CREATE поставь / на отдельной строке."
       ],
-      "starter": "CREATE OR REPLACE PACKAGE movie_stats_pkg IS\n    PROCEDURE show_movie_count(p_year IN NUMBER);\nEND movie_stats_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY movie_stats_pkg IS\n    -- Private function + public procedure\nEND movie_stats_pkg;\n/\n\nBEGIN\n    movie_stats_pkg.show_movie_count(2020);\nEND;\n/",
-      "solution": "CREATE OR REPLACE PACKAGE movie_stats_pkg IS\n    PROCEDURE show_movie_count(p_year IN NUMBER);\nEND movie_stats_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY movie_stats_pkg IS\n    FUNCTION count_movies(p_year IN NUMBER)\n    RETURN NUMBER\n    IS\n        v_count NUMBER;\n    BEGIN\n        SELECT COUNT(*) INTO v_count\n        FROM MOVIES\n        WHERE release_year = p_year;\n        RETURN v_count;\n    END count_movies;\n\n    PROCEDURE show_movie_count(p_year IN NUMBER)\n    IS\n        v_result NUMBER;\n    BEGIN\n        v_result := count_movies(p_year);\n        DBMS_OUTPUT.PUT_LINE('Movies released in ' || p_year || ': ' || v_result);\n    END show_movie_count;\nEND movie_stats_pkg;\n/\n\nBEGIN\n    movie_stats_pkg.show_movie_count(2020);\nEND;\n/",
+      "starter": "CREATE OR REPLACE PACKAGE dept_stats_pkg IS\n    PROCEDURE show_dept_stats(p_dept_id IN NUMBER);\nEND dept_stats_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY dept_stats_pkg IS\n    -- Private function + public procedure\nEND dept_stats_pkg;\n/\n\nBEGIN\n    dept_stats_pkg.show_dept_stats(90);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PACKAGE dept_stats_pkg IS\n    PROCEDURE show_dept_stats(p_dept_id IN NUMBER);\nEND dept_stats_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY dept_stats_pkg IS\n    FUNCTION count_employees(p_dept_id IN NUMBER)\n    RETURN NUMBER\n    IS\n        v_count NUMBER;\n    BEGIN\n        SELECT COUNT(*) INTO v_count\n        FROM EMPLOYEES\n        WHERE department_id = p_dept_id;\n        RETURN v_count;\n    END count_employees;\n\n    PROCEDURE show_dept_stats(p_dept_id IN NUMBER)\n    IS\n        v_name   DEPARTMENTS.department_name%TYPE;\n        v_result NUMBER;\n    BEGIN\n        SELECT department_name INTO v_name\n        FROM DEPARTMENTS\n        WHERE department_id = p_dept_id;\n        v_result := count_employees(p_dept_id);\n        DBMS_OUTPUT.PUT_LINE(v_name || ': ' || v_result || ' employees');\n    END show_dept_stats;\nEND dept_stats_pkg;\n/\n\nBEGIN\n    dept_stats_pkg.show_dept_stats(90);\nEND;\n/",
       "checks": [
         {
           "label": "Есть спецификация пакета",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+movie_stats_pkg\\s+IS",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+dept_stats_pkg\\s+(?:IS|AS)",
             "flags": "i"
           }
         },
         {
           "label": "Есть тело пакета",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+BODY\\s+movie_stats_pkg\\s+IS",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+BODY\\s+dept_stats_pkg\\s+(?:IS|AS)",
             "flags": "i"
           }
         },
@@ -403,33 +663,33 @@
           "label": "Публичная процедура объявлена в спецификации",
           "rule": {
             "within": {
-              "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+movie_stats_pkg\\s+IS([\\s\\S]*?)END\\s+movie_stats_pkg\\s*;",
+              "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+dept_stats_pkg\\s+(?:IS|AS)([\\s\\S]*?)END\\s+dept_stats_pkg\\s*;",
               "flags": "i"
             },
             "check": {
-              "re": "PROCEDURE\\s+show_movie_count",
+              "re": "PROCEDURE\\s+show_dept_stats",
               "flags": "i"
             }
           }
         },
         {
-          "label": "count_movies приватная (не объявлена в спецификации)",
+          "label": "count_employees приватная (не объявлена в спецификации)",
           "rule": {
             "all": [
               {
                 "within": {
-                  "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+movie_stats_pkg\\s+IS([\\s\\S]*?)END\\s+movie_stats_pkg\\s*;",
+                  "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+dept_stats_pkg\\s+(?:IS|AS)([\\s\\S]*?)END\\s+dept_stats_pkg\\s*;",
                   "flags": "i"
                 },
                 "check": {
                   "not": {
-                    "re": "\\bcount_movies\\b",
+                    "re": "\\bcount_employees\\b",
                     "flags": "i"
                   }
                 }
               },
               {
-                "re": "PACKAGE\\s+BODY\\s+movie_stats_pkg\\s+IS[\\s\\S]*?FUNCTION\\s+count_movies",
+                "re": "PACKAGE\\s+BODY\\s+dept_stats_pkg\\s+(?:IS|AS)[\\s\\S]*?FUNCTION\\s+count_employees",
                 "flags": "i"
               }
             ]
@@ -438,21 +698,21 @@
         {
           "label": "Приватная функция имеет RETURN NUMBER IS",
           "rule": {
-            "re": "FUNCTION\\s+count_movies\\s*\\([^)]*\\)\\s*RETURN\\s+NUMBER\\s+(?:IS|AS)\\b",
+            "re": "FUNCTION\\s+count_employees\\s*\\([^)]*\\)\\s*RETURN\\s+NUMBER\\s+(?:IS|AS)\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Функция использует SELECT COUNT(*) INTO",
+          "label": "Функция использует SELECT COUNT(*) INTO из EMPLOYEES",
           "rule": {
-            "re": "SELECT\\s+COUNT\\s*\\(\\s*\\*\\s*\\)\\s+INTO\\s+\\w+",
+            "re": "SELECT\\s+COUNT\\s*\\(\\s*\\*\\s*\\)\\s+INTO\\s+\\w+\\s+FROM\\s+EMPLOYEES\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Фильтр release_year = p_year",
+          "label": "Фильтр department_id = p_dept_id",
           "rule": {
-            "re": "WHERE\\s+release_year\\s*=\\s*p_year",
+            "re": "WHERE\\s+(?:\\w+\\.)?department_id\\s*=\\s*p_dept_id",
             "flags": "i"
           }
         },
@@ -464,9 +724,16 @@
           }
         },
         {
-          "label": "Публичная процедура вызывает count_movies",
+          "label": "Название отдела берётся из DEPARTMENTS",
           "rule": {
-            "re": "\\w+\\s*:=\\s*count_movies\\s*\\(\\s*p_year\\s*\\)",
+            "re": "SELECT\\s+(?:\\w+\\.)?department_name\\s+INTO\\s+\\w+\\s+FROM\\s+DEPARTMENTS\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Публичная процедура вызывает count_employees",
+          "rule": {
+            "re": "\\w+\\s*:=\\s*count_employees\\s*\\(\\s*p_dept_id\\s*\\)",
             "flags": "i"
           }
         },
@@ -478,9 +745,9 @@
           }
         },
         {
-          "label": "Анонимный блок вызывает show_movie_count(2020)",
+          "label": "Анонимный блок вызывает show_dept_stats(90)",
           "rule": {
-            "re": "movie_stats_pkg\\.show_movie_count\\s*\\(\\s*2020\\s*\\)",
+            "re": "dept_stats_pkg\\.show_dept_stats\\s*\\(\\s*90\\s*\\)",
             "flags": "i"
           }
         }
@@ -506,49 +773,54 @@
             ]
           }
         }
-      ]
+      ],
+      "order_num": 4,
+      "rev": 2
     },
     {
       "code": "plsql-05",
-      "order_num": 5,
-      "title": "Movie Year Validation Trigger",
+      "title": "Salary Range Validation Trigger",
       "topic": "Triggers · RAISE_APPLICATION_ERROR",
       "difficulty": "Средний",
-      "statement_en": "Create trg_validate_movie_year BEFORE INSERT OR UPDATE OF release_year ON MOVIES FOR EACH ROW. Reject NULL, years below 1888 or above the current year using RAISE_APPLICATION_ERROR(-20001, Invalid release year).",
-      "statement_ru": "Создай BEFORE ROW триггер для MOVIES. Отклоняй NULL, годы раньше 1888 и будущие годы. Используй :NEW.release_year, EXTRACT(YEAR FROM SYSDATE) и RAISE_APPLICATION_ERROR.",
+      "tables": [
+        "EMPLOYEES",
+        "JOBS"
+      ],
+      "statement_en": "Create trg_check_salary BEFORE INSERT OR UPDATE OF salary, job_id ON EMPLOYEES FOR EACH ROW. Read min_salary and max_salary of :NEW.job_id from JOBS and reject NULL or out-of-range salaries with RAISE_APPLICATION_ERROR(-20001, Salary out of range).",
+      "statement_ru": "Создай BEFORE ROW триггер для EMPLOYEES. Он берёт вилку зарплат должности (:NEW.job_id) из JOBS и отклоняет NULL, зарплату ниже MIN_SALARY и выше MAX_SALARY через RAISE_APPLICATION_ERROR.",
       "requirements": [
-        "Триггер trg_validate_movie_year с BEFORE INSERT OR UPDATE OF release_year ON MOVIES.",
+        "Триггер trg_check_salary с BEFORE INSERT OR UPDATE OF salary, job_id ON EMPLOYEES.",
         "Построчный режим FOR EACH ROW.",
-        "Проверка :NEW.release_year IS NULL.",
-        "Проверка года меньше 1888 и больше EXTRACT(YEAR FROM SYSDATE).",
-        "При ошибке — RAISE_APPLICATION_ERROR(-20001, Invalid release year)."
+        "SELECT min_salary, max_salary INTO ... FROM JOBS WHERE job_id = :NEW.job_id.",
+        "Проверка :NEW.salary IS NULL, меньше минимума и больше максимума.",
+        "При ошибке — RAISE_APPLICATION_ERROR(-20001, Salary out of range)."
       ],
       "hints": [
-        "После BEFORE INSERT OR UPDATE OF release_year обязательно укажи ON MOVIES, а затем FOR EACH ROW.",
-        "Используй :NEW.release_year (с двоеточием) внутри тела триггера.",
-        "В условии IF объедини три проверки оператором OR. Для NULL используй IS NULL, а не = NULL."
+        "После BEFORE INSERT OR UPDATE OF salary, job_id обязательно укажи ON EMPLOYEES, а затем FOR EACH ROW.",
+        "Переменные для вилки объяви в секции DECLARE триггера: v_min JOBS.min_salary%TYPE; Читать JOBS можно: это другая таблица, ошибки mutating table не будет.",
+        "Внутри тела используй :NEW.salary и :NEW.job_id (с двоеточием). Три проверки объедини через OR; для NULL — IS NULL, а не = NULL."
       ],
-      "starter": "CREATE OR REPLACE TRIGGER trg_validate_movie_year\nBEFORE INSERT OR UPDATE OF release_year\nON MOVIES\nFOR EACH ROW\nBEGIN\n    -- IF invalid year THEN RAISE_APPLICATION_ERROR(...)\nEND trg_validate_movie_year;\n/",
-      "solution": "CREATE OR REPLACE TRIGGER trg_validate_movie_year\nBEFORE INSERT OR UPDATE OF release_year\nON MOVIES\nFOR EACH ROW\nDECLARE\n    v_current_year NUMBER := EXTRACT(YEAR FROM SYSDATE);\nBEGIN\n    IF :NEW.release_year IS NULL\n       OR :NEW.release_year < 1888\n       OR :NEW.release_year > v_current_year THEN\n        RAISE_APPLICATION_ERROR(-20001, 'Invalid release year');\n    END IF;\nEND trg_validate_movie_year;\n/",
+      "starter": "CREATE OR REPLACE TRIGGER trg_check_salary\nBEFORE INSERT OR UPDATE OF salary, job_id\nON EMPLOYEES\nFOR EACH ROW\nDECLARE\n    -- v_min, v_max\nBEGIN\n    -- Read the range from JOBS\n    -- IF invalid salary THEN RAISE_APPLICATION_ERROR(...)\nEND trg_check_salary;\n/",
+      "solution": "CREATE OR REPLACE TRIGGER trg_check_salary\nBEFORE INSERT OR UPDATE OF salary, job_id\nON EMPLOYEES\nFOR EACH ROW\nDECLARE\n    v_min JOBS.min_salary%TYPE;\n    v_max JOBS.max_salary%TYPE;\nBEGIN\n    SELECT min_salary, max_salary INTO v_min, v_max\n    FROM JOBS\n    WHERE job_id = :NEW.job_id;\n\n    IF :NEW.salary IS NULL\n       OR :NEW.salary < v_min\n       OR :NEW.salary > v_max THEN\n        RAISE_APPLICATION_ERROR(-20001, 'Salary out of range');\n    END IF;\nEND trg_check_salary;\n/",
       "checks": [
         {
-          "label": "Триггер называется trg_validate_movie_year",
+          "label": "Триггер называется trg_check_salary",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?TRIGGER\\s+trg_validate_movie_year\\b",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?TRIGGER\\s+trg_check_salary\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Указан BEFORE INSERT OR UPDATE OF release_year",
+          "label": "Указан BEFORE INSERT OR UPDATE OF salary, job_id",
           "rule": {
-            "re": "BEFORE\\s+INSERT\\s+OR\\s+UPDATE\\s+OF\\s+release_year",
+            "re": "BEFORE\\s+INSERT\\s+OR\\s+UPDATE\\s+OF\\s+(?:salary\\s*,\\s*job_id|job_id\\s*,\\s*salary)\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Триггер привязан к MOVIES",
+          "label": "Триггер привязан к EMPLOYEES",
           "rule": {
-            "re": "\\bON\\s+MOVIES\\b",
+            "re": "\\bON\\s+EMPLOYEES\\b",
             "flags": "i"
           }
         },
@@ -560,51 +832,51 @@
           }
         },
         {
-          "label": "Используется :NEW.release_year",
+          "label": "Вилка зарплат читается из JOBS",
           "rule": {
-            "re": ":NEW\\.release_year",
+            "re": "SELECT\\s+(?:\\w+\\.)?min_salary\\s*,\\s*(?:\\w+\\.)?max_salary\\s+INTO\\s+\\w+\\s*,\\s*\\w+\\s+FROM\\s+JOBS\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Поиск должности по :NEW.job_id",
+          "rule": {
+            "re": "(?:\\w+\\.)?job_id\\s*=\\s*:NEW\\.job_id",
             "flags": "i"
           }
         },
         {
           "label": "NULL проверяется через IS NULL",
           "rule": {
-            "re": ":NEW\\.release_year\\s+IS\\s+NULL",
+            "re": ":NEW\\.salary\\s+IS\\s+NULL",
             "flags": "i"
           }
         },
         {
-          "label": "Нижняя граница 1888",
+          "label": "Проверяется нижняя граница",
           "rule": {
-            "re": ":NEW\\.release_year\\s*<\\s*1888",
+            "re": ":NEW\\.salary\\s*<\\s*\\w+",
             "flags": "i"
           }
         },
         {
-          "label": "Текущий год вычисляется динамически",
+          "label": "Проверяется верхняя граница",
           "rule": {
-            "re": "EXTRACT\\s*\\(\\s*YEAR\\s+FROM\\s+SYSDATE\\s*\\)",
+            "re": ":NEW\\.salary\\s*>\\s*\\w+",
             "flags": "i"
           }
         },
         {
-          "label": "Проверяется превышение текущего года",
+          "label": "Вызывается -20001 с сообщением Salary out of range",
           "rule": {
-            "re": ":NEW\\.release_year\\s*>\\s*(?:v_current_year|EXTRACT\\s*\\()",
-            "flags": "i"
-          }
-        },
-        {
-          "label": "Вызывается -20001 с сообщением Invalid release year",
-          "rule": {
-            "re": "RAISE_APPLICATION_ERROR\\s*\\(\\s*-20001\\s*,\\s*'Invalid release year'\\s*\\)",
+            "re": "RAISE_APPLICATION_ERROR\\s*\\(\\s*-20001\\s*,\\s*'Salary out of range'\\s*\\)",
             "flags": "i"
           }
         }
       ],
       "warnings": [
         {
-          "message": "У DML-триггера обязательна привязка ON MOVIES.",
+          "message": "У DML-триггера обязательна привязка ON EMPLOYEES.",
           "rule": {
             "all": [
               {
@@ -613,48 +885,59 @@
               },
               {
                 "not": {
-                  "re": "\\bON\\s+MOVIES\\b",
+                  "re": "\\bON\\s+EMPLOYEES\\b",
                   "flags": "i"
                 }
               }
             ]
           }
+        },
+        {
+          "message": "Внутри строкового триггера не читай саму EMPLOYEES: при UPDATE это ошибка ORA-04091 (mutating table).",
+          "rule": {
+            "re": "FOR\\s+EACH\\s+ROW[\\s\\S]*?\\bFROM\\s+EMPLOYEES\\b",
+            "flags": "i"
+          }
         }
-      ]
+      ],
+      "order_num": 5,
+      "rev": 2
     },
     {
       "code": "plsql-06",
-      "order_num": 6,
-      "title": "Movie Counter with OUT",
+      "title": "Department Headcount with OUT",
       "topic": "Procedures · IN / OUT Parameters",
       "difficulty": "Средний",
-      "statement_en": "Create count_movies_by_year(p_year IN NUMBER, p_count OUT NUMBER). Return the number of movies released in the given year using SELECT COUNT(*) INTO p_count. Call it from an anonymous block and print the OUT value. If none match, the count must be 0.",
-      "statement_ru": "Создай процедуру с IN-годом и OUT-количеством фильмов. Посчитай строки через SELECT COUNT(*) INTO p_count. В анонимном блоке объяви переменную, вызови процедуру для 2020 года и выведи результат (если фильмов нет — 0).",
+      "tables": [
+        "EMPLOYEES"
+      ],
+      "statement_en": "Create count_employees_by_dept(p_dept_id IN NUMBER, p_count OUT NUMBER). Return the number of employees in the department using SELECT COUNT(*) INTO p_count. Call it from an anonymous block for department 90 and print the OUT value. If nobody matches, the count must be 0.",
+      "statement_ru": "Создай процедуру с IN-номером отдела и OUT-количеством сотрудников. Посчитай строки через SELECT COUNT(*) INTO p_count. В анонимном блоке объяви переменную, вызови процедуру для отдела 90 и выведи результат (должно быть 3; для несуществующего отдела — 0).",
       "requirements": [
-        "Процедура count_movies_by_year с p_year IN NUMBER и p_count OUT NUMBER.",
-        "SELECT COUNT(*) INTO p_count из MOVIES с WHERE release_year = p_year.",
+        "Процедура count_employees_by_dept с p_dept_id IN NUMBER и p_count OUT NUMBER.",
+        "SELECT COUNT(*) INTO p_count из EMPLOYEES с WHERE department_id = p_dept_id.",
         "Значение выходит через OUT, а не DBMS_OUTPUT внутри процедуры.",
-        "Анонимный блок объявляет переменную NUMBER, передаёт её в OUT параметр и печатает результат."
+        "Анонимный блок объявляет переменную NUMBER, передаёт её в OUT-параметр и печатает результат."
       ],
       "hints": [
         "OUT-параметр записывается в заголовке как p_count OUT NUMBER.",
-        "COUNT(*) возвращает одну строку и число 0 при отсутствии совпадений, поэтому NO_DATA_FOUND здесь не требуется.",
-        "После вызова count_movies_by_year(2020, v_total) выведи v_total через DBMS_OUTPUT.PUT_LINE."
+        "COUNT(*) всегда возвращает одну строку и 0 при отсутствии совпадений, поэтому NO_DATA_FOUND здесь не нужен.",
+        "После вызова count_employees_by_dept(90, v_total) выведи v_total через DBMS_OUTPUT.PUT_LINE."
       ],
-      "starter": "CREATE OR REPLACE PROCEDURE count_movies_by_year(\n    p_year IN NUMBER,\n    p_count OUT NUMBER\n)\nIS\nBEGIN\n    -- Count movies into the OUT parameter\nEND count_movies_by_year;\n/\n\nDECLARE\n    v_total NUMBER;\nBEGIN\n    -- Call the procedure and print v_total\nEND;\n/",
-      "solution": "CREATE OR REPLACE PROCEDURE count_movies_by_year(\n    p_year IN NUMBER,\n    p_count OUT NUMBER\n)\nIS\nBEGIN\n    SELECT COUNT(*) INTO p_count\n    FROM MOVIES\n    WHERE release_year = p_year;\nEND count_movies_by_year;\n/\n\nDECLARE\n    v_total NUMBER;\nBEGIN\n    count_movies_by_year(2020, v_total);\n    DBMS_OUTPUT.PUT_LINE('Movies in 2020: ' || v_total);\nEND;\n/",
+      "starter": "CREATE OR REPLACE PROCEDURE count_employees_by_dept(\n    p_dept_id IN NUMBER,\n    p_count OUT NUMBER\n)\nIS\nBEGIN\n    -- Count employees into the OUT parameter\nEND count_employees_by_dept;\n/\n\nDECLARE\n    v_total NUMBER;\nBEGIN\n    -- Call the procedure and print v_total\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE count_employees_by_dept(\n    p_dept_id IN NUMBER,\n    p_count OUT NUMBER\n)\nIS\nBEGIN\n    SELECT COUNT(*) INTO p_count\n    FROM EMPLOYEES\n    WHERE department_id = p_dept_id;\nEND count_employees_by_dept;\n/\n\nDECLARE\n    v_total NUMBER;\nBEGIN\n    count_employees_by_dept(90, v_total);\n    DBMS_OUTPUT.PUT_LINE('Employees in department 90: ' || v_total);\nEND;\n/",
       "checks": [
         {
-          "label": "Объявлена процедура count_movies_by_year",
+          "label": "Объявлена процедура count_employees_by_dept",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+count_movies_by_year\\b",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+count_employees_by_dept\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Входной параметр p_year IN NUMBER",
+          "label": "Входной параметр p_dept_id IN NUMBER",
           "rule": {
-            "re": "p_year\\s+IN\\s+NUMBER",
+            "re": "p_dept_id\\s+IN\\s+(?:NUMBER|EMPLOYEES\\.department_id\\s*%\\s*TYPE)",
             "flags": "i"
           }
         },
@@ -673,17 +956,32 @@
           }
         },
         {
-          "label": "Подсчёт идёт из MOVIES",
+          "label": "Подсчёт идёт из EMPLOYEES",
           "rule": {
-            "re": "FROM\\s+MOVIES",
+            "re": "FROM\\s+EMPLOYEES\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Есть фильтр release_year = p_year",
+          "label": "Есть фильтр department_id = p_dept_id",
           "rule": {
-            "re": "WHERE\\s+release_year\\s*=\\s*p_year",
+            "re": "WHERE\\s+(?:\\w+\\.)?department_id\\s*=\\s*p_dept_id",
             "flags": "i"
+          }
+        },
+        {
+          "label": "Внутри процедуры нет DBMS_OUTPUT",
+          "rule": {
+            "within": {
+              "re": "PROCEDURE\\s+count_employees_by_dept([\\s\\S]*?)END\\s*(?:count_employees_by_dept\\s*)?;",
+              "flags": "i"
+            },
+            "check": {
+              "not": {
+                "re": "DBMS_OUTPUT",
+                "flags": "i"
+              }
+            }
           }
         },
         {
@@ -694,9 +992,9 @@
           }
         },
         {
-          "label": "Вызов процедуры передаёт 2020 и переменную",
+          "label": "Вызов процедуры передаёт 90 и переменную",
           "rule": {
-            "re": "count_movies_by_year\\s*\\(\\s*2020\\s*,\\s*\\w+\\s*\\)\\s*;",
+            "re": "count_employees_by_dept\\s*\\(\\s*90\\s*,\\s*\\w+\\s*\\)\\s*;",
             "flags": "i"
           }
         },
@@ -708,50 +1006,54 @@
           }
         }
       ],
-      "warnings": []
+      "warnings": [],
+      "order_num": 6,
+      "rev": 2
     },
     {
       "code": "plsql-07",
-      "order_num": 7,
-      "title": "Movie Details with ROWTYPE",
+      "title": "Employee Card with ROWTYPE",
       "topic": "Records · SELECT INTO · Exceptions",
       "difficulty": "Средний",
-      "statement_en": "Create show_movie_record(p_movie_id IN MOVIES.movie_id%TYPE). Declare a MOVIES%ROWTYPE record and use SELECT * INTO to retrieve one movie by ID. Print its title and release_year. Handle NO_DATA_FOUND by printing Movie not found. Add an anonymous block calling the procedure with ID 1.",
-      "statement_ru": "Создай процедуру show_movie_record. Используй запись типа MOVIES%ROWTYPE и SELECT * INTO для поиска фильма по ID. Выведи title и release_year; при отсутствии записи обработай NO_DATA_FOUND. Вызови процедуру с ID 1.",
+      "tables": [
+        "EMPLOYEES"
+      ],
+      "statement_en": "Create show_employee_record(p_emp_id IN EMPLOYEES.employee_id%TYPE). Declare an EMPLOYEES%ROWTYPE record and use SELECT * INTO to retrieve one employee. Print first_name, last_name, job_id and salary, and the commission with NVL(commission_pct, 0). Handle NO_DATA_FOUND by printing Employee not found. Call it with ID 100.",
+      "statement_ru": "Создай процедуру show_employee_record. Используй запись типа EMPLOYEES%ROWTYPE и SELECT * INTO для поиска сотрудника по ID. Выведи имя, фамилию, должность, зарплату и комиссию (NULL покажи как 0 через NVL). При отсутствии записи обработай NO_DATA_FOUND. Вызови процедуру с ID 100.",
       "requirements": [
-        "Процедура show_movie_record с p_movie_id IN MOVIES.movie_id%TYPE.",
-        "Запись v_movie MOVIES%ROWTYPE.",
-        "SELECT * INTO v_movie FROM MOVIES WHERE movie_id = p_movie_id.",
-        "Вывод полей v_movie.title и v_movie.release_year.",
-        "Обработка исключения WHEN NO_DATA_FOUND THEN с сообщением Movie not found.",
-        "Анонимный блок вызывает show_movie_record(1)."
+        "Процедура show_employee_record с p_emp_id IN EMPLOYEES.employee_id%TYPE.",
+        "Запись v_emp EMPLOYEES%ROWTYPE.",
+        "SELECT * INTO v_emp FROM EMPLOYEES WHERE employee_id = p_emp_id.",
+        "Вывод полей v_emp.first_name, v_emp.last_name, v_emp.job_id, v_emp.salary.",
+        "Комиссия выводится как NVL(v_emp.commission_pct, 0).",
+        "Обработка WHEN NO_DATA_FOUND THEN с сообщением Employee not found; анонимный блок вызывает show_employee_record(100)."
       ],
       "hints": [
-        "%ROWTYPE создаёт запись со всеми колонками строки таблицы.",
-        "SELECT * INTO v_movie заполняет запись целиком; обращайся к колонкам через v_movie.title.",
-        "Помести WHEN NO_DATA_FOUND THEN в секцию EXCEPTION внутри процедуры."
+        "%ROWTYPE создаёт запись со всеми 11 столбцами EMPLOYEES.",
+        "SELECT * INTO v_emp заполняет запись целиком; обращайся к столбцам через v_emp.salary и т. п.",
+        "У большинства сотрудников COMMISSION_PCT пустой: NVL(v_emp.commission_pct, 0) заменит NULL нулём. WHEN NO_DATA_FOUND помести в секцию EXCEPTION процедуры."
       ],
-      "starter": "CREATE OR REPLACE PROCEDURE show_movie_record(\n    p_movie_id IN MOVIES.movie_id%TYPE\n)\nIS\n    -- Declare a MOVIES%ROWTYPE record\nBEGIN\n    -- SELECT * INTO record, then print fields\nEXCEPTION\n    -- Handle NO_DATA_FOUND\nEND show_movie_record;\n/\n\nBEGIN\n    show_movie_record(1);\nEND;\n/",
-      "solution": "CREATE OR REPLACE PROCEDURE show_movie_record(\n    p_movie_id IN MOVIES.movie_id%TYPE\n)\nIS\n    v_movie MOVIES%ROWTYPE;\nBEGIN\n    SELECT * INTO v_movie\n    FROM MOVIES\n    WHERE movie_id = p_movie_id;\n\n    DBMS_OUTPUT.PUT_LINE('Movie: ' || v_movie.title ||\n                         ' (' || v_movie.release_year || ')');\nEXCEPTION\n    WHEN NO_DATA_FOUND THEN\n        DBMS_OUTPUT.PUT_LINE('Movie not found');\nEND show_movie_record;\n/\n\nBEGIN\n    show_movie_record(1);\nEND;\n/",
+      "starter": "CREATE OR REPLACE PROCEDURE show_employee_record(\n    p_emp_id IN EMPLOYEES.employee_id%TYPE\n)\nIS\n    -- Declare an EMPLOYEES%ROWTYPE record\nBEGIN\n    -- SELECT * INTO record, then print fields\nEXCEPTION\n    -- Handle NO_DATA_FOUND\nEND show_employee_record;\n/\n\nBEGIN\n    show_employee_record(100);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE show_employee_record(\n    p_emp_id IN EMPLOYEES.employee_id%TYPE\n)\nIS\n    v_emp EMPLOYEES%ROWTYPE;\nBEGIN\n    SELECT * INTO v_emp\n    FROM EMPLOYEES\n    WHERE employee_id = p_emp_id;\n\n    DBMS_OUTPUT.PUT_LINE('Employee: ' || v_emp.first_name || ' ' || v_emp.last_name);\n    DBMS_OUTPUT.PUT_LINE('Job: ' || v_emp.job_id || ', salary: ' || v_emp.salary);\n    DBMS_OUTPUT.PUT_LINE('Commission: ' || NVL(v_emp.commission_pct, 0));\nEXCEPTION\n    WHEN NO_DATA_FOUND THEN\n        DBMS_OUTPUT.PUT_LINE('Employee not found');\nEND show_employee_record;\n/\n\nBEGIN\n    show_employee_record(100);\nEND;\n/",
       "checks": [
         {
-          "label": "Создана процедура show_movie_record",
+          "label": "Создана процедура show_employee_record",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_movie_record\\b",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_employee_record\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Параметр p_movie_id использует %TYPE",
+          "label": "Параметр p_emp_id использует %TYPE",
           "rule": {
-            "re": "p_movie_id\\s+IN\\s+MOVIES\\.movie_id\\s*%\\s*TYPE",
+            "re": "p_emp_id\\s+IN\\s+EMPLOYEES\\.employee_id\\s*%\\s*TYPE",
             "flags": "i"
           }
         },
         {
-          "label": "Объявлен record на основе MOVIES%ROWTYPE",
+          "label": "Объявлена запись EMPLOYEES%ROWTYPE",
           "rule": {
-            "re": "\\w+\\s+MOVIES\\s*%\\s*ROWTYPE\\s*;",
+            "re": "\\w+\\s+EMPLOYEES\\s*%\\s*ROWTYPE\\s*;",
             "flags": "i"
           }
         },
@@ -763,23 +1065,46 @@
           }
         },
         {
-          "label": "Данные извлекаются из MOVIES по movie_id",
+          "label": "Данные извлекаются из EMPLOYEES по employee_id",
           "rule": {
-            "re": "FROM\\s+MOVIES\\s+WHERE\\s+movie_id\\s*=\\s*p_movie_id",
+            "re": "FROM\\s+EMPLOYEES(?:\\s+\\w+)?\\s+WHERE\\s+(?:\\w+\\.)?employee_id\\s*=\\s*p_emp_id",
             "flags": "i"
           }
         },
         {
-          "label": "Выводится поле record.title",
+          "label": "Выводятся имя и фамилия из записи",
           "rule": {
-            "re": "\\w+\\.title\\b",
-            "flags": "i"
+            "all": [
+              {
+                "re": "\\w+\\.first_name\\b",
+                "flags": "i"
+              },
+              {
+                "re": "\\w+\\.last_name\\b",
+                "flags": "i"
+              }
+            ]
           }
         },
         {
-          "label": "Выводится поле record.release_year",
+          "label": "Выводятся должность и зарплата",
           "rule": {
-            "re": "\\w+\\.release_year\\b",
+            "all": [
+              {
+                "re": "\\w+\\.job_id\\b",
+                "flags": "i"
+              },
+              {
+                "re": "\\w+\\.salary\\b",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Комиссия выводится через NVL",
+          "rule": {
+            "re": "NVL\\s*\\(\\s*\\w+\\.commission_pct\\s*,\\s*0\\s*\\)",
             "flags": "i"
           }
         },
@@ -791,86 +1116,113 @@
           }
         },
         {
-          "label": "Выводится сообщение Movie not found",
+          "label": "Выводится сообщение Employee not found",
           "rule": {
-            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\(\\s*'Movie not found'\\s*\\)",
+            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\(\\s*'Employee not found'\\s*\\)",
             "flags": "i"
           }
         },
         {
-          "label": "Процедура вызывается с ID 1",
+          "label": "Процедура вызывается с ID 100",
           "rule": {
-            "re": "show_movie_record\\s*\\(\\s*1\\s*\\)\\s*;",
+            "re": "show_employee_record\\s*\\(\\s*100\\s*\\)\\s*;",
             "flags": "i"
           }
         }
       ],
-      "warnings": []
+      "warnings": [],
+      "order_num": 7,
+      "rev": 2
     },
     {
       "code": "plsql-08",
-      "order_num": 8,
       "title": "Parameterized Cursor FOR Loop",
-      "topic": "Cursors · Parameters · FOR LOOP",
+      "topic": "Cursors · Parameters · JOIN · FOR LOOP",
       "difficulty": "Выше среднего",
-      "statement_en": "Create show_movies_since(p_min_year IN NUMBER) with a parameterized cursor c_movies(p_from_year NUMBER). Select title and release_year from MOVIES where release_year >= p_from_year. Traverse it with FOR r_movie IN c_movies(p_min_year) LOOP (do not use manual OPEN/FETCH/CLOSE), print each movie, count results, and print No movies found if none match. Call it with 2020.",
-      "statement_ru": "Напиши процедуру с параметризованным курсором c_movies(p_from_year NUMBER), выбирающим фильмы начиная с заданного года. Перебери его через CURSOR FOR LOOP, выведи фильмы и количество; если ничего не найдено, выведи No movies found. Вызови процедуру с 2020.",
+      "tables": [
+        "EMPLOYEES",
+        "DEPARTMENTS"
+      ],
+      "statement_en": "Create show_high_earners(p_min_salary IN NUMBER) with a parameterized cursor c_emps(p_from_salary NUMBER) that joins EMPLOYEES and DEPARTMENTS on department_id and selects last_name, salary and department_name where salary >= p_from_salary, ordered by salary descending. Traverse it with FOR r_emp IN c_emps(p_min_salary) LOOP (no manual OPEN/FETCH/CLOSE), print each row, count them, and print No employees found if none match. Call it with 15000.",
+      "statement_ru": "Напиши процедуру с параметризованным курсором c_emps(p_from_salary NUMBER), который соединяет EMPLOYEES и DEPARTMENTS и выбирает сотрудников с зарплатой не ниже заданной (сначала самые высокие). Перебери его через CURSOR FOR LOOP, выведи фамилию, зарплату и отдел, затем количество; если ничего не найдено — No employees found. Вызови с 15000.",
       "requirements": [
-        "Процедура show_movies_since(p_min_year IN NUMBER).",
-        "Курсор c_movies(p_from_year NUMBER) выбирает title и release_year из MOVIES.",
-        "Условие release_year >= p_from_year.",
-        "Перебор через FOR r_movie IN c_movies(p_min_year) LOOP, без ручного OPEN/FETCH/CLOSE.",
-        "В цикле вывод полей r_movie.title и r_movie.release_year и подсчёт количества.",
-        "Если счётчик равен нулю, вывести No movies found.",
-        "Анонимный блок вызывает show_movies_since(2020)."
+        "Процедура show_high_earners(p_min_salary IN NUMBER).",
+        "Курсор c_emps(p_from_salary NUMBER) выбирает last_name, salary, department_name.",
+        "JOIN EMPLOYEES и DEPARTMENTS по department_id.",
+        "Условие salary >= p_from_salary и ORDER BY salary DESC.",
+        "Перебор через FOR r_emp IN c_emps(p_min_salary) LOOP, без ручного OPEN/FETCH/CLOSE.",
+        "В цикле вывод полей записи и подсчёт; если счётчик равен нулю — No employees found.",
+        "Анонимный блок вызывает show_high_earners(15000)."
       ],
       "hints": [
-        "Параметр объявляется внутри CURSOR c_movies(p_from_year NUMBER) IS SELECT ...",
-        "В FOR r_movie IN c_movies(p_min_year) LOOP Oracle самостоятельно открывает, читает и закрывает курсор.",
-        "Условие IF v_count = 0 THEN ... выполняется после END LOOP."
+        "Параметр объявляется в самом курсоре: CURSOR c_emps(p_from_salary NUMBER) IS SELECT ...",
+        "Соединение с псевдонимами: FROM EMPLOYEES e JOIN DEPARTMENTS d ON e.department_id = d.department_id. Поля записи называются как столбцы: r_emp.last_name, r_emp.department_name.",
+        "В FOR r_emp IN c_emps(p_min_salary) LOOP Oracle сам открывает, читает и закрывает курсор. Проверку IF v_count = 0 делай после END LOOP."
       ],
-      "starter": "CREATE OR REPLACE PROCEDURE show_movies_since(\n    p_min_year IN NUMBER\n)\nIS\n    -- Declare parameterized cursor and counter\nBEGIN\n    -- FOR r_movie IN c_movies(p_min_year) LOOP\n    -- Print each movie, increment counter\n    -- Report when no rows matched\nEND show_movies_since;\n/\n\nBEGIN\n    show_movies_since(2020);\nEND;\n/",
-      "solution": "CREATE OR REPLACE PROCEDURE show_movies_since(\n    p_min_year IN NUMBER\n)\nIS\n    CURSOR c_movies(p_from_year NUMBER) IS\n        SELECT title, release_year\n        FROM MOVIES\n        WHERE release_year >= p_from_year\n        ORDER BY release_year;\n    v_count NUMBER := 0;\nBEGIN\n    FOR r_movie IN c_movies(p_min_year) LOOP\n        DBMS_OUTPUT.PUT_LINE(r_movie.title || ' (' ||\n                             r_movie.release_year || ')');\n        v_count := v_count + 1;\n    END LOOP;\n\n    IF v_count = 0 THEN\n        DBMS_OUTPUT.PUT_LINE('No movies found');\n    ELSE\n        DBMS_OUTPUT.PUT_LINE('Total movies: ' || v_count);\n    END IF;\nEND show_movies_since;\n/\n\nBEGIN\n    show_movies_since(2020);\nEND;\n/",
+      "starter": "CREATE OR REPLACE PROCEDURE show_high_earners(\n    p_min_salary IN NUMBER\n)\nIS\n    -- Declare parameterized cursor (EMPLOYEES JOIN DEPARTMENTS) and counter\nBEGIN\n    -- FOR r_emp IN c_emps(p_min_salary) LOOP\n    -- Print each employee, increment counter\n    -- Report when no rows matched\nEND show_high_earners;\n/\n\nBEGIN\n    show_high_earners(15000);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE show_high_earners(\n    p_min_salary IN NUMBER\n)\nIS\n    CURSOR c_emps(p_from_salary NUMBER) IS\n        SELECT e.last_name, e.salary, d.department_name\n        FROM EMPLOYEES e\n        JOIN DEPARTMENTS d ON e.department_id = d.department_id\n        WHERE e.salary >= p_from_salary\n        ORDER BY e.salary DESC;\n    v_count NUMBER := 0;\nBEGIN\n    FOR r_emp IN c_emps(p_min_salary) LOOP\n        DBMS_OUTPUT.PUT_LINE(r_emp.last_name || ' | ' ||\n                             r_emp.salary || ' | ' ||\n                             r_emp.department_name);\n        v_count := v_count + 1;\n    END LOOP;\n\n    IF v_count = 0 THEN\n        DBMS_OUTPUT.PUT_LINE('No employees found');\n    ELSE\n        DBMS_OUTPUT.PUT_LINE('Total employees: ' || v_count);\n    END IF;\nEND show_high_earners;\n/\n\nBEGIN\n    show_high_earners(15000);\nEND;\n/",
       "checks": [
         {
-          "label": "Создана процедура show_movies_since",
+          "label": "Создана процедура show_high_earners",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_movies_since\\b",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_high_earners\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Входной параметр p_min_year",
+          "label": "Входной параметр p_min_salary",
           "rule": {
-            "re": "p_min_year\\s+IN\\s+NUMBER",
+            "re": "p_min_salary\\s+IN\\s+(?:NUMBER|EMPLOYEES\\.salary\\s*%\\s*TYPE)",
             "flags": "i"
           }
         },
         {
           "label": "Объявлен параметризованный курсор",
           "rule": {
-            "re": "CURSOR\\s+c_movies\\s*\\(\\s*p_from_year\\s+NUMBER\\s*\\)\\s+IS",
+            "re": "CURSOR\\s+c_emps\\s*\\(\\s*p_from_salary\\s+(?:NUMBER|EMPLOYEES\\.salary\\s*%\\s*TYPE)\\s*\\)\\s+IS",
             "flags": "i"
           }
         },
         {
-          "label": "Выбираются title и release_year из MOVIES",
+          "label": "Выбираются last_name, salary и department_name",
           "rule": {
-            "re": "SELECT\\s+title\\s*,\\s*release_year\\s+FROM\\s+MOVIES",
+            "re": "SELECT\\s+(?:\\w+\\.)?last_name\\s*,\\s*(?:\\w+\\.)?salary\\s*,\\s*(?:\\w+\\.)?department_name\\s+FROM\\b",
             "flags": "i"
           }
         },
         {
-          "label": "Фильтр release_year >= p_from_year",
+          "label": "EMPLOYEES соединяется с DEPARTMENTS по department_id",
           "rule": {
-            "re": "WHERE\\s+release_year\\s*>=\\s*p_from_year",
+            "all": [
+              {
+                "re": "\\bEMPLOYEES\\b[\\s\\S]*?\\bDEPARTMENTS\\b|\\bDEPARTMENTS\\b[\\s\\S]*?\\bEMPLOYEES\\b",
+                "flags": "i"
+              },
+              {
+                "re": "(?:JOIN\\s+\\w+(?:\\s+\\w+)?\\s+(?:ON\\s+\\w+\\.department_id\\s*=\\s*\\w+\\.department_id|USING\\s*\\(\\s*department_id\\s*\\))|WHERE[\\s\\S]*?\\w+\\.department_id\\s*=\\s*\\w+\\.department_id)",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Фильтр salary >= p_from_salary",
+          "rule": {
+            "re": "(?:\\w+\\.)?salary\\s*>=\\s*p_from_salary",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Сортировка по зарплате по убыванию",
+          "rule": {
+            "re": "ORDER\\s+BY\\s+(?:\\w+\\.)?salary\\s+DESC",
             "flags": "i"
           }
         },
         {
           "label": "Используется CURSOR FOR LOOP с параметром",
           "rule": {
-            "re": "FOR\\s+\\w+\\s+IN\\s+c_movies\\s*\\(\\s*p_min_year\\s*\\)\\s+LOOP",
+            "re": "FOR\\s+\\w+\\s+IN\\s+c_emps\\s*\\(\\s*p_min_salary\\s*\\)\\s+LOOP",
             "flags": "i"
           }
         },
@@ -879,11 +1231,11 @@
           "rule": {
             "all": [
               {
-                "re": "\\.title\\b",
+                "re": "FOR\\s+(\\w+)\\s+IN\\s+c_emps\\b[\\s\\S]*?\\1\\.last_name\\b[\\s\\S]*?END\\s+LOOP",
                 "flags": "i"
               },
               {
-                "re": "\\.release_year\\b",
+                "re": "FOR\\s+(\\w+)\\s+IN\\s+c_emps\\b[\\s\\S]*?\\1\\.department_name\\b[\\s\\S]*?END\\s+LOOP",
                 "flags": "i"
               },
               {
@@ -894,30 +1246,31 @@
           }
         },
         {
-          "label": "Счётчик увеличивается внутри логики",
+          "label": "Счётчик увеличивается и проверяется на 0",
           "rule": {
-            "re": "\\w+\\s*:=\\s*\\w+\\s*\\+\\s*1\\s*;",
+            "all": [
+              {
+                "re": "\\w+\\s*:=\\s*\\w+\\s*\\+\\s*1\\s*;",
+                "flags": "i"
+              },
+              {
+                "re": "IF\\s+\\w+\\s*=\\s*0\\s+THEN",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Выводится No employees found",
+          "rule": {
+            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\(\\s*'No employees found'\\s*\\)",
             "flags": "i"
           }
         },
         {
-          "label": "Есть проверка счётчика на 0",
+          "label": "Анонимный блок вызывает show_high_earners(15000)",
           "rule": {
-            "re": "IF\\s+\\w+\\s*=\\s*0\\s+THEN",
-            "flags": "i"
-          }
-        },
-        {
-          "label": "Выводится No movies found",
-          "rule": {
-            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\(\\s*'No movies found'\\s*\\)",
-            "flags": "i"
-          }
-        },
-        {
-          "label": "Анонимный блок вызывает show_movies_since(2020)",
-          "rule": {
-            "re": "show_movies_since\\s*\\(\\s*2020\\s*\\)\\s*;",
+            "re": "show_high_earners\\s*\\(\\s*15000\\s*\\)\\s*;",
             "flags": "i"
           }
         },
@@ -925,77 +1278,93 @@
           "label": "Нет ручных OPEN/FETCH/CLOSE",
           "rule": {
             "not": {
-              "re": "\\b(?:OPEN|FETCH|CLOSE)\\s+c_movies\\b",
+              "re": "\\b(?:OPEN|FETCH|CLOSE)\\s+c_emps\\b",
               "flags": "i"
             }
           }
         }
       ],
-      "warnings": []
+      "warnings": [],
+      "order_num": 8,
+      "rev": 2
     },
     {
       "code": "plsql-09",
-      "order_num": 9,
-      "title": "Sparse Scores: FIRST & NEXT",
+      "title": "Payroll by Department: FIRST & NEXT",
       "topic": "Collections · Sparse Associative Arrays",
       "difficulty": "Выше среднего",
-      "statement_en": "Create analyze_sparse_scores without parameters. Declare a PLS_INTEGER-indexed associative array and store scores 70, 95, 85 at indices 2, 5 and 10 respectively. Walk only existing keys using FIRST and NEXT, find the maximum without GREATEST, and print Max score: 95 and Total scores: 3. Call the procedure from an anonymous block.",
-      "statement_ru": "Создай процедуру analyze_sparse_scores. Запиши 70, 95, 85 по индексам 2, 5, 10. Это разреженный массив: не используй FOR i IN 1..COUNT. Обходи реальные индексы через FIRST и NEXT, найди максимум и выведи его и COUNT. Вызови процедуру анонимным блоком.",
+      "tables": [
+        "EMPLOYEES",
+        "DEPARTMENTS"
+      ],
+      "statement_en": "Create analyze_dept_payroll without parameters. Declare a PLS_INTEGER-indexed associative array and fill it from EMPLOYEES grouped by department: the key is department_id, the value is SUM(salary). The keys (10, 20, 30… 110) are sparse, so walk them with FIRST and NEXT, find the department with the largest payroll without GREATEST/MAX on the collection, and print it with the number of departments (COUNT).",
+      "statement_ru": "Создай процедуру analyze_dept_payroll. Заполни ассоциативный массив суммами зарплат по отделам: ключ — department_id, значение — SUM(salary). Ключи 10, 20, 30 … 110 идут с пропусками, поэтому FOR i IN 1..COUNT не подходит: обходи реальные ключи через FIRST и NEXT. Найди отдел с наибольшим фондом оплаты и выведи его и COUNT.",
       "requirements": [
-        "Процедура analyze_sparse_scores без параметров.",
+        "Процедура analyze_dept_payroll без параметров.",
         "TYPE ... IS TABLE OF NUMBER INDEX BY PLS_INTEGER.",
-        "Элементы (2)=70, (5)=95, (10)=85.",
-        "Получение первого индекса через FIRST.",
-        "Цикл пока индекс IS NOT NULL.",
-        "Переход к следующему реальному индексу через NEXT.",
-        "Поиск максимума сравнением без GREATEST; вывод максимума и COUNT.",
-        "Анонимный блок вызывает analyze_sparse_scores."
+        "Заполнение: FOR r IN (SELECT department_id, SUM(salary) ... FROM EMPLOYEES WHERE department_id IS NOT NULL GROUP BY department_id), ключ — r.department_id.",
+        "Первый ключ через FIRST, цикл пока ключ IS NOT NULL, переход через NEXT.",
+        "Поиск максимума сравнением; запоминается и сумма, и номер отдела.",
+        "Вывод Max payroll: dept N = сумма и Departments: COUNT.",
+        "Анонимный блок вызывает analyze_dept_payroll."
       ],
       "hints": [
-        "Для пустого массива FIRST возвращает NULL, поэтому индекс удобно хранить в PLS_INTEGER.",
-        "Шаблон обхода: idx := arr.FIRST; WHILE idx IS NOT NULL LOOP ... idx := arr.NEXT(idx); END LOOP;",
-        "Максимум можно начать с NULL и обновлять при v_max IS NULL OR arr(idx) > v_max."
+        "Агрегату в запросе дай псевдоним, чтобы обратиться к нему из записи: SUM(salary) AS total → r.total.",
+        "Ключом служит сам номер отдела: v_payroll(r.department_id) := r.total; Сотрудник без отдела (Grant) отсекается условием department_id IS NOT NULL.",
+        "Шаблон обхода: v_dept := v_payroll.FIRST; WHILE v_dept IS NOT NULL LOOP ... v_dept := v_payroll.NEXT(v_dept); END LOOP;"
       ],
-      "starter": "CREATE OR REPLACE PROCEDURE analyze_sparse_scores\nIS\n    -- TYPE t_scores IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\nBEGIN\n    -- Store values at indices 2, 5, 10\n    -- Use FIRST and NEXT to iterate existing keys\n    -- Find maximum and output COUNT\nEND analyze_sparse_scores;\n/\n\nBEGIN\n    analyze_sparse_scores;\nEND;\n/",
-      "solution": "CREATE OR REPLACE PROCEDURE analyze_sparse_scores\nIS\n    TYPE t_scores IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\n    v_scores t_scores;\n    v_index PLS_INTEGER;\n    v_max NUMBER;\nBEGIN\n    v_scores(2) := 70;\n    v_scores(5) := 95;\n    v_scores(10) := 85;\n\n    v_index := v_scores.FIRST;\n    WHILE v_index IS NOT NULL LOOP\n        IF v_max IS NULL OR v_scores(v_index) > v_max THEN\n            v_max := v_scores(v_index);\n        END IF;\n        v_index := v_scores.NEXT(v_index);\n    END LOOP;\n\n    DBMS_OUTPUT.PUT_LINE('Max score: ' || v_max);\n    DBMS_OUTPUT.PUT_LINE('Total scores: ' || v_scores.COUNT);\nEND analyze_sparse_scores;\n/\n\nBEGIN\n    analyze_sparse_scores;\nEND;\n/",
+      "starter": "CREATE OR REPLACE PROCEDURE analyze_dept_payroll\nIS\n    -- TYPE t_payroll IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\nBEGIN\n    -- Fill: key = department_id, value = SUM(salary)\n    -- Use FIRST and NEXT to iterate existing keys\n    -- Find the largest payroll and output COUNT\nEND analyze_dept_payroll;\n/\n\nBEGIN\n    analyze_dept_payroll;\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE analyze_dept_payroll\nIS\n    TYPE t_payroll IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\n    v_payroll  t_payroll;\n    v_dept     PLS_INTEGER;\n    v_max      NUMBER;\n    v_max_dept PLS_INTEGER;\nBEGIN\n    FOR r IN (SELECT department_id, SUM(salary) AS total\n              FROM EMPLOYEES\n              WHERE department_id IS NOT NULL\n              GROUP BY department_id) LOOP\n        v_payroll(r.department_id) := r.total;\n    END LOOP;\n\n    v_dept := v_payroll.FIRST;\n    WHILE v_dept IS NOT NULL LOOP\n        IF v_max IS NULL OR v_payroll(v_dept) > v_max THEN\n            v_max := v_payroll(v_dept);\n            v_max_dept := v_dept;\n        END IF;\n        v_dept := v_payroll.NEXT(v_dept);\n    END LOOP;\n\n    DBMS_OUTPUT.PUT_LINE('Max payroll: dept ' || v_max_dept || ' = ' || v_max);\n    DBMS_OUTPUT.PUT_LINE('Departments: ' || v_payroll.COUNT);\nEND analyze_dept_payroll;\n/\n\nBEGIN\n    analyze_dept_payroll;\nEND;\n/",
       "checks": [
         {
-          "label": "Процедура analyze_sparse_scores",
+          "label": "Процедура analyze_dept_payroll",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+analyze_sparse_scores\\b",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+analyze_dept_payroll\\b",
             "flags": "i"
           }
         },
         {
           "label": "Объявлен ассоциативный массив",
           "rule": {
-            "re": "TYPE\\s+\\w+\\s+IS\\s+TABLE\\s+OF\\s+NUMBER\\s+INDEX\\s+BY\\s+PLS_INTEGER",
+            "re": "TYPE\\s+\\w+\\s+IS\\s+TABLE\\s+OF\\s+(?:NUMBER|EMPLOYEES\\.salary\\s*%\\s*TYPE)\\s+INDEX\\s+BY\\s+PLS_INTEGER",
             "flags": "i"
           }
         },
         {
-          "label": "Значение 70 по индексу 2",
+          "label": "Суммы зарплат группируются по отделам",
           "rule": {
-            "re": "\\w+\\s*\\(\\s*2\\s*\\)\\s*:=\\s*70\\s*;",
-            "flags": "i"
+            "all": [
+              {
+                "re": "SUM\\s*\\(\\s*(?:\\w+\\.)?salary\\s*\\)",
+                "flags": "i"
+              },
+              {
+                "re": "FROM\\s+EMPLOYEES\\b",
+                "flags": "i"
+              },
+              {
+                "re": "GROUP\\s+BY\\s+(?:\\w+\\.)?department_id",
+                "flags": "i"
+              }
+            ]
           }
         },
         {
-          "label": "Значение 95 по индексу 5",
+          "label": "Отсекаются сотрудники без отдела",
           "rule": {
-            "re": "\\w+\\s*\\(\\s*5\\s*\\)\\s*:=\\s*95\\s*;",
+            "re": "(?:\\w+\\.)?department_id\\s+IS\\s+NOT\\s+NULL",
             "flags": "i"
           }
         },
         {
-          "label": "Значение 85 по индексу 10",
+          "label": "Ключ массива — department_id",
           "rule": {
-            "re": "\\w+\\s*\\(\\s*10\\s*\\)\\s*:=\\s*85\\s*;",
+            "re": "\\w+\\s*\\(\\s*\\w+\\.department_id\\s*\\)\\s*:=",
             "flags": "i"
           }
         },
         {
-          "label": "Начальный индекс берётся через FIRST",
+          "label": "Начальный ключ берётся через FIRST",
           "rule": {
             "re": "\\w+\\s*:=\\s*\\w+\\.FIRST\\s*;",
             "flags": "i"
@@ -1009,22 +1378,31 @@
           }
         },
         {
-          "label": "Используется NEXT(index)",
+          "label": "Используется NEXT(key)",
           "rule": {
             "re": "\\w+\\s*:=\\s*\\w+\\.NEXT\\s*\\(\\s*\\w+\\s*\\)\\s*;",
             "flags": "i"
           }
         },
         {
-          "label": "Находится максимум сравнением",
+          "label": "Нет FOR i IN 1..COUNT по разреженному массиву",
+          "rule": {
+            "not": {
+              "re": "FOR\\s+\\w+\\s+IN\\s+1\\s*\\.\\.\\s*\\w+\\.COUNT",
+              "flags": "i"
+            }
+          }
+        },
+        {
+          "label": "Максимум находится сравнением, запоминается отдел",
           "rule": {
             "all": [
               {
-                "re": "\\bIF\\b",
+                "re": "IF\\b[\\s\\S]*?\\w+\\s*\\(\\s*\\w+\\s*\\)\\s*>\\s*\\w+",
                 "flags": "i"
               },
               {
-                "re": ">\\s*\\w+",
+                "re": "WHILE\\s+(\\w+)\\s+IS\\s+NOT\\s+NULL[\\s\\S]*?\\bIF\\b[\\s\\S]*?\\w+\\s*:=\\s*\\1\\s*;",
                 "flags": "i"
               },
               {
@@ -1041,7 +1419,7 @@
           "rule": {
             "all": [
               {
-                "re": "Max score:",
+                "re": "Max payroll",
                 "flags": "i"
               },
               {
@@ -1052,15 +1430,15 @@
           }
         },
         {
-          "label": "Выводится число элементов через COUNT",
+          "label": "Выводится число отделов через COUNT",
           "rule": {
             "all": [
               {
-                "re": "Total scores:",
+                "re": "Departments:",
                 "flags": "i"
               },
               {
-                "re": "\\.COUNT",
+                "re": "\\w+\\.COUNT\\b",
                 "flags": "i"
               }
             ]
@@ -1069,64 +1447,68 @@
         {
           "label": "Есть вызов процедуры в анонимном блоке",
           "rule": {
-            "re": "\\bBEGIN\\s+analyze_sparse_scores\\s*;",
+            "re": "\\bBEGIN\\s+analyze_dept_payroll\\s*;",
             "flags": "i"
           }
         }
       ],
-      "warnings": []
+      "warnings": [],
+      "order_num": 9,
+      "rev": 2
     },
     {
       "code": "plsql-10",
-      "order_num": 10,
       "title": "Package Overloading & State",
       "topic": "Packages · Overloading · Session State",
       "difficulty": "Сложный",
-      "statement_en": "Create movie_view_pkg. In its specification, declare two overloads record_view(p_title IN VARCHAR2) and record_view(p_movie_id IN NUMBER), plus total_views RETURN NUMBER. In the body maintain a private counter g_views initialized to 0. The title overload increments it and prints the title; the ID overload finds title in MOVIES with SELECT INTO, calls the title overload and handles NO_DATA_FOUND. total_views returns g_views. In an anonymous block call record_view with two titles and display total_views (expected: 2).",
-      "statement_ru": "Создай пакет movie_view_pkg с двумя перегруженными процедурами record_view: одна принимает VARCHAR2-название фильма, другая NUMBER-ID. В теле пакета храни приватный счётчик g_views := 0. Вызов по названию увеличивает счётчик; вызов по ID ищет название и вызывает первую перегрузку (при отсутствии — NO_DATA_FOUND). Функция total_views возвращает счётчик. В блоке вызови процедуру с двумя названиями и выведи 2.",
+      "tables": [
+        "EMPLOYEES"
+      ],
+      "statement_en": "Create emp_view_pkg. In its specification, declare two overloads record_view(p_last_name IN VARCHAR2) and record_view(p_emp_id IN NUMBER), plus total_views RETURN NUMBER. In the body keep a private counter g_views initialized to 0. The VARCHAR2 overload increments it and prints the name; the NUMBER overload finds last_name in EMPLOYEES with SELECT INTO, calls the VARCHAR2 overload and handles NO_DATA_FOUND. total_views returns g_views. In an anonymous block call record_view('King') and record_view(101) and print total_views (expected: 2).",
+      "statement_ru": "Создай пакет emp_view_pkg с двумя перегруженными процедурами record_view: одна принимает фамилию (VARCHAR2), другая ID сотрудника (NUMBER). В теле пакета храни приватный счётчик g_views := 0. Вызов по фамилии увеличивает счётчик; вызов по ID ищет фамилию в EMPLOYEES и вызывает первую перегрузку (если ID нет — NO_DATA_FOUND). Функция total_views возвращает счётчик. В блоке вызови record_view('King') и record_view(101) и выведи 2.",
       "requirements": [
-        "Спецификация PACKAGE movie_view_pkg содержит два объявления record_view с разными типами параметров и функцию total_views RETURN NUMBER.",
+        "Спецификация PACKAGE emp_view_pkg содержит два объявления record_view с разными типами параметров и функцию total_views RETURN NUMBER.",
         "PACKAGE BODY реализует обе перегрузки и функцию.",
         "Приватная переменная g_views NUMBER := 0 объявлена только в теле.",
-        "Перегрузка VARCHAR2 увеличивает g_views и печатает название.",
-        "Перегрузка NUMBER делает SELECT title INTO из MOVIES по movie_id, затем вызывает перегрузку VARCHAR2.",
+        "Перегрузка VARCHAR2 увеличивает g_views и печатает фамилию.",
+        "Перегрузка NUMBER делает SELECT last_name INTO из EMPLOYEES по employee_id, затем вызывает перегрузку VARCHAR2.",
         "Для неизвестного ID перехватывается NO_DATA_FOUND.",
         "total_views возвращает g_views.",
-        "Анонимный блок вызывает record_view с двумя строками и печатает total_views."
+        "Анонимный блок вызывает record_view('King') и record_view(101) и печатает total_views."
       ],
       "hints": [
         "В спецификации две процедуры имеют одинаковое имя, но различные типы параметров (VARCHAR2 и NUMBER).",
         "Счётчик g_views объяви в PACKAGE BODY вне процедур: он сохраняет значение между вызовами в рамках сессии.",
-        "Во второй перегрузке выполни SELECT title INTO v_title ... и вызови record_view(v_title); это передаст управление первой перегрузке."
+        "Во второй перегрузке выполни SELECT last_name INTO v_name ... и вызови record_view(v_name): v_name имеет тип VARCHAR2, поэтому сработает первая перегрузка."
       ],
-      "starter": "CREATE OR REPLACE PACKAGE movie_view_pkg IS\n    PROCEDURE record_view(p_title IN VARCHAR2);\n    PROCEDURE record_view(p_movie_id IN NUMBER);\n    FUNCTION total_views RETURN NUMBER;\nEND movie_view_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY movie_view_pkg IS\n    -- Private counter\n    -- Implement both overloaded procedures and function\nEND movie_view_pkg;\n/\n\nBEGIN\n    -- Call record_view twice with movie titles\n    -- Print movie_view_pkg.total_views\nEND;\n/",
-      "solution": "CREATE OR REPLACE PACKAGE movie_view_pkg IS\n    PROCEDURE record_view(p_title IN VARCHAR2);\n    PROCEDURE record_view(p_movie_id IN NUMBER);\n    FUNCTION total_views RETURN NUMBER;\nEND movie_view_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY movie_view_pkg IS\n    g_views NUMBER := 0;\n\n    PROCEDURE record_view(p_title IN VARCHAR2) IS\n    BEGIN\n        g_views := g_views + 1;\n        DBMS_OUTPUT.PUT_LINE('Viewed: ' || p_title);\n    END record_view;\n\n    PROCEDURE record_view(p_movie_id IN NUMBER) IS\n        v_title MOVIES.title%TYPE;\n    BEGIN\n        SELECT title INTO v_title\n        FROM MOVIES\n        WHERE movie_id = p_movie_id;\n        record_view(v_title);\n    EXCEPTION\n        WHEN NO_DATA_FOUND THEN\n            DBMS_OUTPUT.PUT_LINE('Movie not found');\n    END record_view;\n\n    FUNCTION total_views RETURN NUMBER IS\n    BEGIN\n        RETURN g_views;\n    END total_views;\nEND movie_view_pkg;\n/\n\nBEGIN\n    movie_view_pkg.record_view('Inception');\n    movie_view_pkg.record_view('Dune');\n    DBMS_OUTPUT.PUT_LINE('Total views: ' || movie_view_pkg.total_views);\nEND;\n/",
+      "starter": "CREATE OR REPLACE PACKAGE emp_view_pkg IS\n    PROCEDURE record_view(p_last_name IN VARCHAR2);\n    PROCEDURE record_view(p_emp_id IN NUMBER);\n    FUNCTION total_views RETURN NUMBER;\nEND emp_view_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY emp_view_pkg IS\n    -- Private counter\n    -- Implement both overloaded procedures and function\nEND emp_view_pkg;\n/\n\nBEGIN\n    -- Call record_view('King') and record_view(101)\n    -- Print emp_view_pkg.total_views\nEND;\n/",
+      "solution": "CREATE OR REPLACE PACKAGE emp_view_pkg IS\n    PROCEDURE record_view(p_last_name IN VARCHAR2);\n    PROCEDURE record_view(p_emp_id IN NUMBER);\n    FUNCTION total_views RETURN NUMBER;\nEND emp_view_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY emp_view_pkg IS\n    g_views NUMBER := 0;\n\n    PROCEDURE record_view(p_last_name IN VARCHAR2) IS\n    BEGIN\n        g_views := g_views + 1;\n        DBMS_OUTPUT.PUT_LINE('Viewed: ' || p_last_name);\n    END record_view;\n\n    PROCEDURE record_view(p_emp_id IN NUMBER) IS\n        v_name EMPLOYEES.last_name%TYPE;\n    BEGIN\n        SELECT last_name INTO v_name\n        FROM EMPLOYEES\n        WHERE employee_id = p_emp_id;\n        record_view(v_name);\n    EXCEPTION\n        WHEN NO_DATA_FOUND THEN\n            DBMS_OUTPUT.PUT_LINE('Employee not found');\n    END record_view;\n\n    FUNCTION total_views RETURN NUMBER IS\n    BEGIN\n        RETURN g_views;\n    END total_views;\nEND emp_view_pkg;\n/\n\nBEGIN\n    emp_view_pkg.record_view('King');\n    emp_view_pkg.record_view(101);\n    DBMS_OUTPUT.PUT_LINE('Total views: ' || emp_view_pkg.total_views);\nEND;\n/",
       "checks": [
         {
-          "label": "Создана спецификация movie_view_pkg",
+          "label": "Создана спецификация emp_view_pkg",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+movie_view_pkg\\s+IS",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+emp_view_pkg\\s+(?:IS|AS)",
             "flags": "i"
           }
         },
         {
-          "label": "Создано тело movie_view_pkg",
+          "label": "Создано тело emp_view_pkg",
           "rule": {
-            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+BODY\\s+movie_view_pkg\\s+IS",
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+BODY\\s+emp_view_pkg\\s+(?:IS|AS)",
             "flags": "i"
           }
         },
         {
           "label": "Объявлена перегрузка record_view(VARCHAR2)",
           "rule": {
-            "re": "PROCEDURE\\s+record_view\\s*\\(\\s*p_title\\s+IN\\s+VARCHAR2\\s*\\)",
+            "re": "PROCEDURE\\s+record_view\\s*\\(\\s*p_last_name\\s+IN\\s+(?:VARCHAR2|EMPLOYEES\\.last_name\\s*%\\s*TYPE)\\s*\\)",
             "flags": "i"
           }
         },
         {
           "label": "Объявлена перегрузка record_view(NUMBER)",
           "rule": {
-            "re": "PROCEDURE\\s+record_view\\s*\\(\\s*p_movie_id\\s+IN\\s+NUMBER\\s*\\)",
+            "re": "PROCEDURE\\s+record_view\\s*\\(\\s*p_emp_id\\s+IN\\s+(?:NUMBER|EMPLOYEES\\.employee_id\\s*%\\s*TYPE)\\s*\\)",
             "flags": "i"
           }
         },
@@ -1152,16 +1534,16 @@
           }
         },
         {
-          "label": "По ID выполняется SELECT title INTO из MOVIES",
+          "label": "По ID выполняется SELECT last_name INTO из EMPLOYEES",
           "rule": {
-            "re": "SELECT\\s+title\\s+INTO\\s+\\w+\\s+FROM\\s+MOVIES\\s+WHERE\\s+movie_id\\s*=\\s*p_movie_id",
+            "re": "SELECT\\s+(?:\\w+\\.)?last_name\\s+INTO\\s+\\w+\\s+FROM\\s+EMPLOYEES(?:\\s+\\w+)?\\s+WHERE\\s+(?:\\w+\\.)?employee_id\\s*=\\s*p_emp_id",
             "flags": "i"
           }
         },
         {
-          "label": "Перегрузка по ID вызывает record_view(v_title)",
+          "label": "Перегрузка по ID вызывает record_view с найденной фамилией",
           "rule": {
-            "re": "\\brecord_view\\s*\\(\\s*v_title\\s*\\)\\s*;",
+            "re": "\\brecord_view\\s*\\(\\s*v_\\w+\\s*\\)\\s*;",
             "flags": "i"
           }
         },
@@ -1180,19 +1562,24 @@
           }
         },
         {
-          "label": "В анонимном блоке вызывается record_view с двумя названиями",
+          "label": "В блоке вызываются обе перегрузки: 'King' и 101",
           "rule": {
-            "count": {
-              "re": "movie_view_pkg\\.record_view\\s*\\(\\s*'",
-              "flags": "gi"
-            },
-            "min": 2
+            "all": [
+              {
+                "re": "emp_view_pkg\\.record_view\\s*\\(\\s*'King'\\s*\\)",
+                "flags": "i"
+              },
+              {
+                "re": "emp_view_pkg\\.record_view\\s*\\(\\s*101\\s*\\)",
+                "flags": "i"
+              }
+            ]
           }
         },
         {
-          "label": "Выводится movie_view_pkg.total_views",
+          "label": "Выводится emp_view_pkg.total_views",
           "rule": {
-            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\([\\s\\S]*?movie_view_pkg\\.total_views",
+            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\([\\s\\S]*?emp_view_pkg\\.total_views",
             "flags": "i"
           }
         },
@@ -1207,7 +1594,9 @@
           }
         }
       ],
-      "warnings": []
+      "warnings": [],
+      "order_num": 10,
+      "rev": 2
     }
   ]
 }
