@@ -330,10 +330,12 @@ async function explainQuestion(text, options, correctAnswers) {
   return response.choices[0].message.content.trim();
 }
 
-async function askAboutQuestion(questionText, options, correctAnswers, userQuestion) {
+// «Задайте вопрос по теме»: помогает разобраться в теме, но не выдаёт ответ.
+// Правильный ответ модели намеренно не передаётся, а промпт запрещает
+// называть, подсказывать или исключать варианты.
+async function askAboutQuestion(questionText, options, userQuestion) {
   if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY not configured');
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-  const correct = correctAnswers.map((i) => `"${options[i]}"`).join(', ');
 
   const response = await client.chat.completions.create({
     model: MODEL_LUNA,
@@ -341,14 +343,21 @@ async function askAboutQuestion(questionText, options, correctAnswers, userQuest
       {
         role: 'system',
         content:
-          'You are a helpful teacher answering student questions about test material. Provide clear, concise answers (2-5 sentences). Reply in the same language as the student question.',
+          'You are a helpful teacher helping a student who is in the middle of taking a test. ' +
+          'Explain the underlying topic, terms and concepts so the student can work out the answer on their own. ' +
+          'STRICT RULES: never state, reveal or hint which option is correct or incorrect; ' +
+          'never name, quote, number or paraphrase a specific option as the answer; ' +
+          'never eliminate options, rank them, or say "the answer is", "it is option N" or similar; ' +
+          'never confirm or deny a guess the student makes about the answer. ' +
+          'If the student asks for the answer directly (or asks whether some option is right), politely refuse in one sentence ' +
+          'and instead give a short explanation of the concept that would help them decide. ' +
+          'Keep answers clear and concise (2-5 sentences). Reply in the same language as the student question.',
       },
       {
         role: 'user',
-        content: `Test question context:\n${questionText}\n\nOptions:\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}\nCorrect answer: ${correct}\n\nStudent question: ${userQuestion}`,
+        content: `Test question context:\n${questionText}\n\nOptions:\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}\n\nStudent question: ${userQuestion}`,
       },
     ],
-    
     max_completion_tokens: 500,
   });
 
