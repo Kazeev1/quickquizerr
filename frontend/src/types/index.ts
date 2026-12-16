@@ -115,3 +115,64 @@ export interface UploadJob {
   result: { test_id: number; total: number; confirmed: number; pending: number } | null;
   error: string | null;
 }
+
+export interface PracticeCheckResult {
+  passed: number;
+  total: number;
+  checks: { label: string; ok: boolean }[];
+  warnings: string[];
+  at: number;
+}
+
+export interface PracticeProgress {
+  draft: string;
+  last_check: PracticeCheckResult | null;
+  completed: boolean;
+  hints_shown: number;
+  solution_visible: boolean;
+  updated_at: string | null;
+}
+
+export interface PracticeTaskSummary {
+  id: number;
+  code: string;
+  set_code: string;
+  order_num: number;
+  title: string;
+  topic: string;
+  difficulty: string;
+  statement_ru: string;
+  progress: {
+    completed: boolean;
+    has_draft: boolean;
+    passed: number | null;
+    total: number | null;
+    updated_at: string;
+  } | null;
+}
+
+export interface PracticeTask {
+  id: number;
+  code: string;
+  order_num: number;
+  title: string;
+  topic: string;
+  difficulty: string;
+  statement_en: string;
+  statement_ru: string;
+  requirements: string[];
+  starter: string;
+  hints_total: number;
+  hints: string[];
+  check_labels: string[];
+  solution: string | null;
+  progress: PracticeProgress;
+}
+
+export interface PracticeNav {
+  index: number;
+  total: number;
+  done: number;
+  prev_id: number | null;
+  next_id: number | null;
+}

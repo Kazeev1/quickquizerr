@@ -54,6 +54,7 @@ export default function Header() {
         {/* Desktop nav */}
         <nav className="hidden md:flex items-center gap-1">
           <NavLink to="/" end className={navCls}>Каталог</NavLink>
+          <NavLink to="/practice" className={navCls}>Практика</NavLink>
           {user && <NavLink to="/compare" className={navCls}>Сравнить</NavLink>}
           {user?.role === 'admin' && <NavLink to="/admin" className={navCls}>Админ</NavLink>}
 
@@ -94,6 +95,7 @@ export default function Header() {
             </div>
           )}
           <Link to="/" onClick={close} className={mobileLink}>Каталог тестов</Link>
+          <Link to="/practice" onClick={close} className={mobileLink}>Практические задания</Link>
           {user && <Link to="/compare" onClick={close} className={mobileLink}>Сравнить файлы</Link>}
           {user?.role === 'admin' && <Link to="/admin" onClick={close} className={mobileLink}>Админ-панель</Link>}
           <div className="divider my-1.5" />

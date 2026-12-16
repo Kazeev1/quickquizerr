@@ -12,6 +12,7 @@ const adminRoutes = require('./routes/admin');
 const aiRoutes = require('./routes/ai');
 const compareRoutes = require('./routes/compare');
 const patchNotesRoutes = require('./routes/patchNotes');
+const practiceRoutes = require('./routes/practice');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -30,7 +31,10 @@ const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 500,
   // The create-test screen polls job status every ~1.5 s; don't let that eat the limit
-  skip: (req) => req.method === 'GET' && req.path.startsWith('/tests/upload-jobs/'),
+  // Practice drafts autosave while typing and have their own limiter (routes/practice.js)
+  skip: (req) =>
+    (req.method === 'GET' && req.path.startsWith('/tests/upload-jobs/')) ||
+    (req.method === 'PUT' && /^\/practice\/tasks\/\d+\/draft$/.test(req.path)),
   message: { error: 'Слишком много запросов. Попробуйте позже.' },
 });
 app.use('/api/', globalLimiter);
@@ -43,6 +47,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/compare', compareRoutes);
 app.use('/api/patch-notes', patchNotesRoutes);
+app.use('/api/practice', practiceRoutes);
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 

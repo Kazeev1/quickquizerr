@@ -1,0 +1,1213 @@
+{
+  "set": {
+    "code": "plsql",
+    "title": "PL/SQL Code Lab"
+  },
+  "tasks": [
+    {
+      "code": "plsql-01",
+      "order_num": 1,
+      "title": "Movie Report Procedure",
+      "topic": "Procedures · Explicit Cursor",
+      "difficulty": "Средний",
+      "statement_en": "Write a procedure show_movies_by_year(p_year IN NUMBER) that prints all matching movies using an explicit cursor. Count the results and print a message when no movies are found.",
+      "statement_ru": "Напиши процедуру, которая получает год, находит фильмы с помощью явного курсора, выводит ID и название каждого фильма и подсчитывает результат.",
+      "requirements": [
+        "Процедура show_movies_by_year с IN-параметром p_year.",
+        "Явный курсор c_movies: movie_id и title из MOVIES за переданный год.",
+        "Открытие курсора через OPEN, получение строк через FETCH, проверка %NOTFOUND и CLOSE.",
+        "Вывод каждого фильма через DBMS_OUTPUT.PUT_LINE.",
+        "Если фильмов нет — No movies found, иначе — Total movies: N."
+      ],
+      "hints": [
+        "В секции IS объяви CURSOR c_movies IS SELECT ... WHERE release_year = p_year;",
+        "В цикле порядок такой: FETCH → EXIT WHEN c_movies%NOTFOUND → вывод → увеличение счётчика.",
+        "Проверку v_count = 0 выполняй после CLOSE c_movies."
+      ],
+      "starter": "CREATE OR REPLACE PROCEDURE show_movies_by_year(\n    p_year IN NUMBER\n)\nIS\n    -- Declare cursor and variables\nBEGIN\n    -- OPEN, FETCH, CLOSE\nEND show_movies_by_year;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE show_movies_by_year(\n    p_year IN NUMBER\n)\nIS\n    CURSOR c_movies IS\n        SELECT movie_id, title\n        FROM MOVIES\n        WHERE release_year = p_year;\n    v_id MOVIES.movie_id%TYPE;\n    v_title MOVIES.title%TYPE;\n    v_count NUMBER := 0;\nBEGIN\n    OPEN c_movies;\n    LOOP\n        FETCH c_movies INTO v_id, v_title;\n        EXIT WHEN c_movies%NOTFOUND;\n        DBMS_OUTPUT.PUT_LINE('ID: ' || v_id || ' | Title: ' || v_title);\n        v_count := v_count + 1;\n    END LOOP;\n    CLOSE c_movies;\n    IF v_count = 0 THEN\n        DBMS_OUTPUT.PUT_LINE('No movies found');\n    ELSE\n        DBMS_OUTPUT.PUT_LINE('Total movies: ' || v_count);\n    END IF;\nEND show_movies_by_year;\n/",
+      "checks": [
+        {
+          "label": "Объявлена процедура show_movies_by_year",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_movies_by_year\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Параметр p_year IN NUMBER",
+          "rule": {
+            "re": "p_year\\s+IN\\s+NUMBER",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Объявлен явный курсор c_movies",
+          "rule": {
+            "re": "CURSOR\\s+c_movies\\s+IS",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выбираются movie_id и title из MOVIES",
+          "rule": {
+            "re": "SELECT\\s+movie_id\\s*,\\s*title\\s+FROM\\s+MOVIES",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть фильтр release_year = p_year",
+          "rule": {
+            "re": "WHERE\\s+release_year\\s*=\\s*p_year",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Курсор открывается через OPEN",
+          "rule": {
+            "re": "OPEN\\s+c_movies\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Используется FETCH ... INTO",
+          "rule": {
+            "re": "FETCH\\s+c_movies\\s+INTO\\s+\\w+\\s*,\\s*\\w+\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Проверяется c_movies%NOTFOUND",
+          "rule": {
+            "re": "EXIT\\s+WHEN\\s+c_movies\\s*%\\s*NOTFOUND",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Курсор закрывается через CLOSE",
+          "rule": {
+            "re": "CLOSE\\s+c_movies\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть счётчик и проверка нулевого результата",
+          "rule": {
+            "all": [
+              {
+                "re": "\\w+\\s*:=\\s*\\w+\\s*\\+\\s*1\\s*;",
+                "flags": "i"
+              },
+              {
+                "re": "IF\\s+\\w+\\s*=\\s*0\\s+THEN",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Есть вывод строк и сообщений",
+          "rule": {
+            "all": [
+              {
+                "re": "DBMS_OUTPUT\\.PUT_LINE",
+                "flags": "i"
+              },
+              {
+                "re": "No movies found",
+                "flags": "i"
+              },
+              {
+                "re": "Total movies:",
+                "flags": "i"
+              }
+            ]
+          }
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "code": "plsql-02",
+      "order_num": 2,
+      "title": "Movie Title Lookup Function",
+      "topic": "Functions · Exceptions",
+      "difficulty": "Средний",
+      "statement_en": "Write get_movie_title(p_movie_id IN MOVIES.movie_id%TYPE) RETURN VARCHAR2. Retrieve the title using SELECT INTO, return Movie not found on NO_DATA_FOUND, and call the function from an anonymous block.",
+      "statement_ru": "Создай функцию поиска названия фильма по ID. Если фильм не найден, верни Movie not found. Затем вызови функцию из анонимного блока и выведи результат.",
+      "requirements": [
+        "Функция get_movie_title с p_movie_id IN MOVIES.movie_id%TYPE.",
+        "RETURN VARCHAR2 в заголовке и RETURN значения внутри.",
+        "SELECT title INTO ... FROM MOVIES WHERE movie_id = p_movie_id.",
+        "EXCEPTION WHEN NO_DATA_FOUND THEN RETURN Movie not found.",
+        "Анонимный блок вызывает функцию и печатает результат."
+      ],
+      "hints": [
+        "Функция объявляется через CREATE OR REPLACE FUNCTION ... RETURN VARCHAR2 IS.",
+        "При отсутствии одной строки в SELECT INTO возникает NO_DATA_FOUND.",
+        "Для строковой переменной используй VARCHAR2(200) или MOVIES.title%TYPE, но не просто VARCHAR2."
+      ],
+      "starter": "CREATE OR REPLACE FUNCTION get_movie_title(\n    p_movie_id IN MOVIES.movie_id%TYPE\n)\nRETURN VARCHAR2\nIS\nBEGIN\n    -- SELECT INTO, RETURN, EXCEPTION\nEND get_movie_title;\n/\n\nBEGIN\n    -- Call and print\nEND;\n/",
+      "solution": "CREATE OR REPLACE FUNCTION get_movie_title(\n    p_movie_id IN MOVIES.movie_id%TYPE\n)\nRETURN VARCHAR2\nIS\n    v_title MOVIES.title%TYPE;\nBEGIN\n    SELECT title INTO v_title\n    FROM MOVIES\n    WHERE movie_id = p_movie_id;\n    RETURN v_title;\nEXCEPTION\n    WHEN NO_DATA_FOUND THEN\n        RETURN 'Movie not found';\nEND get_movie_title;\n/\n\nDECLARE\n    v_result VARCHAR2(200);\nBEGIN\n    v_result := get_movie_title(999);\n    DBMS_OUTPUT.PUT_LINE(v_result);\nEND;\n/",
+      "checks": [
+        {
+          "label": "Функция get_movie_title объявлена",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?FUNCTION\\s+get_movie_title\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Параметр использует %TYPE",
+          "rule": {
+            "re": "p_movie_id\\s+IN\\s+MOVIES\\.movie_id\\s*%\\s*TYPE",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Возвращаемый тип VARCHAR2",
+          "rule": {
+            "re": "RETURN\\s+VARCHAR2\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть SELECT title INTO",
+          "rule": {
+            "re": "SELECT\\s+title\\s+INTO\\s+\\w+",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выборка из MOVIES по movie_id",
+          "rule": {
+            "re": "FROM\\s+MOVIES\\s+WHERE\\s+movie_id\\s*=\\s*p_movie_id",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Возвращается найденное значение",
+          "rule": {
+            "re": "RETURN\\s+\\w+\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть обработка NO_DATA_FOUND",
+          "rule": {
+            "re": "EXCEPTION\\s+WHEN\\s+NO_DATA_FOUND\\s+THEN",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Обработчик возвращает Movie not found",
+          "rule": {
+            "re": "RETURN\\s*'Movie not found'\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Функция вызывается в анонимном блоке",
+          "rule": {
+            "re": "END\\s*(?:get_movie_title)?\\s*;[\\s\\S]*?\\bget_movie_title\\s*\\(",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Результат выводится через DBMS_OUTPUT",
+          "rule": {
+            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\(",
+            "flags": "i"
+          }
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "code": "plsql-03",
+      "order_num": 3,
+      "title": "Student Score Analyzer",
+      "topic": "Collections · Loops",
+      "difficulty": "Средний",
+      "statement_en": "Create analyze_scores with five IN NUMBER parameters. Store scores in an associative array (INDEX BY PLS_INTEGER), find maximum and average using a FOR LOOP, and call it with 70,85,92,60,88.",
+      "statement_ru": "Создай процедуру с пятью оценками, запиши их в ассоциативный массив, найди максимум и среднее через цикл без GREATEST. Вызови процедуру с 70, 85, 92, 60, 88.",
+      "requirements": [
+        "Процедура analyze_scores с пятью IN NUMBER параметрами.",
+        "Тип TYPE ... IS TABLE OF NUMBER INDEX BY PLS_INTEGER.",
+        "Заполнение массива элементами 1–5.",
+        "Цикл FOR для поиска максимума без GREATEST.",
+        "Суммирование и среднее через деление на COUNT.",
+        "Вывод Maximum score и Average score, анонимный вызов с 70,85,92,60,88."
+      ],
+      "hints": [
+        "Синтаксис: TYPE t_scores IS TABLE OF NUMBER INDEX BY PLS_INTEGER;",
+        "Инициализируй максимум первым элементом, например v_max := v_scores(1);",
+        "Среднее: v_avg := v_sum / v_scores.COUNT; — когда массив заполнен и индексы непрерывны."
+      ],
+      "starter": "CREATE OR REPLACE PROCEDURE analyze_scores(\n    p1 IN NUMBER, p2 IN NUMBER, p3 IN NUMBER,\n    p4 IN NUMBER, p5 IN NUMBER\n)\nIS\n    -- TYPE t_scores IS ...\nBEGIN\n    -- Fill array, loop, average, print\nEND analyze_scores;\n/\n\nBEGIN\n    analyze_scores(70, 85, 92, 60, 88);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE analyze_scores(\n    p1 IN NUMBER, p2 IN NUMBER, p3 IN NUMBER,\n    p4 IN NUMBER, p5 IN NUMBER\n)\nIS\n    TYPE t_scores IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\n    v_scores t_scores;\n    v_max NUMBER;\n    v_sum NUMBER := 0;\n    v_avg NUMBER;\nBEGIN\n    v_scores(1) := p1;\n    v_scores(2) := p2;\n    v_scores(3) := p3;\n    v_scores(4) := p4;\n    v_scores(5) := p5;\n    v_max := v_scores(1);\n    FOR i IN 1..v_scores.COUNT LOOP\n        IF v_scores(i) > v_max THEN\n            v_max := v_scores(i);\n        END IF;\n        v_sum := v_sum + v_scores(i);\n    END LOOP;\n    v_avg := v_sum / v_scores.COUNT;\n    DBMS_OUTPUT.PUT_LINE('Maximum score: ' || v_max);\n    DBMS_OUTPUT.PUT_LINE('Average score: ' || v_avg);\nEND analyze_scores;\n/\n\nBEGIN\n    analyze_scores(70, 85, 92, 60, 88);\nEND;\n/",
+      "checks": [
+        {
+          "label": "Есть процедура analyze_scores",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+analyze_scores\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Используются пять IN NUMBER параметров",
+          "rule": {
+            "count": {
+              "re": "\\bIN\\s+NUMBER\\b",
+              "flags": "gi"
+            },
+            "min": 5
+          }
+        },
+        {
+          "label": "Объявлен ассоциативный массив с IS",
+          "rule": {
+            "re": "TYPE\\s+\\w+\\s+IS\\s+TABLE\\s+OF\\s+NUMBER\\s+INDEX\\s+BY\\s+PLS_INTEGER",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть присваивания элементам массива 1–5",
+          "rule": {
+            "all": [
+              {
+                "re": "\\w+\\s*\\(1\\)\\s*:=",
+                "flags": ""
+              },
+              {
+                "re": "\\w+\\s*\\(2\\)\\s*:=",
+                "flags": ""
+              },
+              {
+                "re": "\\w+\\s*\\(3\\)\\s*:=",
+                "flags": ""
+              },
+              {
+                "re": "\\w+\\s*\\(4\\)\\s*:=",
+                "flags": ""
+              },
+              {
+                "re": "\\w+\\s*\\(5\\)\\s*:=",
+                "flags": ""
+              }
+            ]
+          }
+        },
+        {
+          "label": "Максимум инициализируется элементом массива",
+          "rule": {
+            "re": "\\w+\\s*:=\\s*\\w+\\s*\\(\\s*1\\s*\\)\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Используется FOR LOOP",
+          "rule": {
+            "re": "FOR\\s+\\w+\\s+IN\\s+.+?LOOP",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть сравнение для поиска максимума",
+          "rule": {
+            "re": "IF\\s+\\w+\\s*\\([^)]*\\)\\s*>\\s*\\w+\\s+THEN",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Сумма увеличивается на очередной элемент",
+          "rule": {
+            "re": "\\w+\\s*:=\\s*\\w+\\s*\\+\\s*\\w+\\s*\\([^)]*\\)\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Среднее вычисляется с COUNT",
+          "rule": {
+            "re": "\\w+\\s*:=\\s*\\w+\\s*\\/\\s*\\w+\\.COUNT",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выводятся максимум и среднее",
+          "rule": {
+            "all": [
+              {
+                "re": "Maximum score",
+                "flags": "i"
+              },
+              {
+                "re": "Average score",
+                "flags": "i"
+              },
+              {
+                "re": "DBMS_OUTPUT\\.PUT_LINE",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Есть вызов со значениями 70, 85, 92, 60, 88",
+          "rule": {
+            "re": "analyze_scores\\s*\\(\\s*70\\s*,\\s*85\\s*,\\s*92\\s*,\\s*60\\s*,\\s*88\\s*\\)",
+            "flags": "i"
+          }
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "code": "plsql-04",
+      "order_num": 4,
+      "title": "Movie Statistics Package",
+      "topic": "Packages · Private Function",
+      "difficulty": "Средний",
+      "statement_en": "Create movie_stats_pkg. Specification: public show_movie_count(p_year IN NUMBER). Body: private count_movies(p_year IN NUMBER) RETURN NUMBER using COUNT(*), called by the public procedure. Invoke from an anonymous block.",
+      "statement_ru": "Создай пакет со спецификацией и телом. В спецификации — публичная процедура show_movie_count. В теле — приватная функция count_movies с SELECT COUNT(*) INTO. Выведи результат и вызови пакет.",
+      "requirements": [
+        "PACKAGE movie_stats_pkg IS ... END; / — спецификация только с публичной процедурой.",
+        "PACKAGE BODY movie_stats_pkg IS ... END; / — тело с приватной функцией count_movies.",
+        "Функция принимает год, использует SELECT COUNT(*) INTO и RETURN NUMBER.",
+        "Публичная процедура вызывает приватную функцию и выводит результат.",
+        "Анонимный блок вызывает movie_stats_pkg.show_movie_count(2020)."
+      ],
+      "hints": [
+        "Сначала отдельно создай CREATE OR REPLACE PACKAGE ... IS, затем CREATE OR REPLACE PACKAGE BODY ... IS.",
+        "Приватную функцию объявляй только внутри тела: FUNCTION count_movies(...) RETURN NUMBER IS ... END;",
+        "В конце каждой команды CREATE PACKAGE и CREATE PACKAGE BODY поставь / на отдельной строке в SQL*Plus/Run Script."
+      ],
+      "starter": "CREATE OR REPLACE PACKAGE movie_stats_pkg IS\n    PROCEDURE show_movie_count(p_year IN NUMBER);\nEND movie_stats_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY movie_stats_pkg IS\n    -- Private function + public procedure\nEND movie_stats_pkg;\n/\n\nBEGIN\n    movie_stats_pkg.show_movie_count(2020);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PACKAGE movie_stats_pkg IS\n    PROCEDURE show_movie_count(p_year IN NUMBER);\nEND movie_stats_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY movie_stats_pkg IS\n    FUNCTION count_movies(p_year IN NUMBER)\n    RETURN NUMBER\n    IS\n        v_count NUMBER;\n    BEGIN\n        SELECT COUNT(*) INTO v_count\n        FROM MOVIES\n        WHERE release_year = p_year;\n        RETURN v_count;\n    END count_movies;\n\n    PROCEDURE show_movie_count(p_year IN NUMBER)\n    IS\n        v_result NUMBER;\n    BEGIN\n        v_result := count_movies(p_year);\n        DBMS_OUTPUT.PUT_LINE('Movies released in ' || p_year || ': ' || v_result);\n    END show_movie_count;\nEND movie_stats_pkg;\n/\n\nBEGIN\n    movie_stats_pkg.show_movie_count(2020);\nEND;\n/",
+      "checks": [
+        {
+          "label": "Есть спецификация пакета",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+movie_stats_pkg\\s+IS",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть тело пакета",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+BODY\\s+movie_stats_pkg\\s+IS",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Публичная процедура объявлена в спецификации",
+          "rule": {
+            "within": {
+              "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+movie_stats_pkg\\s+IS([\\s\\S]*?)END\\s+movie_stats_pkg\\s*;",
+              "flags": "i"
+            },
+            "check": {
+              "re": "PROCEDURE\\s+show_movie_count",
+              "flags": "i"
+            }
+          }
+        },
+        {
+          "label": "count_movies приватная (не объявлена в спецификации)",
+          "rule": {
+            "all": [
+              {
+                "within": {
+                  "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+movie_stats_pkg\\s+IS([\\s\\S]*?)END\\s+movie_stats_pkg\\s*;",
+                  "flags": "i"
+                },
+                "check": {
+                  "not": {
+                    "re": "\\bcount_movies\\b",
+                    "flags": "i"
+                  }
+                }
+              },
+              {
+                "re": "PACKAGE\\s+BODY\\s+movie_stats_pkg\\s+IS[\\s\\S]*?FUNCTION\\s+count_movies",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Приватная функция имеет RETURN NUMBER IS",
+          "rule": {
+            "re": "FUNCTION\\s+count_movies\\s*\\([^)]*\\)\\s*RETURN\\s+NUMBER\\s+(?:IS|AS)\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Функция использует SELECT COUNT(*) INTO",
+          "rule": {
+            "re": "SELECT\\s+COUNT\\s*\\(\\s*\\*\\s*\\)\\s+INTO\\s+\\w+",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Фильтр release_year = p_year",
+          "rule": {
+            "re": "WHERE\\s+release_year\\s*=\\s*p_year",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Функция возвращает результат",
+          "rule": {
+            "re": "RETURN\\s+\\w+\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Публичная процедура вызывает count_movies",
+          "rule": {
+            "re": "\\w+\\s*:=\\s*count_movies\\s*\\(\\s*p_year\\s*\\)",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Процедура выводит результат",
+          "rule": {
+            "re": "DBMS_OUTPUT\\.PUT_LINE",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Анонимный блок вызывает show_movie_count(2020)",
+          "rule": {
+            "re": "movie_stats_pkg\\.show_movie_count\\s*\\(\\s*2020\\s*\\)",
+            "flags": "i"
+          }
+        }
+      ],
+      "warnings": [
+        {
+          "message": "В режиме SQL Developer Run Script (F5) проверь / после спецификации и тела пакета.",
+          "rule": {
+            "all": [
+              {
+                "re": "\\bPACKAGE\\s+BODY\\b",
+                "flags": "i"
+              },
+              {
+                "not": {
+                  "count": {
+                    "re": "^\\s*\\/\\s*$",
+                    "flags": "gm"
+                  },
+                  "min": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "code": "plsql-05",
+      "order_num": 5,
+      "title": "Movie Year Validation Trigger",
+      "topic": "Triggers · RAISE_APPLICATION_ERROR",
+      "difficulty": "Средний",
+      "statement_en": "Create trg_validate_movie_year BEFORE INSERT OR UPDATE OF release_year ON MOVIES FOR EACH ROW. Reject NULL, years below 1888 or above the current year using RAISE_APPLICATION_ERROR(-20001, Invalid release year).",
+      "statement_ru": "Создай BEFORE ROW триггер для MOVIES. Отклоняй NULL, годы раньше 1888 и будущие годы. Используй :NEW.release_year, EXTRACT(YEAR FROM SYSDATE) и RAISE_APPLICATION_ERROR.",
+      "requirements": [
+        "Триггер trg_validate_movie_year с BEFORE INSERT OR UPDATE OF release_year ON MOVIES.",
+        "Построчный режим FOR EACH ROW.",
+        "Проверка :NEW.release_year IS NULL.",
+        "Проверка года меньше 1888 и больше EXTRACT(YEAR FROM SYSDATE).",
+        "При ошибке — RAISE_APPLICATION_ERROR(-20001, Invalid release year)."
+      ],
+      "hints": [
+        "После BEFORE INSERT OR UPDATE OF release_year обязательно укажи ON MOVIES, а затем FOR EACH ROW.",
+        "Используй :NEW.release_year (с двоеточием) внутри тела триггера.",
+        "В условии IF объедини три проверки оператором OR. Для NULL используй IS NULL, а не = NULL."
+      ],
+      "starter": "CREATE OR REPLACE TRIGGER trg_validate_movie_year\nBEFORE INSERT OR UPDATE OF release_year\nON MOVIES\nFOR EACH ROW\nBEGIN\n    -- IF invalid year THEN RAISE_APPLICATION_ERROR(...)\nEND trg_validate_movie_year;\n/",
+      "solution": "CREATE OR REPLACE TRIGGER trg_validate_movie_year\nBEFORE INSERT OR UPDATE OF release_year\nON MOVIES\nFOR EACH ROW\nDECLARE\n    v_current_year NUMBER := EXTRACT(YEAR FROM SYSDATE);\nBEGIN\n    IF :NEW.release_year IS NULL\n       OR :NEW.release_year < 1888\n       OR :NEW.release_year > v_current_year THEN\n        RAISE_APPLICATION_ERROR(-20001, 'Invalid release year');\n    END IF;\nEND trg_validate_movie_year;\n/",
+      "checks": [
+        {
+          "label": "Триггер называется trg_validate_movie_year",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?TRIGGER\\s+trg_validate_movie_year\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Указан BEFORE INSERT OR UPDATE OF release_year",
+          "rule": {
+            "re": "BEFORE\\s+INSERT\\s+OR\\s+UPDATE\\s+OF\\s+release_year",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Триггер привязан к MOVIES",
+          "rule": {
+            "re": "\\bON\\s+MOVIES\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть FOR EACH ROW",
+          "rule": {
+            "re": "FOR\\s+EACH\\s+ROW",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Используется :NEW.release_year",
+          "rule": {
+            "re": ":NEW\\.release_year",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "NULL проверяется через IS NULL",
+          "rule": {
+            "re": ":NEW\\.release_year\\s+IS\\s+NULL",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Нижняя граница 1888",
+          "rule": {
+            "re": ":NEW\\.release_year\\s*<\\s*1888",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Текущий год вычисляется динамически",
+          "rule": {
+            "re": "EXTRACT\\s*\\(\\s*YEAR\\s+FROM\\s+SYSDATE\\s*\\)",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Проверяется превышение текущего года",
+          "rule": {
+            "re": ":NEW\\.release_year\\s*>\\s*(?:v_current_year|EXTRACT\\s*\\()",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Вызывается -20001 с сообщением Invalid release year",
+          "rule": {
+            "re": "RAISE_APPLICATION_ERROR\\s*\\(\\s*-20001\\s*,\\s*'Invalid release year'\\s*\\)",
+            "flags": "i"
+          }
+        }
+      ],
+      "warnings": [
+        {
+          "message": "У DML-триггера обязательна привязка ON MOVIES.",
+          "rule": {
+            "all": [
+              {
+                "re": "\\bCREATE\\s+(?:OR\\s+REPLACE\\s+)?TRIGGER\\b",
+                "flags": "i"
+              },
+              {
+                "not": {
+                  "re": "\\bON\\s+MOVIES\\b",
+                  "flags": "i"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "code": "plsql-06",
+      "order_num": 6,
+      "title": "Movie Counter with OUT",
+      "topic": "Procedures · IN / OUT Parameters",
+      "difficulty": "Средний",
+      "statement_en": "Create count_movies_by_year(p_year IN NUMBER, p_count OUT NUMBER). Return the number of movies released in the given year using SELECT COUNT(*) INTO p_count. Call it from an anonymous block and print the OUT value. If none match, the count must be 0.",
+      "statement_ru": "Создай процедуру с IN-годом и OUT-количеством фильмов. Посчитай строки через SELECT COUNT(*) INTO p_count. В анонимном блоке объяви переменную, вызови процедуру для 2020 года и выведи результат (если фильмов нет — 0).",
+      "requirements": [
+        "Процедура count_movies_by_year с p_year IN NUMBER и p_count OUT NUMBER.",
+        "SELECT COUNT(*) INTO p_count из MOVIES с WHERE release_year = p_year.",
+        "Значение выходит через OUT, а не DBMS_OUTPUT внутри процедуры.",
+        "Анонимный блок объявляет переменную NUMBER, передаёт её в OUT параметр и печатает результат."
+      ],
+      "hints": [
+        "OUT-параметр записывается в заголовке как p_count OUT NUMBER.",
+        "COUNT(*) возвращает одну строку и число 0 при отсутствии совпадений, поэтому NO_DATA_FOUND здесь не требуется.",
+        "После вызова count_movies_by_year(2020, v_total) выведи v_total через DBMS_OUTPUT.PUT_LINE."
+      ],
+      "starter": "CREATE OR REPLACE PROCEDURE count_movies_by_year(\n    p_year IN NUMBER,\n    p_count OUT NUMBER\n)\nIS\nBEGIN\n    -- Count movies into the OUT parameter\nEND count_movies_by_year;\n/\n\nDECLARE\n    v_total NUMBER;\nBEGIN\n    -- Call the procedure and print v_total\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE count_movies_by_year(\n    p_year IN NUMBER,\n    p_count OUT NUMBER\n)\nIS\nBEGIN\n    SELECT COUNT(*) INTO p_count\n    FROM MOVIES\n    WHERE release_year = p_year;\nEND count_movies_by_year;\n/\n\nDECLARE\n    v_total NUMBER;\nBEGIN\n    count_movies_by_year(2020, v_total);\n    DBMS_OUTPUT.PUT_LINE('Movies in 2020: ' || v_total);\nEND;\n/",
+      "checks": [
+        {
+          "label": "Объявлена процедура count_movies_by_year",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+count_movies_by_year\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Входной параметр p_year IN NUMBER",
+          "rule": {
+            "re": "p_year\\s+IN\\s+NUMBER",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выходной параметр p_count OUT NUMBER",
+          "rule": {
+            "re": "p_count\\s+OUT\\s+NUMBER",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Используется SELECT COUNT(*) INTO p_count",
+          "rule": {
+            "re": "SELECT\\s+COUNT\\s*\\(\\s*\\*\\s*\\)\\s+INTO\\s+p_count",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Подсчёт идёт из MOVIES",
+          "rule": {
+            "re": "FROM\\s+MOVIES",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть фильтр release_year = p_year",
+          "rule": {
+            "re": "WHERE\\s+release_year\\s*=\\s*p_year",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Анонимный блок объявляет NUMBER-переменную",
+          "rule": {
+            "re": "DECLARE\\s+\\w+\\s+NUMBER\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Вызов процедуры передаёт 2020 и переменную",
+          "rule": {
+            "re": "count_movies_by_year\\s*\\(\\s*2020\\s*,\\s*\\w+\\s*\\)\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выводится значение OUT-параметра",
+          "rule": {
+            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\(",
+            "flags": "i"
+          }
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "code": "plsql-07",
+      "order_num": 7,
+      "title": "Movie Details with ROWTYPE",
+      "topic": "Records · SELECT INTO · Exceptions",
+      "difficulty": "Средний",
+      "statement_en": "Create show_movie_record(p_movie_id IN MOVIES.movie_id%TYPE). Declare a MOVIES%ROWTYPE record and use SELECT * INTO to retrieve one movie by ID. Print its title and release_year. Handle NO_DATA_FOUND by printing Movie not found. Add an anonymous block calling the procedure with ID 1.",
+      "statement_ru": "Создай процедуру show_movie_record. Используй запись типа MOVIES%ROWTYPE и SELECT * INTO для поиска фильма по ID. Выведи title и release_year; при отсутствии записи обработай NO_DATA_FOUND. Вызови процедуру с ID 1.",
+      "requirements": [
+        "Процедура show_movie_record с p_movie_id IN MOVIES.movie_id%TYPE.",
+        "Запись v_movie MOVIES%ROWTYPE.",
+        "SELECT * INTO v_movie FROM MOVIES WHERE movie_id = p_movie_id.",
+        "Вывод полей v_movie.title и v_movie.release_year.",
+        "Обработка исключения WHEN NO_DATA_FOUND THEN с сообщением Movie not found.",
+        "Анонимный блок вызывает show_movie_record(1)."
+      ],
+      "hints": [
+        "%ROWTYPE создаёт запись со всеми колонками строки таблицы.",
+        "SELECT * INTO v_movie заполняет запись целиком; обращайся к колонкам через v_movie.title.",
+        "Помести WHEN NO_DATA_FOUND THEN в секцию EXCEPTION внутри процедуры."
+      ],
+      "starter": "CREATE OR REPLACE PROCEDURE show_movie_record(\n    p_movie_id IN MOVIES.movie_id%TYPE\n)\nIS\n    -- Declare a MOVIES%ROWTYPE record\nBEGIN\n    -- SELECT * INTO record, then print fields\nEXCEPTION\n    -- Handle NO_DATA_FOUND\nEND show_movie_record;\n/\n\nBEGIN\n    show_movie_record(1);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE show_movie_record(\n    p_movie_id IN MOVIES.movie_id%TYPE\n)\nIS\n    v_movie MOVIES%ROWTYPE;\nBEGIN\n    SELECT * INTO v_movie\n    FROM MOVIES\n    WHERE movie_id = p_movie_id;\n\n    DBMS_OUTPUT.PUT_LINE('Movie: ' || v_movie.title ||\n                         ' (' || v_movie.release_year || ')');\nEXCEPTION\n    WHEN NO_DATA_FOUND THEN\n        DBMS_OUTPUT.PUT_LINE('Movie not found');\nEND show_movie_record;\n/\n\nBEGIN\n    show_movie_record(1);\nEND;\n/",
+      "checks": [
+        {
+          "label": "Создана процедура show_movie_record",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_movie_record\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Параметр p_movie_id использует %TYPE",
+          "rule": {
+            "re": "p_movie_id\\s+IN\\s+MOVIES\\.movie_id\\s*%\\s*TYPE",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Объявлен record на основе MOVIES%ROWTYPE",
+          "rule": {
+            "re": "\\w+\\s+MOVIES\\s*%\\s*ROWTYPE\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть SELECT * INTO запись",
+          "rule": {
+            "re": "SELECT\\s+\\*\\s+INTO\\s+\\w+",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Данные извлекаются из MOVIES по movie_id",
+          "rule": {
+            "re": "FROM\\s+MOVIES\\s+WHERE\\s+movie_id\\s*=\\s*p_movie_id",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выводится поле record.title",
+          "rule": {
+            "re": "\\w+\\.title\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выводится поле record.release_year",
+          "rule": {
+            "re": "\\w+\\.release_year\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Обрабатывается NO_DATA_FOUND",
+          "rule": {
+            "re": "EXCEPTION\\s+WHEN\\s+NO_DATA_FOUND\\s+THEN",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выводится сообщение Movie not found",
+          "rule": {
+            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\(\\s*'Movie not found'\\s*\\)",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Процедура вызывается с ID 1",
+          "rule": {
+            "re": "show_movie_record\\s*\\(\\s*1\\s*\\)\\s*;",
+            "flags": "i"
+          }
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "code": "plsql-08",
+      "order_num": 8,
+      "title": "Parameterized Cursor FOR Loop",
+      "topic": "Cursors · Parameters · FOR LOOP",
+      "difficulty": "Выше среднего",
+      "statement_en": "Create show_movies_since(p_min_year IN NUMBER) with a parameterized cursor c_movies(p_from_year NUMBER). Select title and release_year from MOVIES where release_year >= p_from_year. Traverse it with FOR r_movie IN c_movies(p_min_year) LOOP (do not use manual OPEN/FETCH/CLOSE), print each movie, count results, and print No movies found if none match. Call it with 2020.",
+      "statement_ru": "Напиши процедуру с параметризованным курсором c_movies(p_from_year NUMBER), выбирающим фильмы начиная с заданного года. Перебери его через CURSOR FOR LOOP, выведи фильмы и количество; если ничего не найдено, выведи No movies found. Вызови процедуру с 2020.",
+      "requirements": [
+        "Процедура show_movies_since(p_min_year IN NUMBER).",
+        "Курсор c_movies(p_from_year NUMBER) выбирает title и release_year из MOVIES.",
+        "Условие release_year >= p_from_year.",
+        "Перебор через FOR r_movie IN c_movies(p_min_year) LOOP, без ручного OPEN/FETCH/CLOSE.",
+        "В цикле вывод полей r_movie.title и r_movie.release_year и подсчёт количества.",
+        "Если счётчик равен нулю, вывести No movies found.",
+        "Анонимный блок вызывает show_movies_since(2020)."
+      ],
+      "hints": [
+        "Параметр объявляется внутри CURSOR c_movies(p_from_year NUMBER) IS SELECT ...",
+        "В FOR r_movie IN c_movies(p_min_year) LOOP Oracle самостоятельно открывает, читает и закрывает курсор.",
+        "Условие IF v_count = 0 THEN ... выполняется после END LOOP."
+      ],
+      "starter": "CREATE OR REPLACE PROCEDURE show_movies_since(\n    p_min_year IN NUMBER\n)\nIS\n    -- Declare parameterized cursor and counter\nBEGIN\n    -- FOR r_movie IN c_movies(p_min_year) LOOP\n    -- Print each movie, increment counter\n    -- Report when no rows matched\nEND show_movies_since;\n/\n\nBEGIN\n    show_movies_since(2020);\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE show_movies_since(\n    p_min_year IN NUMBER\n)\nIS\n    CURSOR c_movies(p_from_year NUMBER) IS\n        SELECT title, release_year\n        FROM MOVIES\n        WHERE release_year >= p_from_year\n        ORDER BY release_year;\n    v_count NUMBER := 0;\nBEGIN\n    FOR r_movie IN c_movies(p_min_year) LOOP\n        DBMS_OUTPUT.PUT_LINE(r_movie.title || ' (' ||\n                             r_movie.release_year || ')');\n        v_count := v_count + 1;\n    END LOOP;\n\n    IF v_count = 0 THEN\n        DBMS_OUTPUT.PUT_LINE('No movies found');\n    ELSE\n        DBMS_OUTPUT.PUT_LINE('Total movies: ' || v_count);\n    END IF;\nEND show_movies_since;\n/\n\nBEGIN\n    show_movies_since(2020);\nEND;\n/",
+      "checks": [
+        {
+          "label": "Создана процедура show_movies_since",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+show_movies_since\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Входной параметр p_min_year",
+          "rule": {
+            "re": "p_min_year\\s+IN\\s+NUMBER",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Объявлен параметризованный курсор",
+          "rule": {
+            "re": "CURSOR\\s+c_movies\\s*\\(\\s*p_from_year\\s+NUMBER\\s*\\)\\s+IS",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выбираются title и release_year из MOVIES",
+          "rule": {
+            "re": "SELECT\\s+title\\s*,\\s*release_year\\s+FROM\\s+MOVIES",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Фильтр release_year >= p_from_year",
+          "rule": {
+            "re": "WHERE\\s+release_year\\s*>=\\s*p_from_year",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Используется CURSOR FOR LOOP с параметром",
+          "rule": {
+            "re": "FOR\\s+\\w+\\s+IN\\s+c_movies\\s*\\(\\s*p_min_year\\s*\\)\\s+LOOP",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "В выводе используются поля записи курсора",
+          "rule": {
+            "all": [
+              {
+                "re": "\\.title\\b",
+                "flags": "i"
+              },
+              {
+                "re": "\\.release_year\\b",
+                "flags": "i"
+              },
+              {
+                "re": "DBMS_OUTPUT\\.PUT_LINE",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Счётчик увеличивается внутри логики",
+          "rule": {
+            "re": "\\w+\\s*:=\\s*\\w+\\s*\\+\\s*1\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Есть проверка счётчика на 0",
+          "rule": {
+            "re": "IF\\s+\\w+\\s*=\\s*0\\s+THEN",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Выводится No movies found",
+          "rule": {
+            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\(\\s*'No movies found'\\s*\\)",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Анонимный блок вызывает show_movies_since(2020)",
+          "rule": {
+            "re": "show_movies_since\\s*\\(\\s*2020\\s*\\)\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Нет ручных OPEN/FETCH/CLOSE",
+          "rule": {
+            "not": {
+              "re": "\\b(?:OPEN|FETCH|CLOSE)\\s+c_movies\\b",
+              "flags": "i"
+            }
+          }
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "code": "plsql-09",
+      "order_num": 9,
+      "title": "Sparse Scores: FIRST & NEXT",
+      "topic": "Collections · Sparse Associative Arrays",
+      "difficulty": "Выше среднего",
+      "statement_en": "Create analyze_sparse_scores without parameters. Declare a PLS_INTEGER-indexed associative array and store scores 70, 95, 85 at indices 2, 5 and 10 respectively. Walk only existing keys using FIRST and NEXT, find the maximum without GREATEST, and print Max score: 95 and Total scores: 3. Call the procedure from an anonymous block.",
+      "statement_ru": "Создай процедуру analyze_sparse_scores. Запиши 70, 95, 85 по индексам 2, 5, 10. Это разреженный массив: не используй FOR i IN 1..COUNT. Обходи реальные индексы через FIRST и NEXT, найди максимум и выведи его и COUNT. Вызови процедуру анонимным блоком.",
+      "requirements": [
+        "Процедура analyze_sparse_scores без параметров.",
+        "TYPE ... IS TABLE OF NUMBER INDEX BY PLS_INTEGER.",
+        "Элементы (2)=70, (5)=95, (10)=85.",
+        "Получение первого индекса через FIRST.",
+        "Цикл пока индекс IS NOT NULL.",
+        "Переход к следующему реальному индексу через NEXT.",
+        "Поиск максимума сравнением без GREATEST; вывод максимума и COUNT.",
+        "Анонимный блок вызывает analyze_sparse_scores."
+      ],
+      "hints": [
+        "Для пустого массива FIRST возвращает NULL, поэтому индекс удобно хранить в PLS_INTEGER.",
+        "Шаблон обхода: idx := arr.FIRST; WHILE idx IS NOT NULL LOOP ... idx := arr.NEXT(idx); END LOOP;",
+        "Максимум можно начать с NULL и обновлять при v_max IS NULL OR arr(idx) > v_max."
+      ],
+      "starter": "CREATE OR REPLACE PROCEDURE analyze_sparse_scores\nIS\n    -- TYPE t_scores IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\nBEGIN\n    -- Store values at indices 2, 5, 10\n    -- Use FIRST and NEXT to iterate existing keys\n    -- Find maximum and output COUNT\nEND analyze_sparse_scores;\n/\n\nBEGIN\n    analyze_sparse_scores;\nEND;\n/",
+      "solution": "CREATE OR REPLACE PROCEDURE analyze_sparse_scores\nIS\n    TYPE t_scores IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\n    v_scores t_scores;\n    v_index PLS_INTEGER;\n    v_max NUMBER;\nBEGIN\n    v_scores(2) := 70;\n    v_scores(5) := 95;\n    v_scores(10) := 85;\n\n    v_index := v_scores.FIRST;\n    WHILE v_index IS NOT NULL LOOP\n        IF v_max IS NULL OR v_scores(v_index) > v_max THEN\n            v_max := v_scores(v_index);\n        END IF;\n        v_index := v_scores.NEXT(v_index);\n    END LOOP;\n\n    DBMS_OUTPUT.PUT_LINE('Max score: ' || v_max);\n    DBMS_OUTPUT.PUT_LINE('Total scores: ' || v_scores.COUNT);\nEND analyze_sparse_scores;\n/\n\nBEGIN\n    analyze_sparse_scores;\nEND;\n/",
+      "checks": [
+        {
+          "label": "Процедура analyze_sparse_scores",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PROCEDURE\\s+analyze_sparse_scores\\b",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Объявлен ассоциативный массив",
+          "rule": {
+            "re": "TYPE\\s+\\w+\\s+IS\\s+TABLE\\s+OF\\s+NUMBER\\s+INDEX\\s+BY\\s+PLS_INTEGER",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Значение 70 по индексу 2",
+          "rule": {
+            "re": "\\w+\\s*\\(\\s*2\\s*\\)\\s*:=\\s*70\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Значение 95 по индексу 5",
+          "rule": {
+            "re": "\\w+\\s*\\(\\s*5\\s*\\)\\s*:=\\s*95\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Значение 85 по индексу 10",
+          "rule": {
+            "re": "\\w+\\s*\\(\\s*10\\s*\\)\\s*:=\\s*85\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Начальный индекс берётся через FIRST",
+          "rule": {
+            "re": "\\w+\\s*:=\\s*\\w+\\.FIRST\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Цикл WHILE проверяет IS NOT NULL",
+          "rule": {
+            "re": "WHILE\\s+\\w+\\s+IS\\s+NOT\\s+NULL\\s+LOOP",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Используется NEXT(index)",
+          "rule": {
+            "re": "\\w+\\s*:=\\s*\\w+\\.NEXT\\s*\\(\\s*\\w+\\s*\\)\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Находится максимум сравнением",
+          "rule": {
+            "all": [
+              {
+                "re": "\\bIF\\b",
+                "flags": "i"
+              },
+              {
+                "re": ">\\s*\\w+",
+                "flags": "i"
+              },
+              {
+                "not": {
+                  "re": "\\bGREATEST\\s*\\(",
+                  "flags": "i"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "label": "Выводится максимум через DBMS_OUTPUT",
+          "rule": {
+            "all": [
+              {
+                "re": "Max score:",
+                "flags": "i"
+              },
+              {
+                "re": "DBMS_OUTPUT\\.PUT_LINE",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Выводится число элементов через COUNT",
+          "rule": {
+            "all": [
+              {
+                "re": "Total scores:",
+                "flags": "i"
+              },
+              {
+                "re": "\\.COUNT",
+                "flags": "i"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Есть вызов процедуры в анонимном блоке",
+          "rule": {
+            "re": "\\bBEGIN\\s+analyze_sparse_scores\\s*;",
+            "flags": "i"
+          }
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "code": "plsql-10",
+      "order_num": 10,
+      "title": "Package Overloading & State",
+      "topic": "Packages · Overloading · Session State",
+      "difficulty": "Сложный",
+      "statement_en": "Create movie_view_pkg. In its specification, declare two overloads record_view(p_title IN VARCHAR2) and record_view(p_movie_id IN NUMBER), plus total_views RETURN NUMBER. In the body maintain a private counter g_views initialized to 0. The title overload increments it and prints the title; the ID overload finds title in MOVIES with SELECT INTO, calls the title overload and handles NO_DATA_FOUND. total_views returns g_views. In an anonymous block call record_view with two titles and display total_views (expected: 2).",
+      "statement_ru": "Создай пакет movie_view_pkg с двумя перегруженными процедурами record_view: одна принимает VARCHAR2-название фильма, другая NUMBER-ID. В теле пакета храни приватный счётчик g_views := 0. Вызов по названию увеличивает счётчик; вызов по ID ищет название и вызывает первую перегрузку (при отсутствии — NO_DATA_FOUND). Функция total_views возвращает счётчик. В блоке вызови процедуру с двумя названиями и выведи 2.",
+      "requirements": [
+        "Спецификация PACKAGE movie_view_pkg содержит два объявления record_view с разными типами параметров и функцию total_views RETURN NUMBER.",
+        "PACKAGE BODY реализует обе перегрузки и функцию.",
+        "Приватная переменная g_views NUMBER := 0 объявлена только в теле.",
+        "Перегрузка VARCHAR2 увеличивает g_views и печатает название.",
+        "Перегрузка NUMBER делает SELECT title INTO из MOVIES по movie_id, затем вызывает перегрузку VARCHAR2.",
+        "Для неизвестного ID перехватывается NO_DATA_FOUND.",
+        "total_views возвращает g_views.",
+        "Анонимный блок вызывает record_view с двумя строками и печатает total_views."
+      ],
+      "hints": [
+        "В спецификации две процедуры имеют одинаковое имя, но различные типы параметров (VARCHAR2 и NUMBER).",
+        "Счётчик g_views объяви в PACKAGE BODY вне процедур: он сохраняет значение между вызовами в рамках сессии.",
+        "Во второй перегрузке выполни SELECT title INTO v_title ... и вызови record_view(v_title); это передаст управление первой перегрузке."
+      ],
+      "starter": "CREATE OR REPLACE PACKAGE movie_view_pkg IS\n    PROCEDURE record_view(p_title IN VARCHAR2);\n    PROCEDURE record_view(p_movie_id IN NUMBER);\n    FUNCTION total_views RETURN NUMBER;\nEND movie_view_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY movie_view_pkg IS\n    -- Private counter\n    -- Implement both overloaded procedures and function\nEND movie_view_pkg;\n/\n\nBEGIN\n    -- Call record_view twice with movie titles\n    -- Print movie_view_pkg.total_views\nEND;\n/",
+      "solution": "CREATE OR REPLACE PACKAGE movie_view_pkg IS\n    PROCEDURE record_view(p_title IN VARCHAR2);\n    PROCEDURE record_view(p_movie_id IN NUMBER);\n    FUNCTION total_views RETURN NUMBER;\nEND movie_view_pkg;\n/\n\nCREATE OR REPLACE PACKAGE BODY movie_view_pkg IS\n    g_views NUMBER := 0;\n\n    PROCEDURE record_view(p_title IN VARCHAR2) IS\n    BEGIN\n        g_views := g_views + 1;\n        DBMS_OUTPUT.PUT_LINE('Viewed: ' || p_title);\n    END record_view;\n\n    PROCEDURE record_view(p_movie_id IN NUMBER) IS\n        v_title MOVIES.title%TYPE;\n    BEGIN\n        SELECT title INTO v_title\n        FROM MOVIES\n        WHERE movie_id = p_movie_id;\n        record_view(v_title);\n    EXCEPTION\n        WHEN NO_DATA_FOUND THEN\n            DBMS_OUTPUT.PUT_LINE('Movie not found');\n    END record_view;\n\n    FUNCTION total_views RETURN NUMBER IS\n    BEGIN\n        RETURN g_views;\n    END total_views;\nEND movie_view_pkg;\n/\n\nBEGIN\n    movie_view_pkg.record_view('Inception');\n    movie_view_pkg.record_view('Dune');\n    DBMS_OUTPUT.PUT_LINE('Total views: ' || movie_view_pkg.total_views);\nEND;\n/",
+      "checks": [
+        {
+          "label": "Создана спецификация movie_view_pkg",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+movie_view_pkg\\s+IS",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Создано тело movie_view_pkg",
+          "rule": {
+            "re": "CREATE\\s+(?:OR\\s+REPLACE\\s+)?PACKAGE\\s+BODY\\s+movie_view_pkg\\s+IS",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Объявлена перегрузка record_view(VARCHAR2)",
+          "rule": {
+            "re": "PROCEDURE\\s+record_view\\s*\\(\\s*p_title\\s+IN\\s+VARCHAR2\\s*\\)",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Объявлена перегрузка record_view(NUMBER)",
+          "rule": {
+            "re": "PROCEDURE\\s+record_view\\s*\\(\\s*p_movie_id\\s+IN\\s+NUMBER\\s*\\)",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Объявлена функция total_views RETURN NUMBER",
+          "rule": {
+            "re": "FUNCTION\\s+total_views\\s+RETURN\\s+NUMBER",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "В теле есть счётчик g_views NUMBER := 0",
+          "rule": {
+            "re": "g_views\\s+NUMBER\\s*:=\\s*0\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Первая перегрузка увеличивает g_views",
+          "rule": {
+            "re": "g_views\\s*:=\\s*g_views\\s*\\+\\s*1\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "По ID выполняется SELECT title INTO из MOVIES",
+          "rule": {
+            "re": "SELECT\\s+title\\s+INTO\\s+\\w+\\s+FROM\\s+MOVIES\\s+WHERE\\s+movie_id\\s*=\\s*p_movie_id",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Перегрузка по ID вызывает record_view(v_title)",
+          "rule": {
+            "re": "\\brecord_view\\s*\\(\\s*v_title\\s*\\)\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Обработка NO_DATA_FOUND",
+          "rule": {
+            "re": "EXCEPTION\\s+WHEN\\s+NO_DATA_FOUND\\s+THEN",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Функция возвращает g_views",
+          "rule": {
+            "re": "RETURN\\s+g_views\\s*;",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "В анонимном блоке вызывается record_view с двумя названиями",
+          "rule": {
+            "count": {
+              "re": "movie_view_pkg\\.record_view\\s*\\(\\s*'",
+              "flags": "gi"
+            },
+            "min": 2
+          }
+        },
+        {
+          "label": "Выводится movie_view_pkg.total_views",
+          "rule": {
+            "re": "DBMS_OUTPUT\\.PUT_LINE\\s*\\([\\s\\S]*?movie_view_pkg\\.total_views",
+            "flags": "i"
+          }
+        },
+        {
+          "label": "Спецификация и тело разделены командами /",
+          "rule": {
+            "count": {
+              "re": "^\\s*\\/\\s*$",
+              "flags": "gm"
+            },
+            "min": 2
+          }
+        }
+      ],
+      "warnings": []
+    }
+  ]
+}
