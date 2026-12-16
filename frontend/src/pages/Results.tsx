@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Check, X, ArrowLeft, ArrowRight, ChevronDown, CheckCircle2, XCircle, Clock,
-  Trophy, Award, Target, BookOpen, ListChecks, Sparkles,
+  Trophy, Award, Target, BookOpen, ListChecks, Sparkles, Flame, Gauge, TrendingUp, Crown,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import api from '../api/client';
@@ -51,6 +51,31 @@ export default function Results() {
     { label: 'Стоит повторить материал.', short: 'Нужно повторить', color: 'var(--danger)', soft: 'var(--danger-soft)', Icon: BookOpen };
 
   const wrongAnswers = result.answers.filter((a) => !a.correct);
+  // Longest run of correct answers, in the order they were given
+  let bestStreak = 0;
+  for (let run = 0, i = 0; i < result.answers.length; i++) {
+    run = result.answers[i].correct ? run + 1 : 0;
+    bestStreak = Math.max(bestStreak, run);
+  }
+  const perQuestion = result.total > 0 ? Math.round(result.time_spent / result.total) : 0;
+  const nextGrade = [{ at: 60, name: 'Удовлетворительно' }, { at: 75, name: 'Хорошо' }, { at: 90, name: 'Отлично' }, { at: 100, name: '100%' }]
+    .find((g) => pct < g.at);
+  let toNext = 0;
+  if (nextGrade && result.total > 0) {
+    toNext = 1;
+    while (result.score + toNext < result.total && Math.round(((result.score + toNext) / result.total) * 100) < nextGrade.at) toNext++;
+  }
+  const openMistake = (qid: number) => {
+    setShowErrors(true);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`mistake-${qid}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.classList.remove('result-flash');
+      void el?.offsetWidth;
+      el?.classList.add('result-flash');
+    });
+  };
+
   const modeLabel = result.mode === 'exam' ? 'Экзамен' : (result.mode as string) === 'sprint' ? 'Быстрый тест' : 'Полный тест';
   const date = result.created_at
     ? new Date(result.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -62,13 +87,13 @@ export default function Results() {
         <ArrowLeft size={14} /> К тесту
       </Link>
 
-      <div className="eyebrow mb-3">Результат · {modeLabel}{date && ` · ${date}`}</div>
+      <div className="eyebrow mb-3 !text-atlas-ink-2">Результат · {modeLabel}{date && ` · ${date}`}</div>
       <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-2 max-w-[640px]">
         <span style={{ color: grade.color }}>{pct}%</span>
         <em className="text-atlas-ink-2"> — </em>
         {grade.label}
       </h1>
-      <p className="text-[13.5px] text-atlas-ink-3 mb-6">{test.title}</p>
+      <p className="text-[14px] text-atlas-ink-2 mb-6">{test.title}</p>
 
       {/* Score panel */}
       <section
@@ -77,7 +102,10 @@ export default function Results() {
       >
         <div className="result-hero-glow" aria-hidden />
         <div className="relative grid gap-6 sm:gap-9 items-center sm:grid-cols-[188px_1fr]">
-          <ScoreRing percent={pct} />
+          <div className="relative">
+            <ScoreRing percent={pct} />
+            {pct >= 80 && <ResultConfetti />}
+          </div>
 
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
@@ -85,7 +113,7 @@ export default function Results() {
                 <grade.Icon size={13} strokeWidth={2.25} />
                 {grade.short}
               </span>
-              <span className="metric text-[12px] text-atlas-ink-3">
+              <span className="metric text-[12px] text-atlas-ink-2">
                 <span className="text-atlas-ink">{result.score}</span> из {result.total} вопросов
               </span>
             </div>
@@ -101,6 +129,58 @@ export default function Results() {
         </div>
       </section>
 
+      {/* Insights */}
+      <div className="grid gap-2.5 sm:grid-cols-3 mb-2.5">
+        <Insight
+          icon={Flame} color="var(--accent)" soft="var(--accent-soft)" delay={120}
+          label="Лучшая серия"
+          value={<>{bestStreak}<span className="result-unit">{plural(bestStreak, 'ответ', 'ответа', 'ответов')} подряд</span></>}
+          hint={bestStreak === result.total && result.total > 0 ? 'Без единой осечки' : 'Правильных без ошибки'}
+        />
+        <Insight
+          icon={Gauge} color="var(--info)" soft="var(--info-soft)" delay={180}
+          label="Темп"
+          value={<>{perQuestion}<span className="result-unit">сек на вопрос</span></>}
+          hint={perQuestion <= 20 ? 'Быстро и уверенно' : perQuestion <= 45 ? 'Спокойный темп' : 'Вдумчиво, без спешки'}
+        />
+        <Insight
+          icon={nextGrade ? TrendingUp : Crown} color="var(--success)" soft="var(--success-soft)" delay={240}
+          label={nextGrade ? `До «${nextGrade.name}»` : 'Максимум'}
+          value={nextGrade
+            ? <>+{toNext}<span className="result-unit">{plural(toNext, 'правильный', 'правильных', 'правильных')}</span></>
+            : <>100<span className="result-unit">% — идеально</span></>}
+          hint={nextGrade ? 'Столько не хватило до следующей оценки' : 'Лучше уже не бывает'}
+        />
+      </div>
+
+      {/* Answer map */}
+      {result.answers.length > 0 && (
+        <div className="result-panel mb-7 up-fade-in" style={{ animationDelay: '300ms' }}>
+          <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+            <span className="text-[13.5px] font-medium text-atlas-ink">Карта ответов</span>
+            <span className="flex items-center gap-3 text-[12px] text-atlas-ink-2">
+              <span className="inline-flex items-center gap-1.5"><i className="result-dot result-dot-ok" />верно</span>
+              <span className="inline-flex items-center gap-1.5"><i className="result-dot result-dot-bad" />ошибка · нажмите, чтобы открыть</span>
+            </span>
+          </div>
+          <div className="result-map">
+            {result.answers.map((a, i) => (
+              <button
+                key={a.question_id}
+                type="button"
+                disabled={a.correct}
+                onClick={() => openMistake(a.question_id)}
+                title={a.correct ? `Вопрос ${i + 1}: верно` : `Вопрос ${i + 1}: ошибка`}
+                className={`result-cell ${a.correct ? 'is-ok' : 'is-bad'}`}
+                style={{ animationDelay: `${350 + Math.min(i, 60) * 12}ms` }}
+              >
+                {i + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Mistakes */}
       {wrongAnswers.length > 0 && (
         <>
@@ -114,12 +194,12 @@ export default function Results() {
               </span>
               <span className="text-left min-w-0">
                 <span className="block text-[13.5px] text-atlas-ink font-medium">Разбор ошибок</span>
-                <span className="block text-[12px] text-atlas-ink-3">
+                <span className="block text-[12px] text-atlas-ink-2">
                   {wrongAnswers.length} {plural(wrongAnswers.length, 'вопрос', 'вопроса', 'вопросов')} с правильными ответами
                 </span>
               </span>
             </span>
-            <span className="inline-flex items-center gap-1 text-xs text-atlas-ink-3 group-hover:text-atlas-ink shrink-0">
+            <span className="inline-flex items-center gap-1 text-xs text-atlas-ink-2 group-hover:text-atlas-ink shrink-0">
               {showErrors ? 'Скрыть' : 'Показать'}
               <ChevronDown size={13} className={`transition-transform ${showErrors ? 'rotate-180' : ''}`} />
             </span>
@@ -130,16 +210,16 @@ export default function Results() {
               {wrongAnswers.map((ans, wi) => {
                 const q = questions.find((x) => x.id === ans.question_id);
                 if (!q) return null;
-                const qi = questions.indexOf(q);
+                const qi = result.answers.indexOf(ans);
                 const multi = q.correct_answers.length > 1;
                 return (
-                  <div key={ans.question_id} className="card p-[18px] up-fade-in" style={{ animationDelay: `${Math.min(wi, 8) * 40}ms` }}>
+                  <div key={ans.question_id} id={`mistake-${ans.question_id}`} className="card p-[18px] up-fade-in scroll-mt-24" style={{ animationDelay: `${Math.min(wi, 8) * 40}ms` }}>
                     <div className="flex gap-3.5 items-start mb-3">
                       <span className="w-[26px] h-[26px] rounded-[5px] inline-flex items-center justify-center shrink-0 bg-atlas-danger-soft text-atlas-danger">
                         <X size={13} strokeWidth={3} />
                       </span>
                       <div className="flex-1">
-                        <div className="font-mono text-[11px] text-atlas-muted mb-1">ВОПРОС {String(qi + 1).padStart(2, '0')}</div>
+                        <div className="font-mono text-[11px] text-atlas-ink-3 mb-1">ВОПРОС {String(qi + 1).padStart(2, '0')}</div>
                         <div className="text-sm text-atlas-ink leading-normal">{q.text}</div>
                       </div>
                     </div>
@@ -147,7 +227,7 @@ export default function Results() {
                       {q.options.map((opt, oi) => {
                         const isCorrect = q.correct_answers.includes(oi);
                         const wasSelected = ans.selected.includes(oi);
-                        const color = isCorrect ? 'var(--success)' : wasSelected ? 'var(--danger)' : 'var(--ink-3)';
+                        const color = isCorrect ? 'var(--success)' : wasSelected ? 'var(--danger)' : 'var(--ink-2)';
                         return (
                           <div key={oi} className="flex items-center gap-2.5 text-[12.5px]" style={{ color }}>
                             <span
@@ -215,15 +295,61 @@ function Tally({ icon: Icon, label, value, color, soft, title }: {
         <Icon size={16} strokeWidth={2} />
       </span>
       <div className="min-w-0 flex-1 flex items-baseline justify-between gap-3 sm:block">
-        <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-atlas-muted order-first sm:mt-1 sm:order-last">{label}</div>
+        <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-atlas-ink-2 order-first sm:mt-1 sm:order-last">{label}</div>
         <div className="text-[20px] sm:text-[23px] font-medium leading-[1.15] tracking-[-0.01em] tabular-nums text-atlas-ink whitespace-nowrap">{value}</div>
       </div>
     </div>
   );
 }
 
+function Insight({ icon: Icon, color, soft, label, value, hint, delay }: {
+  icon: LucideIcon; color: string; soft: string; label: string; value: React.ReactNode; hint: string; delay: number;
+}) {
+  return (
+    <div className="result-panel result-insight up-fade-in" style={{ animationDelay: `${delay}ms`, '--ic': color } as React.CSSProperties}>
+      <div className="flex items-center gap-2 mb-2.5">
+        <span className="w-7 h-7 rounded-lg inline-flex items-center justify-center" style={{ background: soft, color }}>
+          <Icon size={14} strokeWidth={2.2} />
+        </span>
+        <span className="text-[12.5px] font-medium text-atlas-ink-2">{label}</span>
+      </div>
+      <div className="text-[24px] font-medium leading-none tracking-[-0.01em] tabular-nums text-atlas-ink">{value}</div>
+      <div className="text-[12px] text-atlas-ink-2 mt-2">{hint}</div>
+    </div>
+  );
+}
+
+const CONFETTI_COLORS = ['var(--accent)', 'var(--accent-2)', 'var(--success)', 'var(--info)', 'var(--danger)'];
+
+function ResultConfetti() {
+  const [pieces] = useState(() =>
+    prefersReducedMotion() ? [] : Array.from({ length: 40 }, (_, i) => {
+      const angle = (Math.PI * 2 * i) / 40 + Math.random() * 0.3;
+      const dist = 100 + Math.random() * 120;
+      return {
+        dx: `${Math.cos(angle) * dist}px`,
+        dy: `${Math.sin(angle) * dist + 50}px`,
+        rot: `${Math.random() * 720 - 360}deg`,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        delay: `${0.9 + Math.random() * 0.2}s`,
+      };
+    })
+  );
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      {pieces.map((p, i) => (
+        <span
+          key={i}
+          className="up-confetti"
+          style={{ background: p.color, opacity: 0, animationDelay: p.delay, ['--dx' as string]: p.dx, ['--dy' as string]: p.dy, ['--rot' as string]: p.rot } as React.CSSProperties}
+        />
+      ))}
+    </div>
+  );
+}
+
 function TimeValue({ seconds }: { seconds: number }) {
-  const unit = 'text-[13px] font-normal text-atlas-ink-3 ml-0.5 mr-1.5 last:mr-0';
+  const unit = 'text-[13px] font-normal text-atlas-ink-2 ml-0.5 mr-1.5 last:mr-0';
   const m = Math.floor(seconds / 60);
   const sec = seconds % 60;
   return (
@@ -314,9 +440,9 @@ function ScoreRing({ percent }: { percent: number }) {
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <div className="flex items-start leading-none">
           <span className="font-display text-[52px] leading-none tracking-[-0.03em] text-atlas-ink tabular-nums">{count}</span>
-          <span className="font-display text-[20px] text-atlas-ink-3 mt-1.5 ml-0.5">%</span>
+          <span className="font-display text-[20px] text-atlas-ink-2 mt-1.5 ml-0.5">%</span>
         </div>
-        <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-atlas-muted mt-2">итоговый балл</div>
+        <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-atlas-ink-2 mt-2">итоговый балл</div>
       </div>
     </div>
   );

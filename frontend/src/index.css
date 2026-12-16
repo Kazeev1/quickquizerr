@@ -388,6 +388,38 @@
   transition: border-color .15s, background .15s;
 }
 button.result-toggle:hover { border-color: var(--border-strong); background: var(--bg-elev); }
+.result-unit { font-size: 13px; font-weight: 400; color: var(--ink-2); margin-left: 6px; letter-spacing: 0; }
+.result-panel {
+  padding: 16px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.result-insight { position: relative; overflow: hidden; transition: border-color .2s, transform .2s; }
+.result-insight::after {
+  content: ''; position: absolute; right: -40px; top: -40px; width: 120px; height: 120px; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ic) 14%, transparent), transparent);
+}
+.result-insight:hover { border-color: color-mix(in srgb, var(--ic) 40%, var(--border)); transform: translateY(-1px); }
+.result-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; }
+.result-dot-ok  { background: var(--success); }
+.result-dot-bad { background: var(--danger); }
+.result-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); gap: 6px; }
+.result-cell {
+  height: 32px; border-radius: 8px; font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center;
+  animation: up-pop .4s cubic-bezier(.2,.9,.3,1.3) both;
+  transition: transform .15s, box-shadow .15s;
+}
+.result-cell.is-ok  { background: var(--success-soft); color: var(--success); cursor: default; }
+.result-cell.is-bad { background: var(--danger); color: var(--bg); cursor: pointer;
+  box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--danger) 60%, transparent); }
+.result-cell.is-bad:hover { transform: translateY(-2px) scale(1.06); }
+.result-cell:disabled { opacity: 1; }
+@keyframes result-flash {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 45%, transparent); }
+}
+.result-flash { animation: result-flash 1.2s ease-out !important; border-color: var(--danger) !important; }
 @media (prefers-reduced-motion: reduce) {
+  .result-cell, .result-insight,
   .result-hero, .result-ring-arc, .result-bar > span { animation: none; transition: none; }
 }
