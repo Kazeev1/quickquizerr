@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Check, X, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import {
+  Check, X, ArrowLeft, ArrowRight, ChevronDown, CheckCircle2, XCircle, Clock,
+  Trophy, Award, Target, BookOpen, ListChecks, Sparkles,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import api from '../api/client';
 import type { TestResult, Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -41,10 +45,10 @@ export default function Results() {
     s < 60 ? `${s} сек` : `${Math.floor(s / 60)} мин ${s % 60} сек`;
 
   const grade =
-    pct >= 90 ? { label: 'Отлично.', color: 'var(--success)' } :
-    pct >= 75 ? { label: 'Хорошее владение материалом.', color: 'var(--success)' } :
-    pct >= 60 ? { label: 'Удовлетворительно.', color: 'var(--accent)' } :
-    { label: 'Стоит повторить материал.', color: 'var(--danger)' };
+    pct >= 90 ? { label: 'Отлично.', short: 'Отлично', color: 'var(--success)', soft: 'var(--success-soft)', Icon: Trophy } :
+    pct >= 75 ? { label: 'Хорошее владение материалом.', short: 'Хороший результат', color: 'var(--success)', soft: 'var(--success-soft)', Icon: Award } :
+    pct >= 60 ? { label: 'Удовлетворительно.', short: 'Удовлетворительно', color: 'var(--accent)', soft: 'var(--accent-soft)', Icon: Target } :
+    { label: 'Стоит повторить материал.', short: 'Нужно повторить', color: 'var(--danger)', soft: 'var(--danger-soft)', Icon: BookOpen };
 
   const wrongAnswers = result.answers.filter((a) => !a.correct);
   const modeLabel = result.mode === 'exam' ? 'Экзамен' : (result.mode as string) === 'sprint' ? 'Быстрый тест' : 'Полный тест';
@@ -67,40 +71,69 @@ export default function Results() {
       <p className="text-[13.5px] text-atlas-ink-3 mb-6">{test.title}</p>
 
       {/* Score panel */}
-      <div className="card p-6 mb-7">
-        <div className="grid gap-7 items-center sm:grid-cols-[180px_1fr]">
-          <ScoreDonut percent={pct} />
-          <div className="grid grid-cols-3 gap-4">
-            <Tally label="правильно" value={String(result.score)} color="var(--success)" />
-            <Tally label="ошибок" value={String(result.total - result.score)} color="var(--danger)" />
-            <Tally label="время" value={formatTime(result.time_spent)} color="var(--ink)" />
+      <section
+        className="result-hero card relative overflow-hidden p-5 sm:p-7 mb-7"
+        style={{ '--tone': grade.color, '--tone-soft': grade.soft } as React.CSSProperties}
+      >
+        <div className="result-hero-glow" aria-hidden />
+        <div className="relative grid gap-6 sm:gap-9 items-center sm:grid-cols-[188px_1fr]">
+          <ScoreRing percent={pct} />
+
+          <div className="min-w-0">
+            <div className="flex items-center justify-between gap-3 flex-wrap mb-3.5">
+              <span className="result-grade-chip">
+                <grade.Icon size={13} strokeWidth={2.25} />
+                {grade.short}
+              </span>
+              <span className="metric text-[12px] text-atlas-ink-3">
+                <span className="text-atlas-ink">{result.score}</span> из {result.total} вопросов
+              </span>
+            </div>
+
+            <ResultBar correct={result.score} total={result.total} />
+
+            <div className="mt-5 grid grid-cols-1 sm:grid-cols-[0.85fr_0.85fr_1.3fr] result-stats">
+              <Tally icon={CheckCircle2} label="правильно" value={String(result.score)} color="var(--success)" soft="var(--success-soft)" />
+              <Tally icon={XCircle} label="ошибок" value={String(result.total - result.score)} color="var(--danger)" soft="var(--danger-soft)" />
+              <Tally icon={Clock} label="время" value={<TimeValue seconds={result.time_spent} />} title={formatTime(result.time_spent)} color="var(--accent)" soft="var(--accent-soft)" />
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Mistakes */}
       {wrongAnswers.length > 0 && (
         <>
           <button
             onClick={() => setShowErrors(!showErrors)}
-            className="w-full flex items-center justify-between mb-3 group"
+            className="result-toggle w-full flex items-center justify-between gap-3 mb-3 group"
           >
-            <span className="eyebrow">Разбор ошибок · {wrongAnswers.length}</span>
-            <span className="inline-flex items-center gap-1 text-xs text-atlas-ink-3 group-hover:text-atlas-ink">
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 bg-atlas-danger-soft text-atlas-danger">
+                <ListChecks size={15} />
+              </span>
+              <span className="text-left min-w-0">
+                <span className="block text-[13.5px] text-atlas-ink font-medium">Разбор ошибок</span>
+                <span className="block text-[12px] text-atlas-ink-3">
+                  {wrongAnswers.length} {plural(wrongAnswers.length, 'вопрос', 'вопроса', 'вопросов')} с правильными ответами
+                </span>
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs text-atlas-ink-3 group-hover:text-atlas-ink shrink-0">
               {showErrors ? 'Скрыть' : 'Показать'}
-              <ChevronDown size={12} className={`transition-transform ${showErrors ? 'rotate-180' : ''}`} />
+              <ChevronDown size={13} className={`transition-transform ${showErrors ? 'rotate-180' : ''}`} />
             </span>
           </button>
 
           {showErrors && (
             <div className="flex flex-col gap-2.5">
-              {wrongAnswers.map((ans) => {
+              {wrongAnswers.map((ans, wi) => {
                 const q = questions.find((x) => x.id === ans.question_id);
                 if (!q) return null;
                 const qi = questions.indexOf(q);
                 const multi = q.correct_answers.length > 1;
                 return (
-                  <div key={ans.question_id} className="card p-[18px]">
+                  <div key={ans.question_id} className="card p-[18px] up-fade-in" style={{ animationDelay: `${Math.min(wi, 8) * 40}ms` }}>
                     <div className="flex gap-3.5 items-start mb-3">
                       <span className="w-[26px] h-[26px] rounded-[5px] inline-flex items-center justify-center shrink-0 bg-atlas-danger-soft text-atlas-danger">
                         <X size={13} strokeWidth={3} />
@@ -139,7 +172,16 @@ export default function Results() {
         </>
       )}
 
-      <div className="mt-7 flex gap-2.5 justify-center flex-wrap">
+      {wrongAnswers.length === 0 && result.total > 0 && (
+        <div className="result-toggle flex items-center gap-3 cursor-default">
+          <span className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 bg-atlas-success-soft text-atlas-success">
+            <Sparkles size={15} />
+          </span>
+          <span className="text-[13.5px] text-atlas-ink">Ни одной ошибки — чистый результат.</span>
+        </div>
+      )}
+
+      <div className="mt-8 flex gap-2.5 justify-center flex-wrap">
         <Link to={`/tests/${id}/take?mode=${result.mode}`} className="btn-primary btn-lg">
           Пройти ещё раз <ArrowRight size={14} />
         </Link>
@@ -150,32 +192,131 @@ export default function Results() {
   );
 }
 
-function Tally({ label, value, color }: { label: string; value: string; color: string }) {
+function plural(n: number, one: string, few: string, many: string) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+function Tally({ icon: Icon, label, value, color, soft, title }: {
+  icon: LucideIcon; label: string; value: React.ReactNode; color: string; soft: string; title?: string;
+}) {
   return (
-    <div>
-      <div className="metric text-[22px] leading-[1.1]" style={{ color }}>{value}</div>
-      <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-atlas-muted mt-1">{label}</div>
+    <div className="result-stat flex items-center gap-3 min-w-0" title={title}>
+      <span
+        className="w-9 h-9 rounded-[10px] inline-flex items-center justify-center shrink-0"
+        style={{ background: soft, color }}
+      >
+        <Icon size={16} strokeWidth={2} />
+      </span>
+      <div className="min-w-0 flex-1 flex items-baseline justify-between gap-3 sm:block">
+        <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-atlas-muted order-first sm:mt-1 sm:order-last">{label}</div>
+        <div className="text-[20px] sm:text-[23px] font-medium leading-[1.15] tracking-[-0.01em] tabular-nums text-atlas-ink whitespace-nowrap">{value}</div>
+      </div>
     </div>
   );
 }
 
-function ScoreDonut({ percent }: { percent: number }) {
-  const r = 60;
-  const c = 2 * Math.PI * r;
-  const off = c - (percent / 100) * c;
+function TimeValue({ seconds }: { seconds: number }) {
+  const unit = 'text-[13px] font-normal text-atlas-ink-3 ml-0.5 mr-1.5 last:mr-0';
+  const m = Math.floor(seconds / 60);
+  const sec = seconds % 60;
   return (
-    <div className="relative w-40 h-40 mx-auto sm:mx-0">
-      <svg width={160} height={160} viewBox="0 0 160 160">
-        <circle cx={80} cy={80} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={10} />
+    <>
+      {m > 0 && <>{m}<span className={unit}>мин</span></>}
+      {sec}<span className={unit}>сек</span>
+    </>
+  );
+}
+
+function ResultBar({ correct, total }: { correct: number; total: number }) {
+  const [shown, setShown] = useState(prefersReducedMotion());
+  useEffect(() => {
+    const t = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(t);
+  }, []);
+  const ok = total > 0 ? (correct / total) * 100 : 0;
+  const bad = total > 0 ? 100 - ok : 0;
+  return (
+    <div className="result-bar" role="img" aria-label={`Правильно ${correct} из ${total}`}>
+      <span className="result-bar-ok" style={{ width: shown ? `${ok}%` : 0 }} />
+      <span className="result-bar-bad" style={{ width: shown ? `${bad}%` : 0 }} />
+    </div>
+  );
+}
+
+function ScoreRing({ percent }: { percent: number }) {
+  const size = 188;
+  const cx = size / 2;
+  const r = 74;
+  const c = 2 * Math.PI * r;
+  const reduced = prefersReducedMotion();
+  const [shown, setShown] = useState(reduced);
+  const [count, setCount] = useState(reduced ? percent : 0);
+
+  useEffect(() => {
+    if (reduced) return;
+    const raf = requestAnimationFrame(() => setShown(true));
+    const dur = 1100;
+    let start = 0;
+    let id = 0;
+    const step = (t: number) => {
+      if (!start) start = t;
+      const k = Math.min(1, (t - start) / dur);
+      setCount(Math.round(percent * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => { cancelAnimationFrame(raf); cancelAnimationFrame(id); };
+  }, [percent, reduced]);
+
+  const off = c - ((shown ? percent : 0) / 100) * c;
+  const ticks = Array.from({ length: 48 }, (_, i) => i);
+
+  return (
+    <div className="relative mx-auto sm:mx-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block">
+        <defs>
+          <linearGradient id="score-ring-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" style={{ stopColor: 'var(--accent-2)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--accent)' }} />
+          </linearGradient>
+        </defs>
+        {ticks.map((i) => {
+          const a = (i / ticks.length) * Math.PI * 2 - Math.PI / 2;
+          const r1 = 88, r2 = i % 4 === 0 ? 84 : 86;
+          const lit = shown && i / ticks.length < percent / 100;
+          return (
+            <line
+              key={i}
+              x1={cx + r1 * Math.cos(a)} y1={cx + r1 * Math.sin(a)}
+              x2={cx + r2 * Math.cos(a)} y2={cx + r2 * Math.sin(a)}
+              strokeWidth={1.25} strokeLinecap="round"
+              style={{
+                stroke: lit ? 'var(--accent-line)' : 'var(--border)',
+                transition: `stroke .3s ease ${reduced ? 0 : (i / ticks.length) * 1.1}s`,
+              }}
+            />
+          );
+        })}
+        <circle cx={cx} cy={cx} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={12} />
         <circle
-          cx={80} cy={80} r={r} fill="none" stroke="var(--accent)" strokeWidth={10}
-          strokeDasharray={c} strokeDashoffset={off} strokeLinecap="round" transform="rotate(-90 80 80)"
-          style={{ transition: 'stroke-dashoffset 1s ease-out' }}
+          cx={cx} cy={cx} r={r} fill="none" stroke="url(#score-ring-grad)" strokeWidth={12}
+          strokeDasharray={c} strokeDashoffset={off} strokeLinecap="round" transform={`rotate(-90 ${cx} ${cx})`}
+          className="result-ring-arc"
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <div className="metric text-[34px] leading-none tracking-[-0.02em] text-atlas-ink">{percent}</div>
-        <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-atlas-muted mt-1">из 100</div>
+        <div className="flex items-start leading-none">
+          <span className="font-display text-[52px] leading-none tracking-[-0.03em] text-atlas-ink tabular-nums">{count}</span>
+          <span className="font-display text-[20px] text-atlas-ink-3 mt-1.5 ml-0.5">%</span>
+        </div>
+        <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-atlas-muted mt-2">итоговый балл</div>
       </div>
     </div>
   );
