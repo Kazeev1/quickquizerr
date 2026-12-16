@@ -121,7 +121,45 @@ function initDB() {
       published_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       is_visible INTEGER DEFAULT 1
     );
+
+    -- Code practice (PL/SQL Code Lab): tasks are seeded from src/data/practiceTasks.json
+    CREATE TABLE IF NOT EXISTS practice_tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT UNIQUE NOT NULL,
+      set_code TEXT NOT NULL,
+      order_num INTEGER DEFAULT 0,
+      title TEXT NOT NULL,
+      topic TEXT DEFAULT '',
+      difficulty TEXT DEFAULT '',
+      statement_en TEXT DEFAULT '',
+      statement_ru TEXT DEFAULT '',
+      requirements TEXT DEFAULT '[]',
+      hints TEXT DEFAULT '[]',
+      starter TEXT DEFAULT '',
+      solution TEXT DEFAULT '',
+      checks TEXT DEFAULT '[]',
+      warnings TEXT DEFAULT '[]',
+      is_visible INTEGER DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS practice_progress (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      task_id INTEGER NOT NULL,
+      draft TEXT DEFAULT '',
+      last_check TEXT,
+      completed INTEGER DEFAULT 0,
+      hints_shown INTEGER DEFAULT 0,
+      solution_visible INTEGER DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, task_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (task_id) REFERENCES practice_tasks(id) ON DELETE CASCADE
+    );
   `);
+
+  seedPracticeTasks();
 
   // Migrate existing DB: add email verification columns if not present
   try { db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0'); } catch {}
@@ -145,6 +183,37 @@ function initDB() {
 
   console.log('✓ Database initialized');
   return db;
+}
+
+// Upsert the bundled practice tasks by their stable code, so edits to the JSON reach existing databases.
+function seedPracticeTasks() {
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/practiceTasks.json'), 'utf8'));
+  const upsert = db.prepare(`
+    INSERT INTO practice_tasks
+      (code, set_code, order_num, title, topic, difficulty, statement_en, statement_ru,
+       requirements, hints, starter, solution, checks, warnings)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(code) DO UPDATE SET
+      set_code = excluded.set_code, order_num = excluded.order_num, title = excluded.title,
+      topic = excluded.topic, difficulty = excluded.difficulty, statement_en = excluded.statement_en,
+      statement_ru = excluded.statement_ru, requirements = excluded.requirements, hints = excluded.hints,
+      starter = excluded.starter, solution = excluded.solution, checks = excluded.checks,
+      warnings = excluded.warnings
+  `);
+  db.exec('BEGIN');
+  try {
+    for (const t of data.tasks) {
+      upsert.run(
+        t.code, data.set.code, t.order_num, t.title, t.topic, t.difficulty, t.statement_en, t.statement_ru,
+        JSON.stringify(t.requirements), JSON.stringify(t.hints), t.starter, t.solution,
+        JSON.stringify(t.checks), JSON.stringify(t.warnings || [])
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 module.exports = { initDB, getDB };
