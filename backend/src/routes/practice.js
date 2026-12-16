@@ -3,6 +3,7 @@ const rateLimit = require('express-rate-limit');
 const { getDB } = require('../db/init');
 const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { checkCode } = require('../services/practiceChecker');
+const practiceData = require('../data/practiceData');
 
 const router = express.Router();
 
@@ -69,6 +70,8 @@ function taskPayload(task, progress) {
     hints_total: hints.length,
     hints: hints.slice(0, p.hints_shown),
     check_labels: parse(task.checks, []).map((c) => c.label),
+    // Tables this task works with; the full schema reference comes with the task (see GET /tasks/:id).
+    tables: parse(task.tables, []),
     // The example solution is only sent once the user chose to open it.
     solution: p.solution_visible ? task.solution : null,
     progress: p,
@@ -137,6 +140,7 @@ router.get('/tasks/:id', authenticateToken, (req, res) => {
 
   res.json({
     task: taskPayload(task, getProgress(req.user.id, task.id)),
+    schema: practiceData.schemaFor(task.set_code),
     nav: {
       index: idx + 1,
       total: siblings.length,

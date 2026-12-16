@@ -165,8 +165,20 @@ export interface PracticeTask {
   hints_total: number;
   hints: string[];
   check_labels: string[];
+  tables: string[];
   solution: string | null;
   progress: PracticeProgress;
+}
+
+export interface PracticeSchemaTable {
+  table: string;
+  note: string;
+  columns: { name: string; type: string; note: string }[];
+}
+
+export interface PracticeSchema {
+  name: string;
+  tables: PracticeSchemaTable[];
 }
 
 export interface PracticeNav {

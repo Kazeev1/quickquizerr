@@ -43,7 +43,7 @@ export default function Practice() {
     <div className="screen-in container-atlas pt-9 pb-14">
       <div className="eyebrow flex items-center gap-2 mb-4">
         <span className="w-1.5 h-1.5 rounded-full bg-atlas-accent" />
-        PL/SQL · Практические задания
+        PL/SQL · Практические задания · Oracle HR
       </div>
       <div className="flex items-end justify-between gap-4 flex-wrap mb-8">
         <div>
@@ -51,8 +51,9 @@ export default function Practice() {
             Практика <em className="text-atlas-ink-2">PL/SQL</em>
           </h1>
           <p className="max-w-[620px] text-[14px] leading-[1.6] text-atlas-ink-2 m-0">
-            {tasks.length} заданий: процедуры, функции, курсоры, пакеты, триггеры и коллекции. Пишите код в редакторе,
-            проверяйте структуру, открывайте подсказки и пример решения.
+            {tasks.length} заданий на учебной схеме Oracle HR (EMPLOYEES, DEPARTMENTS, JOBS и др.): процедуры, функции,
+            курсоры, пакеты, триггеры и коллекции. Пишите код в редакторе, проверяйте структуру, открывайте подсказки и
+            пример решения.
           </p>
         </div>
         <span className="chip-accent"><Code2 size={11} /> Code lab</span>
