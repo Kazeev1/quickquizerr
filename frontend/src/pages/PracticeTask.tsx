@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, Check, X, Download, FileCode2, Eraser, Lightbulb, Eye, EyeOff, CircleCheck,
-  AlertCircle, AlertTriangle, ListChecks, Database, KeyRound,
+  AlertCircle, AlertTriangle, ListChecks, Database, KeyRound, ChevronDown,
 } from 'lucide-react';
 import api from '../api/client';
 import type { PracticeCheckResult, PracticeNav, PracticeSchema, PracticeTask as Task } from '../types';
@@ -411,76 +411,109 @@ export default function PracticeTask() {
   );
 }
 
-/** Compact reference of the practice schema: one tab per table, the task's own tables first. */
+const SCHEMA_OPEN_KEY = 'practiceSchemaOpen';
+
+/** Saved open/closed choice; without one the reference starts open on desktop and closed on phones. */
+function initialSchemaOpen() {
+  const saved = localStorage.getItem(SCHEMA_OPEN_KEY);
+  if (saved === '1' || saved === '0') return saved === '1';
+  return window.matchMedia?.('(min-width: 640px)').matches ?? true;
+}
+
+/** Compact reference of the practice schema: one tab per table, the task's own tables first. Collapsible. */
 function SchemaReference({ schema, used }: { schema: PracticeSchema; used: string[] }) {
   const usedSet = new Set(used.map((t) => t.toUpperCase()));
   const tables = [...schema.tables].sort((a, b) => Number(usedSet.has(b.table)) - Number(usedSet.has(a.table)));
   const [active, setActive] = useState(tables[0]?.table);
+  const [open, setOpen] = useState(initialSchemaOpen);
   const current = tables.find((t) => t.table === active) || tables[0];
   if (!current) return null;
 
+  const toggle = () => {
+    setOpen((o) => {
+      localStorage.setItem(SCHEMA_OPEN_KEY, o ? '0' : '1');
+      return !o;
+    });
+  };
+
   return (
     <section className="card p-5 sm:p-6" aria-label={`Справка по схеме ${schema.name}`}>
-      <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-        <div className="flex items-center gap-2 text-[13.5px] font-medium text-atlas-ink">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-controls="schema-reference-body"
+          className="flex items-center gap-2 text-[13.5px] font-medium text-atlas-ink hover:text-atlas-accent transition-colors"
+        >
           <Database size={14} className="text-atlas-accent" /> Схема {schema.name} · справка
+          <ChevronDown size={15} className={`text-atlas-ink-2 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        <div className="flex items-center gap-3">
+          {used.length > 0 && (
+            <span className="text-xs text-atlas-ink-2">
+              В задании: <span className="font-mono text-atlas-ink">{used.join(', ')}</span>
+            </span>
+          )}
+          <button type="button" onClick={toggle} className="btn-ghost btn-sm" aria-controls="schema-reference-body">
+            {open ? 'Свернуть' : 'Показать'}
+          </button>
         </div>
-        {used.length > 0 && (
-          <span className="text-xs text-atlas-ink-2">
-            В задании: <span className="font-mono text-atlas-ink">{used.join(', ')}</span>
-          </span>
-        )}
       </div>
-      <div className="flex flex-wrap gap-1.5 mb-3.5" role="tablist">
-        {tables.map((t) => {
-          const isActive = t.table === current.table;
-          const isUsed = usedSet.has(t.table);
-          return (
-            <button
-              key={t.table}
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActive(t.table)}
-              className={`font-mono text-[11.5px] px-2.5 py-1 rounded-md border transition-colors ${
-                isActive
-                  ? 'bg-atlas-accent text-atlas-accent-ink border-atlas-accent'
-                  : isUsed
-                    ? 'bg-atlas-accent-soft text-atlas-ink border-atlas-accent-line hover:border-atlas-accent'
-                    : 'bg-atlas-surface-2 text-atlas-ink-2 border-atlas-border hover:text-atlas-ink'
-              }`}
-            >
-              {t.table}
-            </button>
-          );
-        })}
-      </div>
-      <p className="text-[13px] leading-[1.55] text-atlas-ink-2 mt-0 mb-3">{current.note}</p>
-      <div className="rounded-lg border border-atlas-border overflow-hidden">
-        <table className="w-full text-[12.5px] border-collapse">
-          <thead>
-            <tr className="bg-atlas-bg-elev text-left text-atlas-ink-2">
-              <th className="font-medium px-3 py-2">Столбец</th>
-              <th className="font-medium px-3 py-2">Тип</th>
-              <th className="font-medium px-3 py-2 hidden sm:table-cell">Ключ / заметка</th>
-            </tr>
-          </thead>
-          <tbody>
-            {current.columns.map((c) => (
-              <tr key={c.name} className="border-t border-atlas-border">
-                <td className="px-3 py-1.5 font-mono text-atlas-ink whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1.5">
-                    {c.note.startsWith('PK') && <KeyRound size={11} className="text-atlas-accent" aria-label="первичный ключ" />}
-                    {c.name}
-                  </span>
-                  {c.note && <div className="sm:hidden font-sans text-[11.5px] text-atlas-ink-2">{c.note}</div>}
-                </td>
-                <td className="px-3 py-1.5 font-mono text-atlas-ink-2 whitespace-nowrap">{c.type}</td>
-                <td className="px-3 py-1.5 text-atlas-ink-2 hidden sm:table-cell">{c.note}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {open && (
+        <div id="schema-reference-body" className="mt-3.5">
+          <div className="flex flex-wrap gap-1.5 mb-3.5" role="tablist">
+            {tables.map((t) => {
+              const isActive = t.table === current.table;
+              const isUsed = usedSet.has(t.table);
+              return (
+                <button
+                  key={t.table}
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActive(t.table)}
+                  className={`font-mono text-[11.5px] px-2.5 py-1 rounded-md border transition-colors ${
+                    isActive
+                      ? 'bg-atlas-accent text-atlas-accent-ink border-atlas-accent'
+                      : isUsed
+                        ? 'bg-atlas-accent-soft text-atlas-ink border-atlas-accent-line hover:border-atlas-accent'
+                        : 'bg-atlas-surface-2 text-atlas-ink-2 border-atlas-border hover:text-atlas-ink'
+                  }`}
+                >
+                  {t.table}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[13px] leading-[1.55] text-atlas-ink-2 mt-0 mb-3">{current.note}</p>
+          <div className="rounded-lg border border-atlas-border overflow-hidden">
+            <table className="w-full text-[12.5px] border-collapse">
+              <thead>
+                <tr className="bg-atlas-bg-elev text-left text-atlas-ink-2">
+                  <th className="font-medium px-3 py-2">Столбец</th>
+                  <th className="font-medium px-3 py-2">Тип</th>
+                  <th className="font-medium px-3 py-2 hidden sm:table-cell">Ключ / заметка</th>
+                </tr>
+              </thead>
+              <tbody>
+                {current.columns.map((c) => (
+                  <tr key={c.name} className="border-t border-atlas-border">
+                    <td className="px-3 py-1.5 font-mono text-atlas-ink whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5">
+                        {c.note.startsWith('PK') && <KeyRound size={11} className="text-atlas-accent" aria-label="первичный ключ" />}
+                        {c.name}
+                      </span>
+                      {c.note && <div className="sm:hidden font-sans text-[11.5px] text-atlas-ink-2">{c.note}</div>}
+                    </td>
+                    <td className="px-3 py-1.5 font-mono text-atlas-ink-2 whitespace-nowrap">{c.type}</td>
+                    <td className="px-3 py-1.5 text-atlas-ink-2 hidden sm:table-cell">{c.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
