@@ -100,7 +100,6 @@ export default function Results() {
         className="result-hero card relative overflow-hidden p-5 sm:p-7 mb-7"
         style={{ '--tone': grade.color, '--tone-soft': grade.soft } as React.CSSProperties}
       >
-        <div className="result-hero-glow" aria-hidden />
         <div className="relative grid gap-6 sm:gap-9 items-center sm:grid-cols-[188px_1fr]">
           <div className="relative">
             <ScoreRing percent={pct} />
