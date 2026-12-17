@@ -280,6 +280,7 @@ export default function TakeTest() {
       const { data } = await api.post('/ai/ask', {
         text: question.text,
         options: question.options,
+        correct_answers: question.correct_answers,
         user_question: state.input.trim(),
       });
       setAskStates((s) => ({ ...s, [idx]: { ...s[idx], loading: false, response: data.answer } }));
