@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Plus, Sun, Moon, Menu, X, ChevronDown } from 'lucide-react';
+import { LogOut, Plus, Sun, Moon, Menu, X, ChevronDown, Code2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import Logo from './Logo';
@@ -56,14 +56,19 @@ export default function Header() {
           <NavLink to="/" end className={navCls}>Каталог</NavLink>
           {user && <NavLink to="/favorites" className={navCls}>Избранное</NavLink>}
           {user && <NavLink to="/progress" className={navCls}>Прогресс</NavLink>}
-          <NavLink to="/practice" className={navCls}>Практика</NavLink>
-          {user && <NavLink to="/compare" className={navCls} title="Сравнить файлы или тесты">
-            <span className="xl:hidden">Сравнить</span>
-            <span className="hidden xl:inline">Сравнить файлы или тесты</span>
-          </NavLink>}
+          {user && <NavLink to="/compare" className={navCls} title="Сравнить файлы или тесты">Сравнить</NavLink>}
           {user?.role === 'admin' && <NavLink to="/admin" className={navCls}>Админ</NavLink>}
 
           <span className="w-px h-5 bg-atlas-border mx-2.5" />
+
+          <NavLink
+            to="/practice"
+            title="Практика PL/SQL"
+            aria-label="Практика"
+            className={({ isActive }) => `btn-ghost p-[7px] mr-1 ${isActive ? 'text-atlas-accent' : ''}`}
+          >
+            <Code2 size={15} />
+          </NavLink>
 
           {user ? (
             <>

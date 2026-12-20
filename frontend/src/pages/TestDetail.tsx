@@ -299,7 +299,7 @@ export default function TestDetail() {
               )}
               {user && test.question_count > 0 && (
                 <Link to={`/compare?test=${id}`} className="btn-ghost btn-sm justify-start w-full">
-                  <GitCompare size={13} /> Сравнить с файлом
+                  <GitCompare size={13} /> Сравнить
                 </Link>
               )}
               {isOwner && (
