@@ -4,6 +4,7 @@ import { Upload, X, FileText, GitCompare, Loader2, CheckCircle, AlertCircle, Plu
 import api from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import TestPicker from '../components/TestPicker';
+import WaitGame from '../components/WaitGame';
 import CompareReport, { SourceBadge, type SourceStat, type DuplicateGroup } from '../components/CompareReport';
 import type { Test } from '../types';
 
@@ -274,6 +275,8 @@ export default function Compare() {
           )}
         </button>
       )}
+
+      {loading && <WaitGame />}
 
       {error && (
         <div className="flex items-center gap-2 text-atlas-danger bg-atlas-danger-soft border border-atlas-danger-soft rounded-lg px-4 py-3 mb-4 text-sm">
