@@ -7,6 +7,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import CreateTest from './pages/CreateTest';
+import AppendTest from './pages/AppendTest';
 import TestDetail from './pages/TestDetail';
 import TakeTest from './pages/TakeTest';
 import Results from './pages/Results';
@@ -57,6 +58,14 @@ function AppRoutes() {
             element={
               <PrivateRoute>
                 <EditTest />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/tests/:id/append"
+            element={
+              <PrivateRoute>
+                <AppendTest />
               </PrivateRoute>
             }
           />

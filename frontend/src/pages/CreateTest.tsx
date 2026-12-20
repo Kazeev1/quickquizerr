@@ -1,11 +1,12 @@
-import { useState, useRef, DragEvent, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
-  Upload, FileText, Plus, Trash2, AlertTriangle, CheckCircle,
-  Loader2, ChevronDown, ChevronUp, X, Lock, Files
+  Upload, Plus, Trash2, AlertTriangle, CheckCircle,
+  Loader2, ChevronDown, ChevronUp, X, Lock
 } from 'lucide-react';
 import api from '../api/client';
 import type { DocMode, UploadFileReport, UploadJob } from '../types';
+import UploadFilePicker, { type PickedFile, MAX_FILES, MAX_TOTAL_SIZE, mb } from '../components/UploadFilePicker';
 import { UploadProcessing, UploadDone, UploadFailed, type ClientPhase, type DisplayFile } from '../components/UploadProgress';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -23,24 +24,16 @@ const emptyQuestion = (): QuestionForm => ({
 
 type Step = 'meta' | 'method' | 'upload' | 'manual' | 'processing' | 'confirm' | 'done' | 'failed';
 
-interface PickedFile { file: File; doc_mode: DocMode }
-
-const MAX_FILES = 10;
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
-const MAX_TOTAL_SIZE = 100 * 1024 * 1024;
 const JOB_STORAGE_KEY = 'atlas_upload_job';
 const POLL_MS = 1500;
 
 const savedJob = (): { id: string; title: string } | null => {
   try { return JSON.parse(sessionStorage.getItem(JOB_STORAGE_KEY) || 'null'); } catch { return null; }
 };
-const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(bytes < 1024 * 1024 ? 2 : 1);
-const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${mb(bytes)} MB`);
 
 export default function CreateTest() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const resumeJob = useRef(savedJob());
   const [step, setStep] = useState<Step>(resumeJob.current ? 'processing' : 'meta');
@@ -48,7 +41,6 @@ export default function CreateTest() {
   const [meta, setMeta] = useState({ title: resumeJob.current?.title || '', university: '', access_type: 'public', question_type: 'single' });
   const [docMode, setDocMode] = useState<DocMode>('with_answers');
   const [picked, setPicked] = useState<PickedFile[]>([]);
-  const [dragging, setDragging] = useState(false);
   const [questions, setQuestions] = useState<QuestionForm[]>([emptyQuestion()]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -73,39 +65,6 @@ export default function CreateTest() {
     if (!meta.title.trim()) { setError('Введите название теста'); return; }
     setError('');
     setStep('method');
-  };
-
-  // --- File handling ---
-  const addFiles = (list: FileList | File[]) => {
-    const incoming = Array.from(list);
-    const problems: string[] = [];
-    const next = [...picked];
-    for (const f of incoming) {
-      const ext = f.name.toLowerCase().split('.').pop() || '';
-      if (!['pdf', 'doc', 'docx', 'txt'].includes(ext)) { problems.push(`«${f.name}»: нужен PDF, DOC, DOCX или TXT`); continue; }
-      if (f.size > MAX_FILE_SIZE) { problems.push(`«${f.name}» больше 50 MB`); continue; }
-      if (next.some((p) => p.file.name === f.name && p.file.size === f.size)) continue;
-      if (next.length >= MAX_FILES) { problems.push(`Можно загрузить не больше ${MAX_FILES} файлов`); break; }
-      next.push({ file: f, doc_mode: docMode });
-    }
-    setPicked(next);
-    setError(problems.join('. '));
-  };
-
-  const handleDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setDragging(false);
-    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.length) addFiles(e.target.files);
-    e.target.value = '';
-  };
-
-  const setAllModes = (mode: DocMode) => {
-    setDocMode(mode);
-    setPicked((prev) => prev.map((p) => ({ ...p, doc_mode: mode })));
   };
 
   const totalSize = picked.reduce((s, p) => s + p.file.size, 0);
@@ -368,20 +327,6 @@ export default function CreateTest() {
   }
 
   if (step === 'upload') {
-    const modeButton = (mode: DocMode, active: boolean, onClick: () => void, label: string, small = false) => (
-      <button
-        type="button"
-        onClick={onClick}
-        className={`flex-1 rounded-md font-medium transition-all duration-200 text-center ${small ? 'py-1 px-2 text-[11.5px]' : 'py-2.5 px-3 text-sm'} ${
-          active ? 'bg-atlas-accent text-atlas-accent-ink shadow-sm' : 'text-atlas-ink-3 hover:text-atlas-ink-2'
-        }`}
-        aria-pressed={active}
-        data-mode={mode}
-      >
-        {label}
-      </button>
-    );
-
     return (
       <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
         <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Загрузка файлов</h1>
@@ -391,78 +336,7 @@ export default function CreateTest() {
 
         {error && <div className="alert-error mb-4 up-fade-in">{error}</div>}
 
-        {/* Default doc mode for all files */}
-        <p className="eyebrow mb-2">{picked.length > 1 ? 'Режим для всех файлов' : 'Режим'}</p>
-        <div className="card p-1 flex mb-2 gap-1">
-          {modeButton('with_answers', picked.length ? picked.every((p) => p.doc_mode === 'with_answers') : docMode === 'with_answers', () => setAllModes('with_answers'), '✓ Документ с ответами')}
-          {modeButton('without_answers', picked.length ? picked.every((p) => p.doc_mode === 'without_answers') : docMode === 'without_answers', () => setAllModes('without_answers'), '? Только вопросы')}
-        </div>
-        <p className="text-xs text-atlas-ink-3 mb-5">
-          {docMode === 'with_answers'
-            ? 'GPT-6 Luna извлечёт вопросы и отмеченные ответы; для вопросов без ответа в файле ответы найдёт GPT-6.2 Sol, а спорные отправятся на вашу проверку.'
-            : 'GPT-6 Luna извлечёт вопросы и варианты, GPT-6.2 Sol подберёт ответы, а вопросы с низкой уверенностью отправятся на вашу проверку.'}
-          {picked.length > 1 && ' Режим можно поменять для каждого файла отдельно.'}
-        </p>
-
-        <div
-          className={`border-2 border-dashed rounded-xl text-center cursor-pointer transition-all duration-200 ${picked.length ? 'p-6' : 'p-10'} ${dragging ? 'border-atlas-accent bg-atlas-accent-soft scale-[1.01]' : 'border-atlas-border-strong hover:border-atlas-accent-line'}`}
-          onDrop={handleDrop}
-          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-          onDragLeave={() => setDragging(false)}
-          onClick={() => fileRef.current?.click()}
-        >
-          <input ref={fileRef} type="file" accept=".pdf,.doc,.docx,.txt" multiple className="hidden" onChange={handleFileChange} />
-          {picked.length ? (
-            <p className="font-medium text-atlas-ink-2 flex items-center justify-center gap-2"><Plus size={16} /> Добавить ещё файлы</p>
-          ) : (
-            <>
-              <Files size={48} className={`mx-auto mb-3 transition-colors ${dragging ? 'text-atlas-accent' : 'text-atlas-muted'}`} />
-              <p className="font-medium text-atlas-ink-2">Перетащите файлы или нажмите для выбора</p>
-              <p className="text-sm text-atlas-ink-3 mt-1">Можно выбрать сразу несколько</p>
-            </>
-          )}
-        </div>
-
-        {picked.length > 0 && (
-          <ul className="mt-4 space-y-2">
-            {picked.map((p, i) => (
-              <li key={p.file.name + p.file.size} className="card px-3 py-2.5 up-row-in" style={{ animationDelay: `${i * 40}ms` }}>
-                <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-atlas-accent-soft text-atlas-accent flex items-center justify-center shrink-0">
-                    <FileText size={15} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-atlas-ink truncate">{p.file.name}</p>
-                    <p className="text-xs text-atlas-ink-3 metric">{fileSize(p.file.size)}</p>
-                  </div>
-                  {picked.length > 1 && (
-                    <div className="hidden sm:flex rounded-lg bg-atlas-surface-2 border border-atlas-border p-0.5 gap-0.5 w-[230px] whitespace-nowrap">
-                      {modeButton('with_answers', p.doc_mode === 'with_answers', () => setPicked((prev) => prev.map((x, xi) => (xi === i ? { ...x, doc_mode: 'with_answers' } : x))), 'С ответами', true)}
-                      {modeButton('without_answers', p.doc_mode === 'without_answers', () => setPicked((prev) => prev.map((x, xi) => (xi === i ? { ...x, doc_mode: 'without_answers' } : x))), 'Только вопросы', true)}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPicked((prev) => prev.filter((_, xi) => xi !== i))}
-                    className="p-1.5 text-atlas-ink-3 hover:text-atlas-danger transition-colors"
-                    aria-label={`Убрать ${p.file.name}`}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-                {picked.length > 1 && (
-                  <div className="sm:hidden flex rounded-lg bg-atlas-surface-2 border border-atlas-border p-0.5 gap-0.5 mt-2">
-                    {modeButton('with_answers', p.doc_mode === 'with_answers', () => setPicked((prev) => prev.map((x, xi) => (xi === i ? { ...x, doc_mode: 'with_answers' } : x))), 'С ответами', true)}
-                    {modeButton('without_answers', p.doc_mode === 'without_answers', () => setPicked((prev) => prev.map((x, xi) => (xi === i ? { ...x, doc_mode: 'without_answers' } : x))), 'Только вопросы', true)}
-                  </div>
-                )}
-              </li>
-            ))}
-            <li className={`text-xs text-right metric ${totalSize > MAX_TOTAL_SIZE ? 'text-atlas-danger' : 'text-atlas-ink-3'}`}>
-              {picked.length} из {MAX_FILES} · {mb(totalSize)} из 100 MB
-            </li>
-          </ul>
-        )}
+        <UploadFilePicker picked={picked} onChange={setPicked} docMode={docMode} onDocModeChange={setDocMode} onError={setError} />
 
         <div className="flex gap-3 mt-4">
           <button onClick={() => setStep('method')} className="btn-secondary">Назад</button>

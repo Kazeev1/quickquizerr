@@ -70,7 +70,7 @@ const STAGES = [
 function stageIndex(phase: ClientPhase, job: UploadJob | null) {
   if (phase === 'uploading') return 0;
   if (phase === 'reading' || !job) return 1;
-  return { extract: 2, dedupe: 3, answers: 4, save: 5, done: 6 }[job.stage];
+  return { extract: 2, dedupe: 3, preview: 4, answers: 4, save: 5, done: 6 }[job.stage];
 }
 
 function overallPercent(phase: ClientPhase, uploadPct: number, job: UploadJob | null) {
@@ -82,7 +82,7 @@ function overallPercent(phase: ClientPhase, uploadPct: number, job: UploadJob | 
     const inFlight = job.files.filter((f) => f.status === 'extracting').length * 0.35;
     return Math.round(12 + 48 * ((processed + inFlight) / total));
   }
-  if (job.stage === 'dedupe') return 63;
+  if (job.stage === 'dedupe' || job.stage === 'preview') return 63;
   if (job.stage === 'answers') {
     const { answers_done, answers_total } = job.counters;
     return Math.round(66 + 28 * (answers_total ? answers_done / answers_total : 1));
@@ -283,9 +283,11 @@ function FileRow({ f, index }: { f: DisplayFile; index: number }) {
 /* ── Processing screen ─────────────────────────────────── */
 
 export function UploadProcessing({
-  title, phase, uploadPct, job, files, connectionLost,
+  title, phase, uploadPct, job, files, connectionLost, append = false,
 }: {
   title: string;
+  /** Adding files to an existing test instead of creating one */
+  append?: boolean;
   phase: ClientPhase;
   uploadPct: number;
   job: UploadJob | null;
@@ -299,7 +301,7 @@ export function UploadProcessing({
     0: `${Math.round(uploadPct * 100)}%`,
     1: `${files.length} ${plural(files.length, 'файл', 'файла', 'файлов')}`,
     2: job ? `${doneFiles} из ${job.files.length} ${plural(job.files.length, 'файла', 'файлов', 'файлов')}` : undefined,
-    3: 'сравниваю вопросы между файлами',
+    3: append ? 'сравниваю с вопросами теста' : 'сравниваю вопросы между файлами',
     4: job && job.counters.answers_total > 0 ? `${job.counters.answers_done} из ${job.counters.answers_total}` : undefined,
   };
   const message =
@@ -312,7 +314,7 @@ export function UploadProcessing({
     <div className="up-motion w-full max-w-2xl mx-auto px-4 py-8">
       <div className="text-center mb-6 screen-in">
         <ScannerHero fileCount={files.length} />
-        <p className="eyebrow mb-1">Создаём тест</p>
+        <p className="eyebrow mb-1">{append ? 'Дополняем тест' : 'Создаём тест'}</p>
         <h1 className="text-[26px] sm:text-[32px] leading-tight text-atlas-ink">«{title}»</h1>
         <p key={message} className="up-fade-in text-sm text-atlas-ink-3 mt-2 min-h-[20px]">{message}</p>
       </div>
@@ -338,7 +340,11 @@ export function UploadProcessing({
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <CounterTile label="вопросов найдено" value={c?.found ?? 0} />
-            <CounterTile label="дублей убрано" value={c?.duplicates ?? 0} tone="accent" />
+            {append ? (
+              <CounterTile label="уже есть в тесте" value={c?.existing ?? 0} tone="accent" />
+            ) : (
+              <CounterTile label="дублей убрано" value={c?.duplicates ?? 0} tone="accent" />
+            )}
             <CounterTile label="ответов из файлов" value={(c?.from_file ?? 0) + (c?.from_other_file ?? 0)} tone="success" />
             <CounterTile label="ответов от ИИ" value={c?.ai ?? 0} tone="info" />
           </div>
@@ -387,12 +393,14 @@ function SourceChips({ f }: { f: DisplayFile }) {
   if (a.other_file) chips.push(<span key="o" className="chip-accent normal-case tracking-normal font-sans text-[11.5px]">{a.other_file} из другого файла</span>);
   if (a.ai) chips.push(<span key="a" className="chip-info normal-case tracking-normal font-sans text-[11.5px]">{a.ai} нашёл ИИ</span>);
   if (a.pending) chips.push(<span key="p" className="chip-danger normal-case tracking-normal font-sans text-[11.5px]">{a.pending} на проверку</span>);
+  if (a.existing) chips.push(<span key="e" className="chip normal-case tracking-normal font-sans text-[11.5px]">{a.existing} уже в тесте</span>);
   return <div className="flex flex-wrap gap-1.5 mt-1.5">{chips}</div>;
 }
 
-export function UploadDone({ job, onOpen, onReview }: { job: UploadJob; onOpen: () => void; onReview: () => void }) {
+export function UploadDone({ job, onOpen, onReview, append = false }: { job: UploadJob; onOpen: () => void; onReview: () => void; append?: boolean }) {
   const r = job.result!;
   const c = job.counters;
+  const existing = r.existing ?? c.existing ?? 0;
   return (
     <div className="up-motion w-full max-w-2xl mx-auto px-4 py-8">
       <div className="relative text-center mb-6">
@@ -403,7 +411,7 @@ export function UploadDone({ job, onOpen, onReview }: { job: UploadJob; onOpen: 
         </svg>
         <p className="eyebrow mb-1 up-fade-in">Готово</p>
         <h1 className="text-[28px] sm:text-[36px] leading-tight text-atlas-ink up-fade-in" style={{ animationDelay: '.15s' }}>
-          Тест создан: <AnimatedNumber value={r.total} duration={900} /> {qWord(r.total)}
+          {append ? 'Добавлено' : 'Тест создан'}: <AnimatedNumber value={r.total} duration={900} /> {qWord(r.total)}
         </h1>
         <p className="text-sm text-atlas-ink-3 mt-1 up-fade-in" style={{ animationDelay: '.25s' }}>«{job.title}»</p>
       </div>
@@ -436,8 +444,12 @@ export function UploadDone({ job, onOpen, onReview }: { job: UploadJob; onOpen: 
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5 up-row-in" style={{ animationDelay: '.55s' }}>
         <CounterTile label="всего найдено" value={c.found} />
-        <CounterTile label="дублей убрано" value={c.duplicates} tone="accent" />
-        <CounterTile label="в тесте" value={r.confirmed} tone="success" />
+        {append ? (
+          <CounterTile label="уже были в тесте" value={existing} tone="accent" />
+        ) : (
+          <CounterTile label="дублей убрано" value={c.duplicates} tone="accent" />
+        )}
+        <CounterTile label={append ? 'добавлено в тест' : 'в тесте'} value={r.confirmed} tone="success" />
         <CounterTile label="на проверку" value={r.pending} tone="info" />
       </div>
 
@@ -458,8 +470,8 @@ export function UploadDone({ job, onOpen, onReview }: { job: UploadJob; onOpen: 
 /* ── Failure screen ────────────────────────────────────── */
 
 export function UploadFailed({
-  error, files, onBack,
-}: { error: string; files: DisplayFile[]; onBack: () => void }) {
+  error, files, onBack, heading = 'Не удалось создать тест',
+}: { error: string; files: DisplayFile[]; onBack: () => void; heading?: string }) {
   const failed = files.filter((f) => f.status === 'error' && f.error);
   return (
     <div className="up-motion w-full max-w-xl mx-auto px-4 py-10">
@@ -469,7 +481,7 @@ export function UploadFailed({
             <AlertTriangle size={20} />
           </span>
           <div>
-            <h2 className="text-2xl text-atlas-ink">Не удалось создать тест</h2>
+            <h2 className="text-2xl text-atlas-ink">{heading}</h2>
             <p className="text-sm text-atlas-ink-3 mt-1">{error}</p>
           </div>
         </div>

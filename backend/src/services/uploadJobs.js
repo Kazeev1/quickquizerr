@@ -6,9 +6,9 @@ const {
   createUsageBucket,
   addUsage,
   combineUsage,
-  normalizeQuestionText,
   CONFIDENCE_THRESHOLD,
 } = require('./aiService');
+const { questionKey, mapAnswers, sameSet, testQuestionKeys } = require('./questionDedupe');
 
 /**
  * Background jobs that turn one or more uploaded files into a single test.
@@ -41,6 +41,9 @@ function publicJob(job) {
     stage: job.stage,
     message: job.message,
     title: job.title,
+    mode: job.mode,
+    test_id: job.target ? job.target.testId : null,
+    preview: job.preview,
     files: job.files.map((f) => ({
       name: f.name,
       size: f.size,
@@ -64,31 +67,18 @@ function touch(job, patch) {
   job.updatedAt = Date.now();
 }
 
-/** Key for "same question": normalized text + set of normalized options (order ignored). */
-function questionKey(q) {
-  const opts = q.options.map(normalizeQuestionText).sort();
-  return `${normalizeQuestionText(q.text)}||${opts.join('|')}`;
-}
-
-/** Translate answer indices from one option order to another, by normalized option text. */
-function mapAnswers(fromQ, toQ, answers) {
-  const toIndex = new Map(toQ.options.map((o, i) => [normalizeQuestionText(o), i]));
-  const mapped = answers
-    .map((i) => toIndex.get(normalizeQuestionText(fromQ.options[i])))
-    .filter((i) => Number.isInteger(i));
-  return [...new Set(mapped)].sort((a, b) => a - b);
-}
-
-const sameSet = (a, b) => a.length === b.length && [...a].sort().every((v, i) => v === [...b].sort()[i]);
-
 /**
  * files: [{ name, size, hash, text, doc_mode, warnings }]  — text already extracted.
+ * target: { testId, questionType } — add the questions to an existing test instead of creating one.
+ *   Such a job stops after the duplicate check with status 'preview' and waits for confirmJob().
  * Returns the public job; processing continues in the background.
  */
-function startUploadJob({ userId, meta, files, fileHash }) {
+function startUploadJob({ userId, meta, files, fileHash, target = null }) {
   const job = {
     id: crypto.randomUUID(),
     userId,
+    mode: target ? 'append' : 'create',
+    target,
     title: meta.title,
     status: 'running',
     stage: 'extract',
@@ -110,6 +100,7 @@ function startUploadJob({ userId, meta, files, fileHash }) {
     counters: {
       found: 0,
       duplicates: 0,
+      existing: 0,
       unique: 0,
       from_file: 0,
       from_other_file: 0,
@@ -118,27 +109,54 @@ function startUploadJob({ userId, meta, files, fileHash }) {
       answers_done: 0,
       answers_total: 0,
     },
+    preview: null,
     result: null,
     error: null,
     updatedAt: Date.now(),
   };
   jobs.set(job.id, job);
 
-  runJob(job, meta, fileHash).catch((err) => {
-    console.error('[uploadJobs] job failed:', err);
-    touch(job, { status: 'error', error: err.message || 'Ошибка обработки файлов', message: '' });
-    try {
-      getDB()
-        .prepare(`INSERT INTO ai_logs (user_id, status, error_message) VALUES (?, 'error', ?)`)
-        .run(userId, err.message);
-    } catch { /* ignore */ }
-  });
+  runJob(job, meta, fileHash).catch((err) => failJob(job, err));
 
   return publicJob(job);
 }
 
+function failJob(job, err) {
+  console.error('[uploadJobs] job failed:', err);
+  touch(job, { status: 'error', error: err.message || 'Ошибка обработки файлов', message: '' });
+  try {
+    getDB()
+      .prepare(`INSERT INTO ai_logs (test_id, user_id, status, error_message) VALUES (?, ?, 'error', ?)`)
+      .run(job.target ? job.target.testId : null, job.userId, err.message);
+  } catch { /* ignore */ }
+}
+
+/**
+ * Continue an append job the user confirmed after the preview.
+ * The test may have changed meanwhile, so duplicates are checked again before saving.
+ */
+function confirmJob(job) {
+  if (job.status !== 'preview' || !job.stash) return false;
+  touch(job, { status: 'running', stage: 'answers', message: 'Готовлю вопросы…' });
+  const { unique, occurrences, perFile, lunaUsage, questionType } = job.stash;
+  job.stash = null;
+  const existing = testQuestionKeys(getDB(), job.target.testId);
+  unique.forEach((e) => { if (existing.has(e.key)) e.existing = true; });
+  job.counters.existing += unique.filter((e) => e.existing).length;
+  const fresh = unique.filter((e) => !e.existing);
+  job.counters.unique = fresh.length;
+  finishJob(job, { unique: fresh, occurrences, perFile, lunaUsage, questionType }).catch((err) => failJob(job, err));
+  return true;
+}
+
+function cancelJob(job) {
+  jobs.delete(job.id);
+}
+
 async function runJob(job, meta, fileHash) {
-  const questionType = meta.question_type === 'multiple' ? 'multiple' : 'single';
+  const questionType = job.target
+    ? job.target.questionType
+    : meta.question_type === 'multiple' ? 'multiple' : 'single';
   const lunaUsage = createUsageBucket();
 
   // ── Stage 1: extract questions from each file (Luna), a few files at a time ──
@@ -178,10 +196,13 @@ async function runJob(job, meta, fileHash) {
   }
 
   // ── Stage 2: merge duplicates across all files ──
-  touch(job, { stage: 'dedupe', message: 'Сравниваю вопросы между файлами…' });
+  touch(job, {
+    stage: 'dedupe',
+    message: job.target ? 'Сравниваю с вопросами теста…' : 'Сравниваю вопросы между файлами…',
+  });
   await new Promise((r) => setTimeout(r, 400)); // let the client show the stage
 
-  const unique = []; // { q, key, ownerFile, markedBy: [{fileIdx, answers}], conflict }
+  let unique = []; // { q, key, ownerFile, marks: [{fileIdx, answers}], conflict, existing }
   const byKey = new Map();
   const occurrences = []; // { fileIdx, entry, ownMarked }
 
@@ -191,7 +212,7 @@ async function runJob(job, meta, fileHash) {
       const key = questionKey(q);
       let entry = byKey.get(key);
       if (!entry) {
-        entry = { q: { ...q, correct_answers: [], confidence: 0 }, ownerFile: fileIdx, marks: [], conflict: false, source: null };
+        entry = { q: { ...q, correct_answers: [], confidence: 0 }, key, ownerFile: fileIdx, marks: [], conflict: false, source: null, existing: false };
         byKey.set(key, entry);
         unique.push(entry);
       } else {
@@ -205,6 +226,14 @@ async function runJob(job, meta, fileHash) {
       occurrences.push({ fileIdx, entry, ownMarked: q.has_marked_answer && q.confidence >= CONFIDENCE_THRESHOLD });
     }
   });
+
+  // Appending: questions the test already has are skipped (the test itself is not changed)
+  if (job.target) {
+    const existing = testQuestionKeys(getDB(), job.target.testId);
+    unique.forEach((e) => { if (existing.has(e.key)) e.existing = true; });
+    job.counters.existing = unique.filter((e) => e.existing).length;
+    unique = unique.filter((e) => !e.existing);
+  }
   job.counters.unique = unique.length;
 
   // Answers marked in the files: agree → take it; disagree → conflict (goes to review)
@@ -232,6 +261,28 @@ async function runJob(job, meta, fileHash) {
     }
   }
 
+  if (job.target) {
+    // Wait for the user: show how many questions are new before spending tokens on answers
+    job.stash = { unique, occurrences, perFile, lunaUsage, questionType };
+    touch(job, {
+      status: 'preview',
+      stage: 'preview',
+      message: unique.length > 0 ? 'Проверьте, что добавится' : 'Новых вопросов нет',
+      preview: {
+        new: unique.length,
+        existing: job.counters.existing,
+        file_duplicates: job.counters.duplicates,
+        found: job.counters.found,
+        questions: unique.slice(0, 300).map((e) => ({ text: e.q.text, options: e.q.options })),
+      },
+    });
+    return;
+  }
+
+  await finishJob(job, { unique, occurrences, perFile, lunaUsage, questionType, meta, fileHash });
+}
+
+async function finishJob(job, { unique, occurrences, perFile, lunaUsage, questionType, meta, fileHash }) {
   // ── Stage 3: find answers for the rest (Sol) ──
   const needAnswers = unique.filter((e) => !e.source);
   job.counters.answers_total = needAnswers.length;
@@ -258,14 +309,15 @@ async function runJob(job, meta, fileHash) {
   // ── Per-file summary: where did the answer to each of this file's questions come from ──
   job.files.forEach((file, fileIdx) => {
     if (!perFile[fileIdx]) return;
-    const answers = { file: 0, other_file: 0, ai: 0, pending: 0 };
+    const answers = { file: 0, other_file: 0, ai: 0, pending: 0, existing: 0 };
     const markerCounts = {};
     perFile[fileIdx].forEach((q) => {
       if (q.has_marked_answer && q.marker) markerCounts[q.marker] = (markerCounts[q.marker] || 0) + 1;
     });
     occurrences.filter((o) => o.fileIdx === fileIdx).forEach((o) => {
       const e = o.entry;
-      if (!isConfirmed(e)) answers.pending += 1;
+      if (e.existing) answers.existing += 1;
+      else if (!isConfirmed(e)) answers.pending += 1;
       else if (e.source === 'file') answers[o.ownMarked ? 'file' : 'other_file'] += 1;
       else answers.ai += 1;
     });
@@ -281,13 +333,18 @@ async function runJob(job, meta, fileHash) {
   });
 
 
-  // ── Stage 4: save the test ──
-  touch(job, { stage: 'save', message: 'Сохраняю тест…' });
-  await new Promise((r) => setTimeout(r, 300));
-
+  // ── Stage 4: save ──
   const confirmed = unique.filter(isConfirmed).map((e) => e.q);
   const pending = unique.filter((e) => !isConfirmed(e)).map((e) => e.q);
   const usage = combineUsage(lunaUsage, solUsage);
+  if (job.target) {
+    saveAppend(job, { confirmed, pending, usage });
+    return;
+  }
+
+  touch(job, { stage: 'save', message: 'Сохраняю тест…' });
+  await new Promise((r) => setTimeout(r, 300));
+
 
   const db = getDB();
   const testId = db
@@ -348,4 +405,65 @@ async function runJob(job, meta, fileHash) {
   });
 }
 
-module.exports = { startUploadJob, getJob, publicJob };
+function saveAppend(job, { confirmed, pending, usage }) {
+  touch(job, { stage: 'save', message: 'Добавляю вопросы в тест…' });
+  const db = getDB();
+  const testId = job.target.testId;
+  const { next } = db
+    .prepare('SELECT COALESCE(MAX(order_num), -1) + 1 AS next FROM questions WHERE test_id = ?')
+    .get(testId);
+
+  const insertQ = db.prepare(
+    `INSERT INTO questions (test_id, text, options, correct_answers, order_num) VALUES (?, ?, ?, ?, ?)`
+  );
+  const insertP = db.prepare(
+    `INSERT INTO pending_questions (test_id, text, options, confidence) VALUES (?, ?, ?, ?)`
+  );
+  db.exec('BEGIN');
+  try {
+    confirmed.forEach((q, i) => {
+      insertQ.run(testId, q.text, JSON.stringify(q.options), JSON.stringify(q.correct_answers), next + i);
+    });
+    pending.forEach((q) => {
+      insertP.run(testId, q.text, JSON.stringify(q.options), q.confidence);
+    });
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  db.prepare(`INSERT INTO ai_logs (test_id, user_id, status, details) VALUES (?, ?, 'success', ?)`).run(
+    testId,
+    job.userId,
+    JSON.stringify({
+      mode: 'append',
+      files: job.files.map((f) => ({ name: f.name, questions: f.questions, status: f.status })),
+      total: job.counters.found,
+      confirmed: confirmed.length,
+      pending: pending.length,
+      duplicates_removed: job.counters.duplicates,
+      already_in_test: job.counters.existing,
+      tokens: usage,
+    })
+  );
+  db.prepare(`INSERT INTO user_logs (user_id, action, details) VALUES (?, 'append_test', ?)`).run(
+    job.userId,
+    JSON.stringify({ test_id: testId, added: confirmed.length + pending.length, skipped: job.counters.existing, files: job.files.length })
+  );
+
+  touch(job, {
+    status: 'done',
+    stage: 'done',
+    message: 'Вопросы добавлены',
+    result: {
+      test_id: testId,
+      total: confirmed.length + pending.length,
+      confirmed: confirmed.length,
+      pending: pending.length,
+      existing: job.counters.existing,
+    },
+  });
+}
+
+module.exports = { startUploadJob, getJob, publicJob, confirmJob, cancelJob };
