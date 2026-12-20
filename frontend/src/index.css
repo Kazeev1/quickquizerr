@@ -263,6 +263,22 @@
 .seg-btn.is-active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fav-pop { animation: up-pop .35s ease-out; }
+.picker-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 10px 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  transition: border-color .15s, background-color .15s;
+}
+.picker-row:hover:not(:disabled) { border-color: var(--accent-line); }
+.picker-row.is-on { background: var(--accent-soft); border-color: var(--accent-line); }
+.picker-row:disabled { opacity: .5; cursor: not-allowed; }
+.picker-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.picker-check {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 20px; height: 20px; border-radius: 6px;
+  border: 1.5px solid var(--border-strong, var(--ink-3)); color: #fff;
+}
+.picker-check.is-on { background: var(--accent); border-color: var(--accent); }
 
 @keyframes screen-in {
   from { transform: translateY(4px); opacity: .6; }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   FileQuestion, Building2, Clock, Lock, Globe, User, Edit, Trash2,
-  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check
+  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, GitCompare, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
@@ -247,6 +247,11 @@ export default function TestDetail() {
                 <a href={`/api/tests/${id}/export`} download className="btn-ghost btn-sm justify-start w-full">
                   <Download size={13} /> Скачать базу
                 </a>
+              )}
+              {user && test.question_count > 0 && (
+                <Link to={`/compare?test=${id}`} className="btn-ghost btn-sm justify-start w-full">
+                  <GitCompare size={13} /> Сравнить с файлом
+                </Link>
               )}
               {isOwner && (
                 <>
