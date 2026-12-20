@@ -20,7 +20,7 @@ const SPEED_PX_S = 45;
 const FRESH_MS = 2 * 60 * 1000;
 
 const MODE_LABEL: Record<string, string> = {
-  sprint: 'спринт',
+  sprint: 'быстрый',
   exam: 'экзамен',
   mistakes: 'ошибки',
 };
