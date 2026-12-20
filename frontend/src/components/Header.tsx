@@ -61,6 +61,15 @@ export default function Header() {
 
           <span className="w-px h-5 bg-atlas-border mx-2.5" />
 
+          <NavLink
+            to="/practice"
+            title="Практика PL/SQL"
+            aria-label="Практика"
+            className={({ isActive }) => `btn-ghost p-[7px] mr-1 ${isActive ? 'text-atlas-accent' : ''}`}
+          >
+            <Code2 size={15} />
+          </NavLink>
+
           {user ? (
             <>
               <Link to="/create" className="btn-primary btn-sm">
@@ -76,14 +85,6 @@ export default function Header() {
             </>
           )}
           {themeBtn}
-          <NavLink
-            to="/practice"
-            title="Практика PL/SQL"
-            aria-label="Практика"
-            className={({ isActive }) => `btn-ghost p-[7px] ${isActive ? 'text-atlas-accent' : ''}`}
-          >
-            <Code2 size={15} />
-          </NavLink>
         </nav>
 
         {/* Mobile */}
