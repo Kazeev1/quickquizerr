@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   FileQuestion, Building2, Clock, Lock, Globe, User, Edit, Trash2,
   PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, GitCompare, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check,
-  History, RotateCcw,
+  History, RotateCcw, FilePlus2,
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
@@ -306,6 +306,9 @@ export default function TestDetail() {
                 <>
                   <Link to={`/tests/${id}/edit`} className="btn-ghost btn-sm justify-start w-full">
                     <Edit size={13} /> Редактировать
+                  </Link>
+                  <Link to={`/tests/${id}/append`} className="btn-ghost btn-sm justify-start w-full">
+                    <FilePlus2 size={13} /> Дополнить из файла
                   </Link>
                   <button onClick={() => setDeleteModal(true)} className="btn-ghost btn-sm justify-start w-full text-atlas-danger hover:text-atlas-danger">
                     <Trash2 size={13} /> Удалить

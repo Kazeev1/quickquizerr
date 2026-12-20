@@ -115,19 +115,32 @@ export interface UploadJobFile {
   questions: number;
   duplicates: number;
   format: { marker: AnswerMarker | null; count: number; other: number } | null;
-  answers: { file: number; other_file: number; ai: number; pending: number } | null;
+  answers: { file: number; other_file: number; ai: number; pending: number; existing?: number } | null;
+}
+
+/** Shown before questions from files are added to an existing test. */
+export interface AppendPreview {
+  new: number;
+  existing: number;
+  file_duplicates: number;
+  found: number;
+  questions: { text: string; options: string[] }[];
 }
 
 export interface UploadJob {
   id: string;
-  status: 'running' | 'done' | 'error';
-  stage: 'extract' | 'dedupe' | 'answers' | 'save' | 'done';
+  status: 'running' | 'preview' | 'done' | 'error';
+  stage: 'extract' | 'dedupe' | 'preview' | 'answers' | 'save' | 'done';
   message: string;
   title: string;
+  mode?: 'create' | 'append';
+  test_id?: number | null;
+  preview?: AppendPreview | null;
   files: UploadJobFile[];
   counters: {
     found: number;
     duplicates: number;
+    existing?: number;
     unique: number;
     from_file: number;
     from_other_file: number;
@@ -136,7 +149,7 @@ export interface UploadJob {
     answers_done: number;
     answers_total: number;
   };
-  result: { test_id: number; total: number; confirmed: number; pending: number } | null;
+  result: { test_id: number; total: number; confirmed: number; pending: number; existing?: number } | null;
   error: string | null;
 }
 

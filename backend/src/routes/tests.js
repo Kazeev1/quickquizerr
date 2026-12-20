@@ -3,7 +3,7 @@ const multer = require('multer');
 const { getDB } = require('../db/init');
 const { authenticateToken, optionalAuth, requireEmailVerified } = require('../middleware/auth');
 const { processFile } = require('../services/fileProcessor');
-const { startUploadJob, getJob, publicJob } = require('../services/uploadJobs');
+const { startUploadJob, getJob, publicJob, confirmJob, cancelJob } = require('../services/uploadJobs');
 const crypto = require('crypto');
 
 const router = express.Router();
@@ -261,6 +261,58 @@ function parseDocModes(body, count) {
   );
 }
 
+function checkUploadLimits(uploaded) {
+  if (uploaded.length === 0) return { status: 400, error: 'Файлы не загружены' };
+  if (uploaded.length > MAX_FILES) return { status: 400, error: `Можно загрузить не больше ${MAX_FILES} файлов` };
+  const totalSize = uploaded.reduce((s, f) => s + f.size, 0);
+  if (totalSize > MAX_TOTAL_SIZE) {
+    return { status: 413, error: 'Слишком большой объём: все файлы вместе должны быть не больше 100 MB' };
+  }
+  return null;
+}
+
+/**
+ * Read text from every uploaded file (fast, no AI). A broken file does not stop the others.
+ * findTestByHash: optional statement to flag files that already became a test.
+ */
+async function readUploadedFiles(uploaded, docModes, findTestByHash) {
+  const seenHashes = new Map();
+  const files = [];
+  for (let i = 0; i < uploaded.length; i++) {
+    const f = uploaded[i];
+    const name = decodeFileName(f.originalname);
+    const entry = { name, size: f.size, doc_mode: docModes[i], warnings: [], duplicate: null, error: null };
+    try {
+      const { text, hasImages, imageWarnings, hash } = await processFile(f.buffer, f.mimetype, name);
+      if (seenHashes.has(hash)) {
+        entry.error = `Тот же файл, что и «${seenHashes.get(hash)}», пропущен`;
+        entry.skipped = true;
+      } else {
+        seenHashes.set(hash, name);
+        Object.assign(entry, { text, hash });
+        if (hasImages) entry.warnings.push(...imageWarnings);
+        entry.duplicate = findTestByHash ? findTestByHash.get(hash) || null : null;
+      }
+    } catch (err) {
+      entry.error = err.message || 'Не удалось прочитать файл';
+    }
+    files.push(entry);
+  }
+  return files;
+}
+
+const fileReportOf = (files) =>
+  files.map(({ name, size, doc_mode, warnings, duplicate, error }) => ({ name, size, doc_mode, warnings, duplicate, error }));
+
+const jobFilesOf = (files) =>
+  files
+    .filter((f) => !f.skipped)
+    .map((f) => ({ name: f.name, size: f.size, hash: f.hash, text: f.text, doc_mode: f.doc_mode, warnings: f.warnings, error: f.error }));
+
+const skippedOf = (files) => files.filter((f) => f.skipped).map((f) => ({ name: f.name, error: f.error }));
+
+const canEditTest = (test, user) => test.author_id === user.id || user.role === 'admin';
+
 // POST /api/tests/upload — upload one or more files; starts a background job.
 // Fields: files[] (or legacy single "file"), title, university, access_type, question_type,
 // doc_modes (JSON array, one per file) or doc_mode, force ("true" = skip warnings).
@@ -271,16 +323,8 @@ router.post(
   upload.fields([{ name: 'files', maxCount: MAX_FILES }, { name: 'file', maxCount: 1 }]),
   async (req, res) => {
     const uploaded = [...(req.files?.files || []), ...(req.files?.file || [])];
-    if (uploaded.length === 0) {
-      return res.status(400).json({ error: 'Файлы не загружены' });
-    }
-    if (uploaded.length > MAX_FILES) {
-      return res.status(400).json({ error: `Можно загрузить не больше ${MAX_FILES} файлов` });
-    }
-    const totalSize = uploaded.reduce((s, f) => s + f.size, 0);
-    if (totalSize > MAX_TOTAL_SIZE) {
-      return res.status(413).json({ error: 'Слишком большой объём: все файлы вместе должны быть не больше 100 MB' });
-    }
+    const limitError = checkUploadLimits(uploaded);
+    if (limitError) return res.status(limitError.status).json({ error: limitError.error });
 
     const { title, university, access_type, question_type } = req.body;
     if (!title || !title.trim()) {
@@ -292,34 +336,10 @@ router.post(
     const force = req.body.force === 'true';
     const findTestByHash = db.prepare(`SELECT id, title FROM tests WHERE file_hash = ? AND is_blocked = 0`);
 
-    // Read text from every file (fast, no AI). A broken file does not stop the others.
-    const seenHashes = new Map();
-    const files = [];
-    for (let i = 0; i < uploaded.length; i++) {
-      const f = uploaded[i];
-      const name = decodeFileName(f.originalname);
-      const entry = { name, size: f.size, doc_mode: docModes[i], warnings: [], duplicate: null, error: null };
-      try {
-        const { text, hasImages, imageWarnings, hash } = await processFile(f.buffer, f.mimetype, name);
-        if (seenHashes.has(hash)) {
-          entry.error = `Тот же файл, что и «${seenHashes.get(hash)}», пропущен`;
-          entry.skipped = true;
-        } else {
-          seenHashes.set(hash, name);
-          Object.assign(entry, { text, hash });
-          if (hasImages) entry.warnings.push(...imageWarnings);
-          entry.duplicate = findTestByHash.get(hash) || null;
-        }
-      } catch (err) {
-        entry.error = err.message || 'Не удалось прочитать файл';
-      }
-      files.push(entry);
-    }
+    const files = await readUploadedFiles(uploaded, docModes, findTestByHash);
 
     const okFiles = files.filter((f) => !f.error);
-    const fileReport = files.map(({ name, size, doc_mode, warnings, duplicate, error }) => ({
-      name, size, doc_mode, warnings, duplicate, error,
-    }));
+    const fileReport = fileReportOf(files);
 
     if (okFiles.length === 0) {
       return res.status(400).json({ error: 'Не удалось прочитать ни один файл', files: fileReport });
@@ -340,22 +360,80 @@ router.post(
     const job = startUploadJob({
       userId: req.user.id,
       meta: { title, university, access_type, question_type },
-      files: files
-        .filter((f) => !f.skipped)
-        .map((f) => ({
-          name: f.name,
-          size: f.size,
-          hash: f.hash,
-          text: f.text,
-          doc_mode: f.doc_mode,
-          warnings: f.warnings,
-          error: f.error,
-        })),
+      files: jobFilesOf(files),
       fileHash,
     });
-    res.status(202).json({ job, skipped: files.filter((f) => f.skipped).map((f) => ({ name: f.name, error: f.error })) });
+    res.status(202).json({ job, skipped: skippedOf(files) });
   }
 );
+
+// POST /api/tests/:id/append-upload — add questions from files to an existing test (author or admin).
+// Same fields as /upload except the test meta. The job stops at status 'preview' with counts of new
+// questions and duplicates; nothing is saved until POST /upload-jobs/:jobId/confirm.
+// Responses: 200 { needs_confirmation, files } | 202 { job } | 400 { error, files }
+router.post(
+  '/:id/append-upload',
+  authenticateToken,
+  (req, res, next) => {
+    // Check access before accepting up to 100 MB of files
+    const test = getDB().prepare('SELECT id, author_id, question_type FROM tests WHERE id = ?').get(req.params.id);
+    if (!test) return res.status(404).json({ error: 'Тест не найден' });
+    if (!canEditTest(test, req.user)) return res.status(403).json({ error: 'Дополнять тест могут только его автор и администратор' });
+    req.targetTest = test;
+    next();
+  },
+  upload.fields([{ name: 'files', maxCount: MAX_FILES }]),
+  async (req, res) => {
+    const uploaded = req.files?.files || [];
+    const limitError = checkUploadLimits(uploaded);
+    if (limitError) return res.status(limitError.status).json({ error: limitError.error });
+
+    const test = req.targetTest;
+    const docModes = parseDocModes(req.body, uploaded.length);
+    const files = await readUploadedFiles(uploaded, docModes, null);
+    const okFiles = files.filter((f) => !f.error);
+    if (okFiles.length === 0) {
+      return res.status(400).json({ error: 'Не удалось прочитать ни один файл', files: fileReportOf(files) });
+    }
+    if (okFiles.some((f) => f.warnings.length > 0) && req.body.force !== 'true') {
+      return res.status(200).json({ needs_confirmation: true, files: fileReportOf(files) });
+    }
+
+    const job = startUploadJob({
+      userId: req.user.id,
+      meta: { title: '' },
+      files: jobFilesOf(files),
+      fileHash: null,
+      target: { testId: test.id, questionType: test.question_type === 'multiple' ? 'multiple' : 'single' },
+    });
+    res.status(202).json({ job, skipped: skippedOf(files) });
+  }
+);
+
+// POST /api/tests/upload-jobs/:jobId/confirm — add the previewed questions to the test
+router.post('/upload-jobs/:jobId/confirm', authenticateToken, (req, res) => {
+  const job = getJob(req.params.jobId, req.user.id);
+  if (!job) return res.status(404).json({ error: 'Задача не найдена. Возможно, сервер перезапустился — загрузите файлы ещё раз.' });
+  if (job.mode !== 'append' || job.status !== 'preview') {
+    return res.status(409).json({ error: 'Эту задачу нельзя подтвердить' });
+  }
+  // Access could have changed since the upload (role, author): check again
+  const test = getDB().prepare('SELECT id, author_id FROM tests WHERE id = ?').get(job.target.testId);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+  if (!canEditTest(test, req.user)) return res.status(403).json({ error: 'Нет доступа' });
+  if (!job.preview || job.preview.new === 0) {
+    return res.status(400).json({ error: 'Новых вопросов нет — добавлять нечего' });
+  }
+  confirmJob(job);
+  res.json({ job: publicJob(job) });
+});
+
+// DELETE /api/tests/upload-jobs/:jobId — drop a job waiting for confirmation
+router.delete('/upload-jobs/:jobId', authenticateToken, (req, res) => {
+  const job = getJob(req.params.jobId, req.user.id);
+  if (job && job.status !== 'running') cancelJob(job);
+  res.json({ ok: true });
+});
 
 // GET /api/tests/upload-jobs/:jobId — status of a background upload job
 router.get('/upload-jobs/:jobId', authenticateToken, (req, res) => {
