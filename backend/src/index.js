@@ -5,7 +5,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
 const fs = require('fs');
-const { initDB } = require('./db/init');
+const { initDB, getDB } = require('./db/init');
 const authRoutes = require('./routes/auth');
 const testRoutes = require('./routes/tests');
 const adminRoutes = require('./routes/admin');
@@ -16,6 +16,7 @@ const practiceRoutes = require('./routes/practice');
 const folderRoutes = require('./routes/folders');
 const progressRoutes = require('./routes/progress');
 const feedRoutes = require('./routes/feed');
+const { getOgData, injectOgTags, requestOrigin } = require('./services/ogMeta');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -62,9 +63,18 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 // Serve frontend static files (production)
 const frontendDist = path.join(__dirname, '../../frontend/dist');
 if (fs.existsSync(frontendDist)) {
-  app.use(express.static(frontendDist));
+  // index: false so "/" also goes through the handler below and gets preview tags
+  app.use(express.static(frontendDist, { index: false }));
+  const indexHtml = fs.readFileSync(path.join(frontendDist, 'index.html'), 'utf8');
   app.get('*', (req, res) => {
-    res.sendFile(path.join(frontendDist, 'index.html'));
+    let html = indexHtml;
+    try {
+      html = injectOgTags(indexHtml, getOgData(getDB(), req.path), requestOrigin(req), req.path);
+    } catch (err) {
+      console.error('og tags:', err.message);
+    }
+    res.set('Cache-Control', 'no-cache');
+    res.type('html').send(html);
   });
 }
 
