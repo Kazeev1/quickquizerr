@@ -12,6 +12,7 @@ import { useAuth } from '../contexts/AuthContext';
 import Modal from '../components/Modal';
 import type { TestProgressSummary } from '../types';
 import { MODE_LABEL, dropAttempt, progressPercent, resumeUrl, timeAgo } from '../lib/testProgress';
+import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
 
 interface QuestionStat {
   correct_streak: number;
@@ -62,6 +63,13 @@ export default function TestDetail() {
   const [questionStats, setQuestionStats] = useState<Record<number, QuestionStat>>({});
   const [progress, setProgress] = useState<TestProgressSummary | null>(null);
   const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
+
+  const [examPick, setExamPick] = useState<ExamPick>(loadExamPick);
+
+  const changeExamPick = (pick: ExamPick) => {
+    setExamPick(pick);
+    saveExamPick(pick);
+  };
 
   const toggleShuffle = (value: boolean) => {
     setShuffleQuestions(value);
@@ -125,6 +133,8 @@ export default function TestDetail() {
   const isOwner = user && (user.id === test.author_id || user.role === 'admin');
   const canTake = questions.length > 0;
   const hasSprint = questions.length >= 30;
+  const hasExam = questions.length >= EXAM_MIN;
+  const examCount = resolveExamCount(examPick, questions.length);
   const hasStats = !!user && Object.keys(questionStats).length > 0;
   const isPrivate = test.access_type === 'private';
 
@@ -193,13 +203,16 @@ export default function TestDetail() {
                   cta="Пройти полный тест"
                   extra={<ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />}
                 />
-                {hasSprint && (
+                {hasExam && (
                   <ModeCard
-                    to={`/tests/${id}/take?mode=exam`}
+                    to={`/tests/${id}/take?mode=exam&count=${examCount}`}
                     icon={<GraduationCap size={13} />}
                     title="Режим экзамена"
-                    desc="30 случайных вопросов без подсказок. Результат в конце."
+                    desc={examCount === questions.length
+                      ? `Все ${questions.length} ${plural(questions.length, 'вопрос', 'вопроса', 'вопросов')} в случайном порядке, без подсказок. Результат в конце.`
+                      : `${examCount} ${plural(examCount, 'случайный вопрос', 'случайных вопроса', 'случайных вопросов')} без подсказок. Результат в конце.`}
                     cta="Запустить экзамен"
+                    extra={<ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />}
                   />
                 )}
               </div>
