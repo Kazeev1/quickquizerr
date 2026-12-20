@@ -18,6 +18,8 @@ export interface Test {
   question_count: number;
   created_at: string;
   is_favorite?: boolean;
+  /** Listed under «Скрытые»: the user hid it from the catalog. */
+  is_hidden?: boolean;
 }
 
 export interface Question {
@@ -198,4 +200,10 @@ export interface TestFolder {
   test_count: number;
   /** The first tests in the folder, for the card's mini grid. */
   preview?: { id: number; title: string }[];
+  /** Everyone sees it in the catalog (read-only unless it is yours). */
+  is_public?: boolean;
+  is_own?: boolean;
+  owner_name?: string | null;
+  /** Someone else's public folder that this user hid from the catalog. */
+  is_hidden?: boolean;
 }

@@ -13,13 +13,14 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { createPortal } from 'react-dom';
-import { X, Pencil, Trash2, FolderMinus, FolderOutput } from 'lucide-react';
+import { X, Pencil, Trash2, FolderMinus, FolderOutput, Globe, EyeOff, Eye } from 'lucide-react';
 import api from '../api/client';
 import type { Test, TestFolder } from '../types';
 import TestCard from './TestCard';
 import LoadingSpinner from './LoadingSpinner';
 import { testsWord } from './FolderCard';
 import { useFavoriteToggle } from '../hooks/useFavoriteToggle';
+import { useAuth } from '../contexts/AuthContext';
 
 interface Props {
   folderId: number;
@@ -31,22 +32,22 @@ interface Props {
 }
 
 function SheetTest({
-  test, onRemove, onToggleFavorite, swallowClick,
+  test, readOnly, onRemove, onToggleFavorite, swallowClick,
 }: {
-  test: Test; onRemove: (t: Test) => void; onToggleFavorite: (t: Test) => void; swallowClick: () => boolean;
+  test: Test; readOnly: boolean; onRemove: (t: Test) => void; onToggleFavorite: (t: Test) => void; swallowClick: () => boolean;
 }) {
-  const drag = useDraggable({ id: `in-${test.id}`, data: { test } });
+  const drag = useDraggable({ id: `in-${test.id}`, data: { test }, disabled: readOnly });
   return (
     <div
       ref={drag.setNodeRef}
-      {...drag.listeners}
-      className={`dnd-item is-dnd relative h-full ${drag.isDragging ? 'is-source' : ''}`}
+      {...(readOnly ? {} : drag.listeners)}
+      className={`dnd-item relative h-full ${readOnly ? '' : 'is-dnd'} ${drag.isDragging ? 'is-source' : ''}`}
       onClickCapture={(e) => { if (swallowClick()) { e.preventDefault(); e.stopPropagation(); } }}
       onDragStart={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
     >
       <TestCard test={test} onToggleFavorite={onToggleFavorite} />
-      <button
+      {!readOnly && <button
         type="button"
         className="fav-btn fav-btn-sm absolute top-2.5 left-2.5 z-10"
         onClick={() => onRemove(test)}
@@ -54,7 +55,7 @@ function SheetTest({
         title="Вынуть из папки"
       >
         <FolderMinus size={13} />
-      </button>
+      </button>}
     </div>
   );
 }
@@ -72,6 +73,9 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
   const [name, setName] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const { user } = useAuth();
+  // Someone else's public folder: look, open tests, hide it from your catalog.
+  const readOnly = !folder?.is_own;
 
   const load = useCallback(async () => {
     try {
@@ -131,6 +135,29 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
       else setFolder((f) => (f ? { ...f, test_count: data.folder.test_count } : f));
     } catch {
       load();
+    }
+  };
+
+  const setPublic = async (isPublic: boolean) => {
+    if (!folder) return;
+    setFolder({ ...folder, is_public: isPublic });
+    try {
+      await api.patch(`/folders/${folder.id}`, { is_public: isPublic });
+      onChanged();
+    } catch {
+      setFolder(folder);
+    }
+  };
+
+  const setHidden = async (hidden: boolean) => {
+    if (!folder) return;
+    try {
+      if (hidden) await api.post(`/folders/${folder.id}/hide`);
+      else await api.delete(`/folders/${folder.id}/hide`);
+      onChanged();
+      onClose();
+    } catch {
+      // stays as it was
     }
   };
 
@@ -221,16 +248,22 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
                   <button
                     type="button"
                     className="group flex items-center gap-2 max-w-full text-left"
-                    onClick={() => folder && setRenaming(true)}
-                    title="Переименовать"
+                    onClick={() => folder && !readOnly && setRenaming(true)}
+                    title={readOnly ? undefined : 'Переименовать'}
+                    disabled={readOnly}
                   >
                     <h2 className="text-[24px] sm:text-[26px] leading-[1.15] text-atlas-ink truncate m-0">{folder?.name ?? ' '}</h2>
-                    {folder && <Pencil size={14} className="shrink-0 text-atlas-ink-3 group-hover:text-atlas-accent transition-colors" />}
+                    {folder && !readOnly && <Pencil size={14} className="shrink-0 text-atlas-ink-3 group-hover:text-atlas-accent transition-colors" />}
                   </button>
                 )}
                 {folder && (
                   <div className="mt-1 text-[13px] text-atlas-ink-3">
                     {tests.length} {testsWord(tests.length)}
+                    {folder.is_public && (
+                      <span className="ml-2 inline-flex items-center gap-1 text-atlas-success">
+                        <Globe size={12} /> Публичная{!folder.is_own && folder.owner_name ? ` · ${folder.owner_name}` : ''}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -247,27 +280,56 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
               ) : (
                 <div className="grid gap-3.5 grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
                   {tests.map((t) => (
-                    <SheetTest key={t.id} test={t} onRemove={removeTest} onToggleFavorite={toggleFavorite} swallowClick={swallowClick} />
+                    <SheetTest key={t.id} test={t} readOnly={readOnly} onRemove={removeTest} onToggleFavorite={toggleFavorite} swallowClick={swallowClick} />
                   ))}
                 </div>
               )}
             </div>
   
-            {folder && (
+            {folder && (folder.is_own || user) && (
               <div className="flex items-center justify-between gap-3 flex-wrap px-5 sm:px-6 py-3.5 border-t border-atlas-border" style={{ paddingBottom: 'max(0.875rem, env(safe-area-inset-bottom))' }}>
-                <p className="text-[12.5px] text-atlas-ink-3 m-0 hidden sm:block">
-                  Перетащите тест за пределы папки, чтобы вынуть его.
-                </p>
-                {confirmDelete ? (
-                  <div className="flex items-center gap-2 ml-auto">
-                    <span className="text-[13px] text-atlas-ink-2">Удалить папку? Тесты останутся в каталоге.</span>
-                    <button className="btn-secondary btn-sm" onClick={() => setConfirmDelete(false)}>Нет</button>
-                    <button className="btn-danger btn-sm" onClick={deleteFolder}>Удалить</button>
-                  </div>
+                {folder.is_own ? (
+                  <>
+                    <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        className="switch"
+                        checked={!!folder.is_public}
+                        onChange={(e) => setPublic(e.target.checked)}
+                      />
+                      <span className="flex flex-col">
+                        <span className="text-[13.5px] font-medium text-atlas-ink">Публичная папка</span>
+                        <span className="text-[12px] text-atlas-ink-3">
+                          {folder.is_public ? 'Её видят все в каталоге' : 'Видна только вам'}
+                        </span>
+                      </span>
+                    </label>
+                    {confirmDelete ? (
+                      <div className="flex items-center gap-2 ml-auto flex-wrap justify-end">
+                        <span className="text-[13px] text-atlas-ink-2">Удалить папку? Тесты останутся в каталоге.</span>
+                        <button className="btn-secondary btn-sm" onClick={() => setConfirmDelete(false)}>Нет</button>
+                        <button className="btn-danger btn-sm" onClick={deleteFolder}>Удалить</button>
+                      </div>
+                    ) : (
+                      <button className="btn-ghost btn-sm ml-auto text-atlas-danger" onClick={() => setConfirmDelete(true)}>
+                        <Trash2 size={14} /> Удалить папку
+                      </button>
+                    )}
+                  </>
+                ) : folder.is_hidden ? (
+                  <>
+                    <span className="text-[12.5px] text-atlas-ink-3">Папка скрыта из вашего каталога.</span>
+                    <button className="btn-secondary btn-sm ml-auto" onClick={() => setHidden(false)}>
+                      <Eye size={14} /> Вернуть в каталог
+                    </button>
+                  </>
                 ) : (
-                  <button className="btn-ghost btn-sm ml-auto text-atlas-danger" onClick={() => setConfirmDelete(true)}>
-                    <Trash2 size={14} /> Удалить папку
-                  </button>
+                  <>
+                    <span className="text-[12.5px] text-atlas-ink-3">Скрытая папка пропадёт только у вас.</span>
+                    <button className="btn-secondary btn-sm ml-auto" onClick={() => setHidden(true)}>
+                      <EyeOff size={14} /> Скрыть из каталога
+                    </button>
+                  </>
                 )}
               </div>
             )}

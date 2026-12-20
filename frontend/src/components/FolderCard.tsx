@@ -1,4 +1,4 @@
-import { Folder } from 'lucide-react';
+import { Folder, Globe } from 'lucide-react';
 import type { TestFolder } from '../types';
 
 export function testsWord(n: number) {
@@ -23,7 +23,7 @@ export default function FolderCard({ folder, onOpen }: Props) {
       type="button"
       onClick={() => onOpen(folder)}
       className="row-link folder-card relative w-full h-full overflow-hidden p-[18px] flex flex-col min-h-[200px] text-left group"
-      aria-label={`Папка «${folder.name}», ${folder.test_count} ${testsWord(folder.test_count)}`}
+      aria-label={`${folder.is_public ? 'Публичная папка' : 'Папка'} «${folder.name}», ${folder.test_count} ${testsWord(folder.test_count)}`}
     >
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0">
@@ -32,11 +32,18 @@ export default function FolderCard({ folder, onOpen }: Props) {
           </h3>
           <div className="mt-0.5 text-xs text-atlas-ink-3">
             <span className="metric text-atlas-ink-2">{folder.test_count}</span> {testsWord(folder.test_count)}
+            {!folder.is_own && folder.owner_name && <span> · {folder.owner_name}</span>}
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-atlas-accent shrink-0 mt-1">
-          <Folder size={11} /> Папка
-        </span>
+        {folder.is_public ? (
+          <span className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-atlas-success shrink-0 mt-1">
+            <Globe size={11} /> Публичная
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-atlas-accent shrink-0 mt-1">
+            <Folder size={11} /> Папка
+          </span>
+        )}
       </div>
 
       <div className="mt-auto grid grid-cols-2 gap-2">

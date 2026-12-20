@@ -30,6 +30,7 @@ interface Props {
   /** Folder that just got a test: its card gives a short bump. */
   bumpFolderId?: number | null;
   onToggleFavorite: (t: Test) => void;
+  onToggleHidden?: (t: Test) => void;
   onOpenFolder: (f: TestFolder) => void;
   onDropOnTest: (dragged: Test, target: Test) => void;
   onDropOnFolder: (dragged: Test, folder: TestFolder) => void;
@@ -50,10 +51,10 @@ function DropHint({ icon, label }: { icon: ReactNode; label: string }) {
 }
 
 function DraggableTest({
-  test, dnd, featured, dimmed, onToggleFavorite, swallowClick,
+  test, dnd, featured, dimmed, onToggleFavorite, onToggleHidden, swallowClick,
 }: {
   test: Test; dnd: boolean; featured: boolean; dimmed: boolean;
-  onToggleFavorite: (t: Test) => void; swallowClick: () => boolean;
+  onToggleFavorite: (t: Test) => void; onToggleHidden?: (t: Test) => void; swallowClick: () => boolean;
 }) {
   const drag = useDraggable({ id: testKey(test.id), data: { test }, disabled: !dnd });
   const drop = useDroppable({ id: testKey(test.id), data: { test }, disabled: !dnd });
@@ -68,7 +69,7 @@ function DraggableTest({
       onDragStart={(e) => e.preventDefault()}
       onContextMenu={dnd ? (e) => e.preventDefault() : undefined}
     >
-      <TestCard test={test} featured={featured} onToggleFavorite={onToggleFavorite} />
+      <TestCard test={test} featured={featured} onToggleFavorite={onToggleFavorite} onToggleHidden={onToggleHidden} />
       {over && <DropHint icon={<FolderPlus size={14} />} label="Создать папку" />}
     </div>
   );
@@ -79,7 +80,8 @@ function DroppableFolder({
 }: {
   folder: TestFolder; dnd: boolean; bump: boolean; onOpen: (f: TestFolder) => void; swallowClick: () => boolean;
 }) {
-  const drop = useDroppable({ id: folderKey(folder.id), data: { folder }, disabled: !dnd });
+  // Only your own folders take tests; a public folder of someone else is read-only.
+  const drop = useDroppable({ id: folderKey(folder.id), data: { folder }, disabled: !dnd || !folder.is_own });
   return (
     <div
       ref={drop.setNodeRef}
@@ -99,7 +101,7 @@ function DroppableFolder({
  */
 export default function CatalogGrid({
   folders, tests, dnd, featuredId, dimmed, bumpFolderId,
-  onToggleFavorite, onOpenFolder, onDropOnTest, onDropOnFolder,
+  onToggleFavorite, onToggleHidden, onOpenFolder, onDropOnTest, onDropOnFolder,
 }: Props) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
@@ -155,6 +157,7 @@ export default function CatalogGrid({
             featured={t.id === featuredId}
             dimmed={!!dimmed?.(t)}
             onToggleFavorite={onToggleFavorite}
+            onToggleHidden={onToggleHidden}
             swallowClick={swallowClick}
           />
         ))}

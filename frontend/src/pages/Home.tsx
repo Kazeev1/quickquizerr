@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus } from 'lucide-react';
+import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff } from 'lucide-react';
 import api from '../api/client';
 import type { Test, TestFolder } from '../types';
 import CatalogGrid from '../components/CatalogGrid';
 import FolderSheet from '../components/FolderSheet';
+import { testsWord } from '../components/FolderCard';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import { useFavoriteToggle } from '../hooks/useFavoriteToggle';
@@ -125,24 +126,33 @@ export default function Home() {
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
   const navigate = useNavigate();
-  // «Все / Избранные» switch; kept in the URL (?view=fav) so Back and reload keep it.
+  // «Все / Избранные / Скрытые» switch; kept in the URL (?view=fav|hidden) so Back
+  // and reload keep it.
   const [params, setParams] = useSearchParams();
-  const onlyFav = !!user && params.get('view') === 'fav';
-  const setOnlyFav = (v: boolean) => {
-    if (v && !user) { navigate('/login'); return; }
+  const rawView = params.get('view');
+  const view: 'all' | 'fav' | 'hidden' = user && (rawView === 'fav' || rawView === 'hidden') ? rawView : 'all';
+  const onlyFav = view === 'fav';
+  const onlyHidden = view === 'hidden';
+  const setView = (v: 'all' | 'fav' | 'hidden') => {
+    if (v !== 'all' && !user) { navigate('/login'); return; }
     const next = new URLSearchParams(params);
-    if (v) next.set('view', 'fav'); else next.delete('view');
+    if (v !== 'all') next.set('view', v); else next.delete('view');
+    next.delete('folder');
     setParams(next, { replace: true });
   };
+  const setOnlyFav = (v: boolean) => setView(v ? 'fav' : 'all');
   const limit = 20;
 
-  // Personal folders show in the plain catalog only: with a search, a university
-  // filter or «Избранные» the list is flat and includes the tests kept in folders.
-  const folderMode = !!user && !onlyFav && !search && !university;
+  // Folders (your own, then other people's public ones) show in the plain catalog
+  // only: with a search, a university filter or «Избранные» the list is flat and
+  // includes the tests kept in folders. «Скрытые» lists hidden tests and folders.
+  const folderMode = view === 'all' && !search && !university;
+  const dnd = folderMode && !!user;
   const [folders, setFolders] = useState<TestFolder[]>([]);
+  const [showAllPublic, setShowAllPublic] = useState(false);
   const [bumpFolderId, setBumpFolderId] = useState<number | null>(null);
   const [renameNew, setRenameNew] = useState(false);
-  const openFolderId = folderMode ? Number(params.get('folder')) || null : null;
+  const openFolderId = folderMode || onlyHidden ? Number(params.get('folder')) || null : null;
   const openedHere = useRef(false);
   const openFolder = (id: number, rename = false) => {
     setRenameNew(rename);
@@ -164,10 +174,13 @@ export default function Home() {
       if (search) params.search = search;
       if (university) params.university = university;
       if (onlyFav) params.favorites = '1';
+      if (onlyHidden) params.hidden = '1';
       if (folderMode) params.hide_foldered = '1';
       const [{ data }, fs] = await Promise.all([
         api.get('/tests', { params }),
-        folderMode ? api.get('/folders').then((r) => r.data.folders as TestFolder[]) : Promise.resolve([]),
+        folderMode ? api.get('/folders').then((r) => r.data.folders as TestFolder[])
+          : onlyHidden ? api.get('/folders/hidden').then((r) => (r.data.folders as TestFolder[]).map((f) => ({ ...f, is_hidden: true })))
+            : Promise.resolve([]),
       ]);
       setTests(data.tests);
       setTotal(data.total);
@@ -178,7 +191,7 @@ export default function Home() {
     } finally {
       if (!quiet) setLoading(false);
     }
-  }, [search, university, sort, page, onlyFav, folderMode]);
+  }, [search, university, sort, page, onlyFav, onlyHidden, folderMode]);
   const refreshQuiet = useCallback(() => { fetchTests(true); }, [fetchTests]);
 
   const dropOnTest = async (dragged: Test, target: Test) => {
@@ -210,7 +223,7 @@ export default function Home() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, university, sort, onlyFav]);
+  }, [search, university, sort, view]);
 
   useEffect(() => {
     fetchTests();
@@ -221,9 +234,31 @@ export default function Home() {
   }, []);
   const toggleFavorite = useFavoriteToggle(setFavorite);
 
+  // Hide a test from the catalog («Все»), or bring it back from «Скрытые».
+  const toggleHidden = useCallback(async (t: Test) => {
+    const hide = !t.is_hidden;
+    setTests((ts) => ts.filter((x) => x.id !== t.id));
+    setTotal((n) => Math.max(0, n - 1));
+    try {
+      if (hide) await api.post(`/tests/${t.id}/hide`);
+      else await api.delete(`/tests/${t.id}/hide`);
+    } catch {
+      fetchTests(true);
+    }
+  }, [fetchTests]);
+
   const totalPages = Math.ceil(total / limit);
-  const shownFolders = folderMode && page === 1 ? folders : [];
-  const inFolders = folderMode ? folders.reduce((n, f) => n + f.test_count, 0) : 0;
+  // Other people's public folders: the first few, the rest behind «Показать все».
+  const PUBLIC_SHOWN = 6;
+  const ownFolders = folders.filter((f) => f.is_own);
+  const otherPublic = folderMode ? folders.filter((f) => !f.is_own) : [];
+  const shownFolders = page !== 1 ? []
+    : onlyHidden ? folders
+      : folderMode ? [...ownFolders, ...(showAllPublic ? otherPublic : otherPublic.slice(0, PUBLIC_SHOWN))]
+        : [];
+  const morePublic = folderMode && page === 1 && !showAllPublic ? otherPublic.length - PUBLIC_SHOWN : 0;
+  // Tests in your own folders are left out of the grid but still count.
+  const inFolders = folderMode ? ownFolders.reduce((n, f) => n + f.test_count, 0) : 0;
 
   const resetFilters = () => { setSearch(''); setUniversity(''); setSort('newest'); };
   const filtersActive = !!(search || university || sort !== 'newest');
@@ -239,7 +274,9 @@ export default function Home() {
             <div className="eyebrow mb-1.5">Каталог</div>
             <h2 className="text-[28px] leading-[1.16] text-atlas-ink m-0">Тесты</h2>
             <div className="mt-1 text-[13px] text-atlas-ink-3">
-              {onlyFav ? `${total} в избранном` : `${total + inFolders} тестов в базе`}
+              {onlyFav ? `${total} в избранном`
+                : onlyHidden ? `Скрыто: ${total} ${testsWord(total)}${folders.length ? `, папок: ${folders.length}` : ''}`
+                  : `${total + inFolders} тестов в базе`}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -251,8 +288,8 @@ export default function Home() {
             <div className="seg" role="tablist" aria-label="Показать тесты">
               <button
                 role="tab"
-                aria-selected={!onlyFav}
-                className={`seg-btn ${!onlyFav ? 'is-active' : ''}`}
+                aria-selected={view === 'all'}
+                className={`seg-btn ${view === 'all' ? 'is-active' : ''}`}
                 onClick={() => setOnlyFav(false)}
               >
                 Все
@@ -264,6 +301,14 @@ export default function Home() {
                 onClick={() => setOnlyFav(true)}
               >
                 <Star size={12} fill={onlyFav ? 'currentColor' : 'none'} /> Избранные
+              </button>
+              <button
+                role="tab"
+                aria-selected={onlyHidden}
+                className={`seg-btn ${onlyHidden ? 'is-active' : ''}`}
+                onClick={() => setView('hidden')}
+              >
+                <EyeOff size={12} /> Скрытые
               </button>
             </div>
           </div>
@@ -309,21 +354,25 @@ export default function Home() {
               <Search size={18} />
             </div>
             <div className="text-[17px] font-medium text-atlas-ink">
-              {onlyFav && !filtersActive ? 'В избранном пока пусто' : 'Ничего не найдено'}
+              {onlyFav && !filtersActive ? 'В избранном пока пусто'
+                : onlyHidden && !filtersActive ? 'Скрытых пока нет'
+                  : 'Ничего не найдено'}
             </div>
             <p className="text-[13px] text-atlas-ink-3 mt-1.5">
               {filtersActive
                 ? 'Попробуйте изменить запрос или сбросить фильтры.'
                 : onlyFav
                   ? 'Нажмите на звёздочку на карточке теста, и он появится здесь.'
-                  : 'В каталоге пока нет тестов.'}
+                  : onlyHidden
+                    ? 'Нажмите на значок глаза на карточке теста, и он пропадёт из каталога. Вернуть его можно здесь.'
+                    : 'В каталоге пока нет тестов.'}
             </p>
             <div className="mt-4 flex justify-center gap-2">
               {filtersActive && <button className="btn-secondary btn-sm" onClick={resetFilters}>Сбросить фильтры</button>}
-              {onlyFav && !filtersActive && (
+              {(onlyFav || onlyHidden) && !filtersActive && (
                 <button className="btn-secondary btn-sm" onClick={() => setOnlyFav(false)}>Все тесты</button>
               )}
-              {user && !onlyFav && (
+              {user && view === 'all' && (
                 <Link to="/create" className="btn-primary btn-sm">
                   <Plus size={14} /> Создать тест
                 </Link>
@@ -332,7 +381,7 @@ export default function Home() {
           </div>
         ) : (
           <>
-            {folderMode && folders.length === 0 && tests.length >= 2 && (
+            {dnd && ownFolders.length === 0 && tests.length >= 2 && (
               <p className="mt-3.5 mb-0 flex items-center gap-2 text-[12.5px] text-atlas-ink-3">
                 <FolderPlus size={14} className="shrink-0 text-atlas-accent" />
                 <span>
@@ -344,15 +393,23 @@ export default function Home() {
             <CatalogGrid
               folders={shownFolders}
               tests={tests}
-              dnd={folderMode}
-              featuredId={!onlyFav && page === 1 && sort === 'newest' && !search ? tests[0]?.id : undefined}
+              dnd={dnd}
+              featuredId={view === 'all' && page === 1 && sort === 'newest' && !search ? tests[0]?.id : undefined}
               dimmed={(t) => onlyFav && !t.is_favorite}
               bumpFolderId={bumpFolderId}
               onToggleFavorite={toggleFavorite}
+              onToggleHidden={user && !onlyFav ? toggleHidden : undefined}
               onOpenFolder={(f) => openFolder(f.id)}
               onDropOnTest={dropOnTest}
               onDropOnFolder={dropOnFolder}
             />
+            {morePublic > 0 && (
+              <div className="mt-3.5 flex justify-center">
+                <button className="btn-secondary btn-sm" onClick={() => setShowAllPublic(true)}>
+                  Показать ещё публичные папки: {morePublic}
+                </button>
+              </div>
+            )}
 
             {totalPages > 1 && (
               <div className="flex justify-center items-center gap-2 mt-8">

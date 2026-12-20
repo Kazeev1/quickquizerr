@@ -198,6 +198,28 @@ function initDB() {
     CREATE INDEX IF NOT EXISTS idx_test_folder_items_folder ON test_folder_items(folder_id);
     CREATE INDEX IF NOT EXISTS idx_test_folder_items_test ON test_folder_items(test_id);
   `);
+  // Owner can make a folder public: everyone sees it in the catalog, read-only.
+  try { db.exec('ALTER TABLE test_folders ADD COLUMN is_public INTEGER DEFAULT 0'); } catch {}
+  // Public folders of other people that a user hid from their catalog.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS test_folder_hidden (
+      user_id INTEGER NOT NULL,
+      folder_id INTEGER NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, folder_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (folder_id) REFERENCES test_folders(id) ON DELETE CASCADE
+    );
+    -- Tests a user hid from their catalog («Скрытые»).
+    CREATE TABLE IF NOT EXISTS test_hidden (
+      user_id INTEGER NOT NULL,
+      test_id INTEGER NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, test_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE
+    );
+  `);
 
   // Migrate existing DB: add email verification columns if not present
   try { db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0'); } catch {}
