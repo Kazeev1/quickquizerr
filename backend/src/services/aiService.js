@@ -393,36 +393,55 @@ async function translateText(text, targetLang) {
   return response.choices[0].message.content.trim();
 }
 
-async function extractUniqueQuestions(files) {
-  const fileResults = [];
+/**
+ * Find unique questions across sources.
+ * `files`: [{ name, text }] — questions are extracted by AI.
+ * `tests` (optional): [{ id, name, questions }] — existing tests, already structured.
+ * Tests come first, so a file question that repeats a test question counts as a duplicate
+ * and `new_count` says how many file questions the selected tests don't have yet.
+ */
+async function extractUniqueQuestions(files, tests = []) {
+  const sources = tests.map((t) => ({
+    kind: 'test',
+    id: t.id,
+    name: t.name,
+    questions: t.questions,
+  }));
   for (const file of files) {
     const extracted = await extractQuestionsFromText(file.text, 'single', 'with_answers');
     const all = [...extracted.confirmed, ...extracted.pending];
-    fileResults.push({ name: file.name, questions: all });
+    sources.push({ kind: 'file', name: file.name, questions: all });
   }
 
-  // Deduplicate across all files by normalized question text
-  const seen = new Map();
+  // Deduplicate across all sources by normalized question text
+  const seen = new Set();
   const uniqueQuestions = [];
 
-  for (const file of fileResults) {
-    for (const q of file.questions) {
+  for (const src of sources) {
+    for (const q of src.questions) {
       const key = normalizeQuestionText(q.text);
-      if (!seen.has(key)) {
-        seen.set(key, true);
-        uniqueQuestions.push({ ...q, source: file.name });
-      }
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      uniqueQuestions.push({
+        text: q.text,
+        options: q.options,
+        correct_answers: q.correct_answers,
+        confidence: q.confidence ?? 100,
+        source: src.name,
+        source_kind: src.kind,
+      });
     }
   }
 
-  const totalAcrossFiles = fileResults.reduce((sum, f) => sum + f.questions.length, 0);
+  const totalAcrossFiles = sources.reduce((sum, f) => sum + f.questions.length, 0);
 
   return {
-    files: fileResults.map((f) => ({ name: f.name, count: f.questions.length })),
+    files: sources.map((f) => ({ name: f.name, count: f.questions.length, kind: f.kind, ...(f.id ? { id: f.id } : {}) })),
     unique_questions: uniqueQuestions,
     unique_count: uniqueQuestions.length,
     total_count: totalAcrossFiles,
     duplicate_count: totalAcrossFiles - uniqueQuestions.length,
+    new_count: tests.length && files.length ? uniqueQuestions.filter((q) => q.source_kind === 'file').length : null,
   };
 }
 
