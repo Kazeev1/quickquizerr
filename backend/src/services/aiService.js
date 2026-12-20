@@ -413,34 +413,19 @@ async function extractUniqueQuestions(files, tests = []) {
     sources.push({ kind: 'file', name: file.name, questions: all });
   }
 
-  // Deduplicate across all sources by normalized question text
-  const seen = new Set();
-  const uniqueQuestions = [];
-
-  for (const src of sources) {
-    for (const q of src.questions) {
-      const key = normalizeQuestionText(q.text);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      uniqueQuestions.push({
-        text: q.text,
-        options: q.options,
-        correct_answers: q.correct_answers,
-        confidence: q.confidence ?? 100,
-        source: src.name,
-        source_kind: src.kind,
-      });
-    }
-  }
+  // Lazy require: compareAnalysis imports normalizeQuestionText from this module
+  const { analyzeSources } = require('./compareAnalysis');
+  const { files: sourceStats, uniqueQuestions, duplicates } = analyzeSources(sources);
 
   const totalAcrossFiles = sources.reduce((sum, f) => sum + f.questions.length, 0);
 
   return {
-    files: sources.map((f) => ({ name: f.name, count: f.questions.length, kind: f.kind, ...(f.id ? { id: f.id } : {}) })),
+    files: sourceStats,
     unique_questions: uniqueQuestions,
     unique_count: uniqueQuestions.length,
     total_count: totalAcrossFiles,
     duplicate_count: totalAcrossFiles - uniqueQuestions.length,
+    duplicates,
     new_count: tests.length && files.length ? uniqueQuestions.filter((q) => q.source_kind === 'file').length : null,
   };
 }
