@@ -46,7 +46,7 @@ export interface TestResult {
   total: number;
   time_spent: number;
   answers: UserAnswer[];
-  mode: 'normal' | 'exam';
+  mode: 'normal' | 'sprint' | 'exam' | 'mistakes';
   created_at: string;
 }
 

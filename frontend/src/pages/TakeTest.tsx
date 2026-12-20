@@ -9,6 +9,7 @@ import api from '../api/client';
 import type { Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
+import { wrongIdsFromResult, frequentMistakeIds } from '../lib/mistakes';
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -69,7 +70,10 @@ export default function TakeTest() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const rawMode = params.get('mode');
-  const mode = rawMode === 'exam' ? 'exam' : rawMode === 'sprint' ? 'sprint' : 'normal';
+  const mode = rawMode === 'exam' ? 'exam' : rawMode === 'sprint' ? 'sprint' : rawMode === 'mistakes' ? 'mistakes' : 'normal';
+  // Работа над ошибками: ?from=<id результата> — только неверные из той попытки,
+  // без from — вопросы, где пользователь ошибается чаще всего по всем попыткам.
+  const fromResult = mode === 'mistakes' ? params.get('from') : null;
   // Только полный тест можно пройти по порядку; быстрый и экзамен всегда выбирают случайные вопросы.
   const keepOrder = mode === 'normal' && params.get('shuffle') === '0';
 
@@ -125,6 +129,16 @@ export default function TakeTest() {
           }
         } else if (mode === 'exam') {
           allQs = allQs.slice(0, 30);
+        } else if (mode === 'mistakes') {
+          const ids = fromResult
+            ? await wrongIdsFromResult(id!, fromResult)
+            : await frequentMistakeIds(id!);
+          const wanted = new Set(ids);
+          allQs = allQs.filter((q) => wanted.has(q.id));
+          if (allQs.length === 0) {
+            setError(fromResult ? 'В этой попытке не было ошибок' : 'Пока нет вопросов с ошибками — пройдите тест хотя бы раз');
+            return;
+          }
         }
 
         const qs: PlayQuestion[] = allQs.map((q) => {
@@ -146,7 +160,7 @@ export default function TakeTest() {
       }
     };
     fetchTest();
-  }, [id, mode, keepOrder]);
+  }, [id, mode, keepOrder, fromResult]);
 
   const q = questions[current];
   const isMultiple = test?.question_type === 'multiple';
@@ -356,7 +370,7 @@ export default function TakeTest() {
       <div className="flex items-end justify-between gap-4 mb-4">
         <div className="min-w-0">
           <div className="eyebrow mb-1.5">
-            {mode === 'exam' ? 'Режим экзамена' : mode === 'sprint' ? 'Быстрый тест' : 'Обучение'} · {questions.length} вопросов
+            {mode === 'exam' ? 'Режим экзамена' : mode === 'sprint' ? 'Быстрый тест' : mode === 'mistakes' ? 'Работа над ошибками' : 'Обучение'} · {questions.length} вопросов
           </div>
           <h1 className="text-[20px] sm:text-[24px] leading-tight text-atlas-ink truncate">{test.title}</h1>
         </div>

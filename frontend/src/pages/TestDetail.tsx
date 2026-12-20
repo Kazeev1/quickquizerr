@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   FileQuestion, Building2, Clock, Lock, Globe, User, Edit, Trash2,
-  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check
+  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check, RotateCcw
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import Modal from '../components/Modal';
+import { fetchMistakes, mistakesUrl, MISTAKES_LIMIT } from '../lib/mistakes';
 
 interface QuestionStat {
   correct_streak: number;
@@ -57,6 +58,7 @@ export default function TestDetail() {
   const [deleteModal, setDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [questionStats, setQuestionStats] = useState<Record<number, QuestionStat>>({});
+  const [mistakeCount, setMistakeCount] = useState(0);
   const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
 
   const toggleShuffle = (value: boolean) => {
@@ -83,6 +85,9 @@ export default function TestDetail() {
             const s = await api.get(`/tests/${id}/question-stats`);
             setQuestionStats(s.data.stats || {});
           } catch { /* stats unavailable */ }
+          try {
+            setMistakeCount((await fetchMistakes(id!)).length);
+          } catch { /* no history */ }
         }
       } catch (err: any) {
         setError(err.response?.data?.error || 'Тест не найден');
@@ -181,6 +186,18 @@ export default function TestDetail() {
                     title="Режим экзамена"
                     desc="30 случайных вопросов без подсказок. Результат в конце."
                     cta="Запустить экзамен"
+                  />
+                )}
+                {mistakeCount > 0 && (
+                  <ModeCard
+                    to={mistakesUrl(id!)}
+                    icon={<RotateCcw size={13} />}
+                    title="Частые ошибки"
+                    desc={mistakeCount > MISTAKES_LIMIT
+                      ? `${MISTAKES_LIMIT} вопросов, где вы ошибаетесь чаще всего, по всем вашим попыткам.`
+                      : `${mistakeCount} ${plural(mistakeCount, 'вопрос', 'вопроса', 'вопросов')}, где вы ошибались, по всем вашим попыткам. Трижды подряд верно — вопрос уходит из списка.`}
+                    cta="Повторить ошибки"
+                    badge={Math.min(mistakeCount, MISTAKES_LIMIT)}
                   />
                 )}
               </div>
@@ -290,8 +307,15 @@ function StatTile({ label, value, icon, accent }: { label: string; value: string
   );
 }
 
-function ModeCard({ to, title, desc, cta, icon, primary, extra }: {
-  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean; extra?: React.ReactNode;
+function plural(n: number, one: string, few: string, many: string) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
+
+function ModeCard({ to, title, desc, cta, icon, primary, extra, badge }: {
+  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean; extra?: React.ReactNode; badge?: number;
 }) {
   return (
     <div
@@ -304,6 +328,11 @@ function ModeCard({ to, title, desc, cta, icon, primary, extra }: {
       <Link to={to} className="flex flex-col flex-1 p-[18px] group">
         <div className={`flex items-center gap-2 text-[15px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink'}`}>
           {icon} {title}
+          {badge != null && (
+            <span className="ml-auto inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full font-mono text-[11px] font-semibold bg-atlas-danger-soft text-atlas-danger">
+              {badge}
+            </span>
+          )}
         </div>
         <p className="text-[13px] text-atlas-ink-3 mt-1.5 mb-4 leading-relaxed">{desc}</p>
         <span className={`mt-auto inline-flex items-center gap-1.5 text-[12.5px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink-2'}`}>

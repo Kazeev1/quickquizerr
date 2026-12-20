@@ -439,6 +439,27 @@ button.result-toggle:hover { border-color: var(--border-strong); background: var
   30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 45%, transparent); }
 }
 .result-flash { animation: result-flash 1.2s ease-out !important; border-color: var(--danger) !important; }
+.result-retry {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 14px 14px 14px 16px; border-radius: 12px;
+  background: linear-gradient(100deg, var(--danger-soft), var(--surface) 55%);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+}
+.result-retry-icon {
+  width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--danger); color: var(--bg);
+}
+.result-retry-btn { flex-shrink: 0; gap: 8px; }
+.result-retry-count {
+  min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: "Geist Mono", ui-monospace, monospace; font-size: 11.5px; font-weight: 600;
+  background: color-mix(in srgb, var(--accent-ink) 22%, transparent);
+}
+@media (max-width: 639px) {
+  .result-retry-btn { width: 100%; justify-content: center; height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .result-cell, .result-insight,
   .result-hero, .result-ring-arc, .result-bar > span { animation: none; transition: none; }
