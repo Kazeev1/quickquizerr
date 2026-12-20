@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import Header from './components/Header';
+import FinishTicker from './components/FinishTicker';
 import Footer from './components/Footer';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -33,10 +34,18 @@ function AdminRoute({ children }: { children: JSX.Element }) {
   return children;
 }
 
+// The ticker stays out of the way while someone is taking a test
+function TickerSlot() {
+  const { pathname } = useLocation();
+  if (/^\/tests\/[^/]+\/take/.test(pathname)) return null;
+  return <FinishTicker />;
+}
+
 function AppRoutes() {
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
+      <TickerSlot />
       <main className="flex-1 flex flex-col">
         <Routes>
           <Route path="/" element={<Home />} />

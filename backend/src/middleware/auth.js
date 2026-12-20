@@ -16,7 +16,7 @@ function authenticateToken(req, res, next) {
     const decoded = jwt.verify(token, JWT_SECRET);
     const db = getDB();
     const user = db
-      .prepare('SELECT id, email, username, role, is_blocked, email_verified FROM users WHERE id = ?')
+      .prepare('SELECT id, email, username, role, is_blocked, email_verified, hide_from_feed FROM users WHERE id = ?')
       .get(decoded.userId);
 
     if (!user || user.is_blocked) {
@@ -62,7 +62,7 @@ function optionalAuth(req, res, next) {
     const decoded = jwt.verify(token, JWT_SECRET);
     const db = getDB();
     const user = db
-      .prepare('SELECT id, email, username, role, is_blocked, email_verified FROM users WHERE id = ?')
+      .prepare('SELECT id, email, username, role, is_blocked, email_verified, hide_from_feed FROM users WHERE id = ?')
       .get(decoded.userId);
     req.user = user && !user.is_blocked ? user : null;
     if (req.user) touchActivity(req.user.id);

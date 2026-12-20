@@ -15,6 +15,7 @@ const patchNotesRoutes = require('./routes/patchNotes');
 const practiceRoutes = require('./routes/practice');
 const folderRoutes = require('./routes/folders');
 const progressRoutes = require('./routes/progress');
+const feedRoutes = require('./routes/feed');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -36,6 +37,8 @@ const globalLimiter = rateLimit({
   // Practice drafts autosave while typing and have their own limiter (routes/practice.js)
   skip: (req) =>
     (req.method === 'GET' && req.path.startsWith('/tests/upload-jobs/')) ||
+    // The finished-tests ticker polls in the background and has its own limiter (routes/feed.js)
+    (req.method === 'GET' && req.path === '/feed/finished') ||
     (req.method === 'PUT' && /^\/practice\/tasks\/\d+\/draft$/.test(req.path)),
   message: { error: 'Слишком много запросов. Попробуйте позже.' },
 });
@@ -52,6 +55,7 @@ app.use('/api/patch-notes', patchNotesRoutes);
 app.use('/api/practice', practiceRoutes);
 app.use('/api/folders', folderRoutes);
 app.use('/api/progress', progressRoutes);
+app.use('/api/feed', feedRoutes);
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 
