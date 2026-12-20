@@ -665,20 +665,51 @@ router.get('/:id/export', optionalAuth, (req, res) => {
   res.send(content);
 });
 
+// Режимы прохождения и размер экзамена (число вопросов выбирает пользователь).
+const TEST_MODES = new Set(['normal', 'sprint', 'exam', 'mistakes']);
+const EXAM_DEFAULT_COUNT = 30;
+const EXAM_MAX_COUNT = 1000;
+
+function normalizeMode(mode) {
+  return TEST_MODES.has(mode) ? mode : 'normal';
+}
+
+function countQuestions(db, testId) {
+  return db.prepare('SELECT COUNT(*) AS n FROM questions WHERE test_id = ?').get(testId).n;
+}
+
+/** Текст ошибки, если число вопросов экзамена недопустимо, иначе null. */
+function examCountError(count, available) {
+  if (!Number.isInteger(count) || count < 1 || count > EXAM_MAX_COUNT) {
+    return 'Неверное количество вопросов для экзамена';
+  }
+  if (count > available) {
+    const m10 = available % 10, m100 = available % 100;
+    const word = m10 === 1 && m100 !== 11 ? 'вопрос'
+      : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'вопроса' : 'вопросов';
+    return `В тесте только ${available} ${word}`;
+  }
+  return null;
+}
+
 // POST /api/tests/:id/start — log test.start event (requires auth)
 router.post('/:id/start', authenticateToken, (req, res) => {
-  const { mode } = req.body;
   const db = getDB();
   const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
 
+  const mode = normalizeMode(req.body.mode);
+  const details = { test_id: test.id, mode };
+  if (mode === 'exam') {
+    const count = Number(req.body.count ?? Math.min(EXAM_DEFAULT_COUNT, countQuestions(db, test.id)));
+    const err = examCountError(count, countQuestions(db, test.id));
+    if (err) return res.status(400).json({ error: err });
+    details.count = count;
+  }
+
   db.prepare(
     `INSERT INTO user_logs (user_id, action, details, ip) VALUES (?, 'test.start', ?, ?)`
-  ).run(
-    req.user ? req.user.id : null,
-    JSON.stringify({ test_id: Number(req.params.id), mode: mode || 'normal' }),
-    req.ip
-  );
+  ).run(req.user ? req.user.id : null, JSON.stringify(details), req.ip);
 
   res.json({ ok: true });
 });
@@ -804,10 +835,19 @@ router.post('/:id/question-stats/batch', authenticateToken, (req, res) => {
 
 // POST /api/tests/:id/results — save result (requires auth)
 router.post('/:id/results', authenticateToken, (req, res) => {
-  const { score, total, time_spent, answers, mode } = req.body;
+  const { score, total, time_spent, answers } = req.body;
   const db = getDB();
   const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
+
+  const mode = normalizeMode(req.body.mode);
+  if (mode === 'exam') {
+    const err = examCountError(Number(total), countQuestions(db, test.id));
+    if (err) return res.status(400).json({ error: err });
+  }
+  if (score != null && (!Number.isInteger(score) || score < 0 || (Number.isInteger(total) && score > total))) {
+    return res.status(400).json({ error: 'Неверный результат' });
+  }
 
   const result = db
     .prepare(
@@ -821,14 +861,14 @@ router.post('/:id/results', authenticateToken, (req, res) => {
       total || 0,
       time_spent || 0,
       JSON.stringify(answers || []),
-      mode || 'normal'
+      mode
     );
 
   db.prepare(
     `INSERT INTO user_logs (user_id, action, details, ip) VALUES (?, 'test.finish', ?, ?)`
   ).run(
     req.user.id,
-    JSON.stringify({ test_id: test.id, score: score || 0, total: total || 0, mode: mode || 'normal' }),
+    JSON.stringify({ test_id: test.id, score: score || 0, total: total || 0, mode }),
     req.ip
   );
 

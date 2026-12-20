@@ -264,6 +264,55 @@
 .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fav-pop { animation: up-pop .35s ease-out; }
 
+/* Exam mode: question count picker */
+.exam-picker { padding: 6px 0 4px; }
+.exam-presets {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px;
+  border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+}
+.exam-preset {
+  padding: 7px 0; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  transition: color .15s, background-color .15s, box-shadow .15s, transform .1s;
+}
+.exam-preset:hover { color: var(--ink); background: var(--surface); }
+.exam-preset:active { transform: scale(.96); }
+.exam-preset.is-active {
+  background: var(--accent); color: var(--accent-ink);
+  box-shadow: var(--shadow-1);
+}
+.exam-preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.exam-count { display: inline-block; animation: exam-count-in .22s ease-out; }
+@keyframes exam-count-in {
+  from { transform: translateY(3px); opacity: .4; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+.exam-range {
+  --fill: 50%;
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 22px;
+  background: transparent; cursor: pointer; touch-action: pan-y;
+}
+.exam-range:focus { outline: none; }
+.exam-range::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 9999px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--surface-3) var(--fill));
+}
+.exam-range::-moz-range-track { height: 6px; border-radius: 9999px; background: var(--surface-3); }
+.exam-range::-moz-range-progress { height: 6px; border-radius: 9999px; background: var(--accent); }
+.exam-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; margin-top: -7px;
+  width: 20px; height: 20px; border-radius: 9999px;
+  background: var(--surface); border: 2px solid var(--accent); box-shadow: var(--shadow-1);
+  transition: transform .12s;
+}
+.exam-range::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 9999px;
+  background: var(--surface); border: 2px solid var(--accent); box-shadow: var(--shadow-1);
+}
+.exam-range:active::-webkit-slider-thumb { transform: scale(1.15); }
+.exam-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.exam-range:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+
 @keyframes screen-in {
   from { transform: translateY(4px); opacity: .6; }
   to   { transform: translateY(0); opacity: 1; }

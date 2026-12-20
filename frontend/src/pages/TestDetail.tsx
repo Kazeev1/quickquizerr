@@ -9,6 +9,7 @@ import type { Test, Question, PendingQuestion } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import Modal from '../components/Modal';
+import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
 import { fetchMistakes, mistakesUrl, MISTAKES_LIMIT } from '../lib/mistakes';
 
 interface QuestionStat {
@@ -60,6 +61,13 @@ export default function TestDetail() {
   const [questionStats, setQuestionStats] = useState<Record<number, QuestionStat>>({});
   const [mistakeCount, setMistakeCount] = useState(0);
   const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
+
+  const [examPick, setExamPick] = useState<ExamPick>(loadExamPick);
+
+  const changeExamPick = (pick: ExamPick) => {
+    setExamPick(pick);
+    saveExamPick(pick);
+  };
 
   const toggleShuffle = (value: boolean) => {
     setShuffleQuestions(value);
@@ -122,6 +130,8 @@ export default function TestDetail() {
   const isOwner = user && (user.id === test.author_id || user.role === 'admin');
   const canTake = questions.length > 0;
   const hasSprint = questions.length >= 30;
+  const hasExam = questions.length >= EXAM_MIN;
+  const examCount = resolveExamCount(examPick, questions.length);
   const hasStats = !!user && Object.keys(questionStats).length > 0;
   const isPrivate = test.access_type === 'private';
 
@@ -179,13 +189,16 @@ export default function TestDetail() {
                   cta="Пройти полный тест"
                   extra={<ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />}
                 />
-                {hasSprint && (
+                {hasExam && (
                   <ModeCard
-                    to={`/tests/${id}/take?mode=exam`}
+                    to={`/tests/${id}/take?mode=exam&count=${examCount}`}
                     icon={<GraduationCap size={13} />}
                     title="Режим экзамена"
-                    desc="30 случайных вопросов без подсказок. Результат в конце."
+                    desc={examCount === questions.length
+                      ? `Все ${questions.length} ${plural(questions.length, 'вопрос', 'вопроса', 'вопросов')} в случайном порядке, без подсказок. Результат в конце.`
+                      : `${examCount} ${plural(examCount, 'случайный вопрос', 'случайных вопроса', 'случайных вопросов')} без подсказок. Результат в конце.`}
                     cta="Запустить экзамен"
+                    extra={<ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />}
                   />
                 )}
                 {mistakeCount > 0 && (
@@ -305,13 +318,6 @@ function StatTile({ label, value, icon, accent }: { label: string; value: string
       <div className={`metric text-[22px] mt-1.5 ${accent ? 'text-atlas-accent' : 'text-atlas-ink'}`}>{value}</div>
     </div>
   );
-}
-
-function plural(n: number, one: string, few: string, many: string) {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-  return many;
 }
 
 function ModeCard({ to, title, desc, cta, icon, primary, extra, badge }: {

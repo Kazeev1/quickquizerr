@@ -297,7 +297,7 @@ export default function Results() {
           </Link>
         )}
         <Link
-          to={`/tests/${id}/take?mode=${isMistakesRun ? 'normal' : result.mode}`}
+          to={`/tests/${id}/take?mode=${isMistakesRun ? 'normal' : result.mode}${result.mode === 'exam' ? `&count=${result.total}` : ''}`}
           className={wrongAnswers.length > 0 ? 'btn-secondary btn-lg' : 'btn-primary btn-lg'}
         >
           {isMistakesRun ? 'Пройти весь тест' : 'Пройти ещё раз'} <ArrowRight size={14} />
