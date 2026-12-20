@@ -340,6 +340,126 @@ export default function TakeTest() {
 
   const goNext = () => setCurrent((c) => c + 1);
 
+  // ---- Keyboard control (desktop): ↑/↓ move between options, Enter answers ----
+  // Multiple choice: Enter toggles an option; ↓ past the last option reaches «Подтвердить ответ».
+  // After the answer is confirmed, Enter / → go to the next question, ← goes back.
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const confirmRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const nextRef = useRef<HTMLButtonElement | null>(null);
+  const keyboardMode = useRef(false);
+
+  const visible = (el: HTMLElement | null) => !!el && el.offsetParent !== null && !(el as HTMLButtonElement).disabled;
+
+  /** Elements the arrows walk through, top to bottom. */
+  const keyboardItems = (): HTMLButtonElement[] => {
+    const list: HTMLButtonElement[] = [];
+    optionRefs.current.slice(0, q?.options.length ?? 0).forEach((el) => { if (visible(el)) list.push(el!); });
+    const confirmBtn = confirmRefs.current.find((el) => visible(el));
+    if (confirmBtn) list.push(confirmBtn);
+    if (visible(nextRef.current)) list.push(nextRef.current!);
+    return list;
+  };
+
+  const focusDefault = () => {
+    const items = keyboardItems();
+    if (items.length === 0) return;
+    const sel = (answers[current] || [])[0];
+    const preferred = !isConfirmed && sel !== undefined ? optionRefs.current[sel] : null;
+    (preferred && items.includes(preferred) ? preferred : items[0]).focus();
+  };
+
+  const onKeyboard = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (!q || submitting) return;
+    const target = e.target as HTMLElement | null;
+    // Typing in the AI chat or any other field keeps its keys
+    if (target && (target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]'))) return;
+    // An open dialog owns the keyboard
+    if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+
+    const items = keyboardItems();
+    const active = document.activeElement as HTMLButtonElement | null;
+    const idx = active ? items.indexOf(active) : -1;
+    const canForward = mode === 'exam' || isConfirmed;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (items.length === 0) return;
+      e.preventDefault();
+      keyboardMode.current = true;
+      if (idx === -1) { focusDefault(); return; }
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      items[Math.min(items.length - 1, Math.max(0, idx + step))].focus();
+      return;
+    }
+
+    if (e.key === 'ArrowRight') {
+      if (!canForward || current >= questions.length - 1) return;
+      e.preventDefault();
+      keyboardMode.current = true;
+      goNext();
+      return;
+    }
+    if (e.key === 'ArrowLeft') {
+      if (current === 0) return;
+      e.preventDefault();
+      keyboardMode.current = true;
+      setCurrent((c) => c - 1);
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      const oi = active ? optionRefs.current.indexOf(active) : -1;
+      if (oi !== -1 && oi < q.options.length) {
+        e.preventDefault();
+        keyboardMode.current = true;
+        // Exam, single choice: Enter on the already chosen option moves on
+        if (mode === 'exam' && !isMultiple && !isEditing && selected.includes(oi) && current < questions.length - 1) {
+          goNext();
+          return;
+        }
+        toggle(oi);
+        return;
+      }
+      if (active && confirmRefs.current.includes(active)) {
+        e.preventDefault();
+        keyboardMode.current = true;
+        confirmMultiple();
+        return;
+      }
+      // Focus is on some other control: let it do its own thing
+      if (active && active !== document.body && active.matches('button, a, [role="button"], summary')) return;
+      // Nothing focused: Enter after the answer goes on (never finishes the test by itself)
+      if (canForward && current < questions.length - 1) {
+        e.preventDefault();
+        keyboardMode.current = true;
+        goNext();
+      }
+    }
+  };
+
+  const keyHandler = useRef(onKeyboard);
+  keyHandler.current = onKeyboard;
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => keyHandler.current(e);
+    const pointer = () => { keyboardMode.current = false; };
+    window.addEventListener('keydown', listener);
+    window.addEventListener('pointerdown', pointer);
+    return () => {
+      window.removeEventListener('keydown', listener);
+      window.removeEventListener('pointerdown', pointer);
+    };
+  }, []);
+
+  // Keep the keyboard flow going: after a new question or a confirmed answer, put focus where the next key is expected.
+  useEffect(() => {
+    if (!keyboardMode.current) return;
+    const items = keyboardItems();
+    const active = document.activeElement as HTMLButtonElement | null;
+    if (active && items.includes(active)) return;
+    focusDefault();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, isConfirmed, (answers[current] || []).length > 0]);
+
   const fetchExplanation = async (idx: number) => {
     if (explanations[idx] || loadingExplain[idx]) return;
     const question = questions[idx];
@@ -538,9 +658,10 @@ export default function TakeTest() {
             return (
               <button
                 key={oi}
+                ref={(el) => { optionRefs.current[oi] = el; }}
                 onClick={() => toggle(oi)}
                 disabled={isConfirmed && !isEditing}
-                className={`w-full text-left px-4 py-3 rounded-lg border transition-colors text-sm flex items-center gap-3 ${optClass}`}
+                className={`take-option w-full text-left px-4 py-3 rounded-lg border transition-colors text-sm flex items-center gap-3 ${optClass}`}
               >
                 {isEditing && (
                   <span className={`inline-flex items-center justify-center w-4 h-4 rounded${isMultiple ? '' : '-full'} border-[1.5px] shrink-0 transition-colors ${
@@ -565,6 +686,13 @@ export default function TakeTest() {
             );
           })}
         </div>
+
+        {/* Keyboard hint: only on devices with a mouse and a keyboard */}
+        {!isConfirmed && !isEditing && (
+          <div className="kbd-hint mt-2 items-center gap-1" aria-hidden="true">
+            <kbd>↑</kbd><kbd>↓</kbd><kbd>Enter</kbd>
+          </div>
+        )}
 
         {/* Правка правильного ответа — только автору теста и админу */}
         {canEditAnswers && (
@@ -689,7 +817,7 @@ export default function TakeTest() {
         {/* Confirm button for multiple-choice (desktop: inside the card) */}
         {showConfirm && (
           <div className="mt-4 hidden sm:block">
-            <button onClick={confirmMultiple} className="btn-primary btn-sm">
+            <button ref={(el) => { confirmRefs.current[0] = el; }} onClick={confirmMultiple} className="btn-primary btn-sm">
               Подтвердить ответ
             </button>
           </div>
@@ -700,7 +828,7 @@ export default function TakeTest() {
           Sticky (not fixed), so at the end of the page it returns to the flow and never covers the number grid. */}
       {showConfirm && (
         <div className="sm:hidden sticky bottom-0 z-20 -mx-[18px] px-[18px] pt-3 mb-3 pb-[calc(12px+env(safe-area-inset-bottom))] bg-gradient-to-t from-atlas-bg from-70% to-transparent">
-          <button onClick={confirmMultiple} className="btn-primary w-full h-12 text-[15px] font-semibold rounded-xl">
+          <button ref={(el) => { confirmRefs.current[1] = el; }} onClick={confirmMultiple} className="btn-primary w-full h-12 text-[15px] font-semibold rounded-xl">
             Подтвердить ответ
             {selected.length > 1 && <span className="opacity-70 font-medium"> · {selected.length}</span>}
           </button>
@@ -726,7 +854,7 @@ export default function TakeTest() {
 
         {current < questions.length - 1 ? (
           (mode === 'exam' || isConfirmed) ? (
-            <button onClick={goNext} className="btn-primary btn-sm">
+            <button ref={nextRef} onClick={goNext} className="btn-primary btn-sm">
               Следующий
               <ChevronRight size={16} />
             </button>
@@ -736,6 +864,7 @@ export default function TakeTest() {
         ) : (
           (mode === 'exam' || isConfirmed) ? (
             <button
+              ref={nextRef}
               onClick={handleSubmit}
               disabled={submitting}
               className="btn-primary btn-sm"
