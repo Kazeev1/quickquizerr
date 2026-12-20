@@ -5,6 +5,8 @@ const { processFile } = require('../services/fileProcessor');
 const { extractUniqueQuestions } = require('../services/aiService');
 const { getDB } = require('../db/init');
 
+const { logRequest } = require('../services/eventLog');
+
 const router = express.Router();
 
 const upload = multer({
@@ -82,6 +84,11 @@ router.post('/', authenticateToken, upload.array('files', 10), async (req, res) 
     }
 
     const result = await extractUniqueQuestions(files, tests);
+    logRequest(req, 'compare.run', {
+      files: files.length,
+      tests: tests.map((t) => t.id),
+      unique: result?.unique_count,
+    });
     res.json(result);
   } catch (err) {
     console.error('Compare error:', err.message);
@@ -130,9 +137,7 @@ router.post('/create-test', authenticateToken, async (req, res) => {
     );
   });
 
-  db.prepare(
-    `INSERT INTO user_logs (user_id, action, details) VALUES (?, 'compare_create_test', ?)`
-  ).run(req.user.id, JSON.stringify({ test_id: testId, title, total: questions.length }));
+  logRequest(req, 'compare_create_test', { title, total: questions.length }, testId);
 
   res.status(201).json({ id: testId, message: 'Тест создан' });
 });

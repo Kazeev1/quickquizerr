@@ -9,6 +9,7 @@ const {
   CONFIDENCE_THRESHOLD,
 } = require('./aiService');
 const { questionKey, mapAnswers, sameSet, testQuestionKeys } = require('./questionDedupe');
+const { logEvent } = require('./eventLog');
 
 /**
  * Background jobs that turn one or more uploaded files into a single test.
@@ -115,6 +116,17 @@ function startUploadJob({ userId, meta, files, fileHash, target = null }) {
     updatedAt: Date.now(),
   };
   jobs.set(job.id, job);
+  logEvent({
+    userId,
+    action: 'upload.start',
+    testId: target ? target.testId : null,
+    details: {
+      mode: job.mode,
+      title: meta.title,
+      files: files.length,
+      size_kb: Math.round(files.reduce((s, f) => s + (f.size || 0), 0) / 1024),
+    },
+  });
 
   runJob(job, meta, fileHash).catch((err) => failJob(job, err));
 
@@ -129,6 +141,12 @@ function failJob(job, err) {
       .prepare(`INSERT INTO ai_logs (test_id, user_id, status, error_message) VALUES (?, ?, 'error', ?)`)
       .run(job.target ? job.target.testId : null, job.userId, err.message);
   } catch { /* ignore */ }
+  logEvent({
+    userId: job.userId,
+    action: 'upload.error',
+    testId: job.target ? job.target.testId : null,
+    details: { mode: job.mode, title: job.title, files: job.files.length, error: err.message },
+  });
 }
 
 /**
@@ -387,10 +405,17 @@ async function finishJob(job, { unique, occurrences, perFile, lunaUsage, questio
       tokens: usage,
     })
   );
-  db.prepare(`INSERT INTO user_logs (user_id, action, details) VALUES (?, 'upload_test', ?)`).run(
-    job.userId,
-    JSON.stringify({ test_id: Number(testId), title: meta.title, total: confirmed.length + pending.length, files: job.files.length })
-  );
+  logEvent({
+    userId: job.userId,
+    action: 'upload_test',
+    testId,
+    details: {
+      title: meta.title,
+      total: confirmed.length + pending.length,
+      files: job.files.length,
+      tokens: usage?.total_tokens || 0,
+    },
+  });
 
   touch(job, {
     status: 'done',
@@ -447,10 +472,17 @@ function saveAppend(job, { confirmed, pending, usage }) {
       tokens: usage,
     })
   );
-  db.prepare(`INSERT INTO user_logs (user_id, action, details) VALUES (?, 'append_test', ?)`).run(
-    job.userId,
-    JSON.stringify({ test_id: testId, added: confirmed.length + pending.length, skipped: job.counters.existing, files: job.files.length })
-  );
+  logEvent({
+    userId: job.userId,
+    action: 'append_test',
+    testId,
+    details: {
+      added: confirmed.length + pending.length,
+      skipped: job.counters.existing,
+      files: job.files.length,
+      tokens: usage?.total_tokens || 0,
+    },
+  });
 
   touch(job, {
     status: 'done',

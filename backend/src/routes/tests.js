@@ -5,6 +5,7 @@ const { authenticateToken, optionalAuth, requireEmailVerified } = require('../mi
 const { processFile } = require('../services/fileProcessor');
 const { startUploadJob, getJob, publicJob, confirmJob, cancelJob } = require('../services/uploadJobs');
 const crypto = require('crypto');
+const { logRequest } = require('../services/eventLog');
 
 const router = express.Router();
 
@@ -230,9 +231,7 @@ router.post('/', authenticateToken, (req, res) => {
     });
   }
 
-  db.prepare(
-    `INSERT INTO user_logs (user_id, action, details) VALUES (?, 'create_test', ?)`
-  ).run(req.user.id, JSON.stringify({ test_id: testId, title }));
+  logRequest(req, 'create_test', { title, questions: Array.isArray(questions) ? questions.length : 0 }, testId);
 
   res.status(201).json({ id: testId, message: 'Тест создан' });
 });
@@ -528,6 +527,7 @@ router.put('/:id', authenticateToken, (req, res) => {
     question_type || test.question_type,
     test.id
   );
+  logRequest(req, 'test.update', { title: title || test.title }, test.id);
 
   res.json({ message: 'Тест обновлён' });
 });
@@ -541,6 +541,7 @@ router.delete('/:id', authenticateToken, (req, res) => {
     return res.status(403).json({ error: 'Нет доступа' });
   }
   db.prepare('DELETE FROM tests WHERE id = ?').run(test.id);
+  logRequest(req, 'test.delete', { title: test.title }, test.id);
   res.json({ message: 'Тест удалён' });
 });
 
@@ -549,14 +550,16 @@ router.post('/:id/favorite', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  db.prepare('INSERT OR IGNORE INTO test_favorites (user_id, test_id) VALUES (?, ?)').run(req.user.id, test.id);
+  const added = db.prepare('INSERT OR IGNORE INTO test_favorites (user_id, test_id) VALUES (?, ?)').run(req.user.id, test.id);
+  if (added.changes) logRequest(req, 'favorite.add', {}, test.id);
   res.json({ is_favorite: true });
 });
 
 // DELETE /api/tests/:id/favorite — remove test from the user's favorites
 router.delete('/:id/favorite', authenticateToken, (req, res) => {
   const db = getDB();
-  db.prepare('DELETE FROM test_favorites WHERE user_id = ? AND test_id = ?').run(req.user.id, req.params.id);
+  const removed = db.prepare('DELETE FROM test_favorites WHERE user_id = ? AND test_id = ?').run(req.user.id, req.params.id);
+  if (removed.changes) logRequest(req, 'favorite.remove', {}, req.params.id);
   res.json({ is_favorite: false });
 });
 
@@ -606,6 +609,7 @@ router.post('/:id/questions', authenticateToken, (req, res) => {
       JSON.stringify(correct_answers || [0]),
       count
     );
+  logRequest(req, 'question.add', { question_id: Number(result.lastInsertRowid) }, test.id);
 
   res.status(201).json({ id: result.lastInsertRowid });
 });
@@ -646,6 +650,10 @@ router.put('/:id/questions/:qId', authenticateToken, (req, res) => {
     correct_answers ? JSON.stringify(correct_answers) : q.correct_answers,
     q.id
   );
+  logRequest(req, 'question.edit', {
+    question_id: q.id,
+    answer_changed: correct_answers !== undefined && JSON.stringify(correct_answers) !== q.correct_answers,
+  }, test.id);
 
   res.json({ message: 'Вопрос обновлён' });
 });
@@ -658,10 +666,11 @@ router.delete('/:id/questions/:qId', authenticateToken, (req, res) => {
   if (test.author_id !== req.user.id && req.user.role !== 'admin') {
     return res.status(403).json({ error: 'Нет доступа' });
   }
-  db.prepare('DELETE FROM questions WHERE id = ? AND test_id = ?').run(
+  const del = db.prepare('DELETE FROM questions WHERE id = ? AND test_id = ?').run(
     req.params.qId,
     req.params.id
   );
+  if (del.changes) logRequest(req, 'question.delete', { question_id: Number(req.params.qId) }, test.id);
   res.json({ message: 'Вопрос удалён' });
 });
 
@@ -805,13 +814,7 @@ router.get('/:id/export', optionalAuth, (req, res) => {
   const content = lines.join('\n');
   const filename = `${test.title.replace(/[^\p{L}\p{N}\s\-_]/gu, '').trim() || 'test'}.txt`;
 
-  // Log anonymous export
-  if (!req.user) {
-    const db2 = getDB();
-    db2.prepare(
-      `INSERT INTO user_logs (user_id, action, details, ip) VALUES (NULL, 'anon_export', ?, ?)`
-    ).run(JSON.stringify({ test_id: Number(req.params.id), test_title: test.title }), req.ip);
-  }
+  logRequest(req, req.user ? 'test.export' : 'anon_export', { title: test.title, questions: questions.length }, req.params.id);
 
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
@@ -845,14 +848,25 @@ function examCountError(count, available) {
   return null;
 }
 
-// POST /api/tests/:id/start — log test.start event (requires auth)
+// POST /api/tests/:id/start — log test.start (or test.resume for a saved attempt) event (requires auth)
 router.post('/:id/start', authenticateToken, (req, res) => {
   const db = getDB();
-  const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  const test = db.prepare('SELECT id, title FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
 
   const mode = normalizeMode(req.body.mode);
-  const details = { test_id: test.id, mode };
+  const details = { title: test.title, mode };
+  const questions = Number(req.body.questions);
+  if (Number.isInteger(questions) && questions > 0) details.questions = questions;
+  if (typeof req.body.shuffle === 'boolean') details.shuffle = req.body.shuffle;
+
+  if (req.body.resume) {
+    const p = db.prepare('SELECT answered, total FROM test_progress WHERE user_id = ? AND test_id = ?').get(req.user.id, test.id);
+    if (p) Object.assign(details, { answered: p.answered, questions: p.total });
+    logRequest(req, 'test.resume', details, test.id);
+    return res.json({ ok: true });
+  }
+
   if (mode === 'exam') {
     const count = Number(req.body.count ?? Math.min(EXAM_DEFAULT_COUNT, countQuestions(db, test.id)));
     const err = examCountError(count, countQuestions(db, test.id));
@@ -860,9 +874,7 @@ router.post('/:id/start', authenticateToken, (req, res) => {
     details.count = count;
   }
 
-  db.prepare(
-    `INSERT INTO user_logs (user_id, action, details, ip) VALUES (?, 'test.start', ?, ?)`
-  ).run(req.user ? req.user.id : null, JSON.stringify(details), req.ip);
+  logRequest(req, 'test.start', details, test.id);
 
   res.json({ ok: true });
 });
@@ -1069,7 +1081,7 @@ router.delete('/:id/progress', authenticateToken, (req, res) => {
 router.post('/:id/results', authenticateToken, (req, res) => {
   const { score, total, time_spent, answers } = req.body;
   const db = getDB();
-  const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  const test = db.prepare('SELECT id, title FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
 
   const mode = normalizeMode(req.body.mode);
@@ -1099,13 +1111,15 @@ router.post('/:id/results', authenticateToken, (req, res) => {
   // The attempt is finished: nothing to resume any more
   db.prepare('DELETE FROM test_progress WHERE user_id = ? AND test_id = ?').run(req.user.id, test.id);
 
-  db.prepare(
-    `INSERT INTO user_logs (user_id, action, details, ip) VALUES (?, 'test.finish', ?, ?)`
-  ).run(
-    req.user.id,
-    JSON.stringify({ test_id: test.id, score: score || 0, total: total || 0, mode }),
-    req.ip
-  );
+  logRequest(req, 'test.finish', {
+    title: test.title,
+    mode,
+    result_id: Number(result.lastInsertRowid),
+    score: score || 0,
+    total: total || 0,
+    pct: total ? Math.round(((score || 0) / total) * 100) : 0,
+    time_spent: Number(time_spent) || 0,
+  }, test.id);
 
   res.status(201).json({ id: result.lastInsertRowid });
 });

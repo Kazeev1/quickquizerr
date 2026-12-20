@@ -241,6 +241,8 @@ function initDB() {
     );
   `);
 
+  migrateEventLog();
+
   // Migrate existing DB: add email verification columns if not present
   try { db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_token TEXT'); } catch {}
@@ -263,6 +265,40 @@ function initDB() {
 
   console.log('✓ Database initialized');
   return db;
+}
+
+// Admin panel: event journal gets a test_id column (filter «по тесту») and indexes,
+// plus hourly user activity for DAU/WAU/MAU and users.last_seen_at.
+function migrateEventLog() {
+  let added = false;
+  try { db.exec('ALTER TABLE user_logs ADD COLUMN test_id INTEGER'); added = true; } catch {}
+  if (added) {
+    // Older events kept the test only inside details
+    db.exec(`
+      UPDATE user_logs
+      SET test_id = CAST(json_extract(details, '$.test_id') AS INTEGER)
+      WHERE test_id IS NULL AND json_valid(details) AND json_extract(details, '$.test_id') IS NOT NULL
+    `);
+  }
+  try { db.exec('ALTER TABLE users ADD COLUMN last_seen_at DATETIME'); } catch {}
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_user_logs_created ON user_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_user_logs_action ON user_logs(action, created_at);
+    CREATE INDEX IF NOT EXISTS idx_user_logs_user ON user_logs(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_user_logs_test ON user_logs(test_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_test_results_test ON test_results(test_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_test_results_created ON test_results(created_at);
+    CREATE INDEX IF NOT EXISTS idx_ai_logs_created ON ai_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_users_created ON users(created_at);
+
+    CREATE TABLE IF NOT EXISTS user_activity (
+      user_id INTEGER NOT NULL,
+      hour TEXT NOT NULL, -- UTC, 'YYYY-MM-DD HH'
+      PRIMARY KEY (user_id, hour),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_activity_hour ON user_activity(hour);
+  `);
 }
 
 // Add the bundled «Что нового» notes (src/data/patchNotes.json). Each note is added once, by its key:

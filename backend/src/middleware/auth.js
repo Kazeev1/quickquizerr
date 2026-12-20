@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { getDB } = require('../db/init');
+const { touchActivity } = require('../services/eventLog');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'change-this-secret-in-production';
 
@@ -23,6 +24,7 @@ function authenticateToken(req, res, next) {
     }
 
     req.user = user;
+    touchActivity(user.id);
     next();
   } catch {
     // Expired or forged token (or JWT_SECRET changed): 401 so the client drops the session and re-logs in.
@@ -63,6 +65,7 @@ function optionalAuth(req, res, next) {
       .prepare('SELECT id, email, username, role, is_blocked, email_verified FROM users WHERE id = ?')
       .get(decoded.userId);
     req.user = user && !user.is_blocked ? user : null;
+    if (req.user) touchActivity(req.user.id);
   } catch {
     req.user = null;
   }
