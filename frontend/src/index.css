@@ -821,3 +821,48 @@ a.log-status-ok:hover { border-color: var(--success); }
   color: var(--ink-2); border: 1px solid transparent;
 }
 .log-more:hover { color: var(--ink); background: var(--surface-2); border-color: var(--border); }
+
+/* Test taking: keyboard focus on answer options and the hint under them */
+.take-option:focus { outline: none; }
+.take-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kbd-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .kbd-hint { display: flex; }
+}
+.kbd-hint kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 15px; height: 15px; padding: 0 3px;
+  border: 1px solid var(--border-strong); border-radius: 3px;
+  font-family: "Geist Mono", ui-monospace, monospace; font-size: 9px; line-height: 1;
+  color: var(--ink-2); background: var(--surface);
+}
+
+/* «Задайте вопрос по теме»: chat panel, fixed height, the list scrolls inside */
+.ask-chat-list {
+  max-height: min(300px, 45vh); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 10px; padding-top: 4px; padding-bottom: 4px;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--border-faint); border-bottom: 1px solid var(--border-faint);
+}
+.ask-chat-user {
+  align-self: flex-end; max-width: 85%;
+  padding: 7px 11px; border-radius: 12px 12px 3px 12px;
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  color: var(--ink); font-size: 0.875rem; line-height: 1.45;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  animation: ask-chat-in .2s ease-out both;
+}
+.ask-chat-user.is-failed { opacity: .55; }
+.ask-chat-ai {
+  align-self: flex-start; max-width: 100%;
+  animation: ask-chat-in .2s ease-out both;
+}
+.ask-chat-ai.is-error { color: var(--danger); font-size: 0.875rem; }
+.ask-chat-typing { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 0.8125rem; }
+.ask-chat-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600;
+}
+@keyframes ask-chat-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .ask-chat-user, .ask-chat-ai { animation: none; } }
