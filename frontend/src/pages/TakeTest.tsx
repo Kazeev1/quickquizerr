@@ -703,11 +703,8 @@ export default function TakeTest() {
 
         {/* Keyboard hint: only on devices with a mouse and a keyboard */}
         {!isConfirmed && !isEditing && (
-          <div className="kbd-hint mt-2.5 items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-atlas-ink-3">
-            <span><kbd>↑</kbd><kbd>↓</kbd> выбор</span>
-            <span><kbd>Enter</kbd> {isMultiple ? 'отметить' : 'ответить'}</span>
-            {isMultiple && mode !== 'exam' && <span><kbd>↓</kbd> до кнопки и <kbd>Enter</kbd> подтвердить</span>}
-            {mode === 'exam' && <span><kbd>→</kbd> дальше</span>}
+          <div className="kbd-hint mt-2 items-center gap-1" aria-hidden="true">
+            <kbd>↑</kbd><kbd>↓</kbd><kbd>Enter</kbd>
           </div>
         )}
 
