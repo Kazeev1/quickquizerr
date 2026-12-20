@@ -18,6 +18,27 @@ export interface Test {
   question_count: number;
   created_at: string;
   is_favorite?: boolean;
+  /** The user's unfinished attempt of this test (catalog list only). */
+  progress?: TestProgressSummary | null;
+}
+
+export type TestMode = 'normal' | 'sprint' | 'exam';
+
+export interface TestProgressSummary {
+  mode: TestMode;
+  /** Questions answered (confirmed; in exam mode, chosen). */
+  answered: number;
+  total: number;
+  /** Index of the question the user was on. */
+  current: number;
+  updated_at: string;
+}
+
+export interface TestProgressItem extends TestProgressSummary {
+  test_id: number;
+  title: string;
+  university: string;
+  question_type: 'single' | 'multiple';
 }
 
 export interface Question {
