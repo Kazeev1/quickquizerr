@@ -298,6 +298,8 @@ function migrateEventLog() {
     `);
   }
   try { db.exec('ALTER TABLE users ADD COLUMN last_seen_at DATETIME'); } catch {}
+  // «Не показывать меня в ленте»: 1 = the user's finished tests never appear in the public ticker
+  try { db.exec('ALTER TABLE users ADD COLUMN hide_from_feed INTEGER DEFAULT 0'); } catch {}
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_user_logs_created ON user_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_user_logs_action ON user_logs(action, created_at);

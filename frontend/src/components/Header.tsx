@@ -16,7 +16,7 @@ const mobileLink =
   'flex items-center gap-2 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-atlas-ink-2 hover:bg-atlas-surface-2 hover:text-atlas-ink transition-colors';
 
 export default function Header() {
-  const { user, logout } = useAuth();
+  const { user, logout, setFeedHidden } = useAuth();
   const { theme, toggle } = useTheme();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -104,6 +104,7 @@ export default function Header() {
               <span className="font-medium">{user.username}</span>
             </div>
           )}
+          {user && <FeedSwitch checked={!user.hide_from_feed} onChange={(v) => setFeedHidden(!v)} />}
           <Link to="/" onClick={close} className={mobileLink}>Каталог тестов</Link>
           {user && <Link to="/favorites" onClick={close} className={mobileLink}>Избранные тесты</Link>}
           {user && <Link to="/progress" onClick={close} className={mobileLink}>Мой прогресс</Link>}
@@ -141,6 +142,8 @@ function Initials({ name }: { name: string }) {
 
 function UserMenu({ username, email, onLogout }: { username: string; email?: string; onLogout: () => void }) {
   const [open, setOpen] = useState(false);
+  const { user, setFeedHidden } = useAuth();
+  const showInFeed = !user?.hide_from_feed;
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -165,6 +168,8 @@ function UserMenu({ username, email, onLogout }: { username: string; email?: str
             {email && <div className="text-[11.5px] font-mono text-atlas-ink-3 mt-0.5 truncate">{email}</div>}
           </div>
           <div className="p-1">
+            <FeedSwitch checked={showInFeed} onChange={(v) => setFeedHidden(!v)} />
+            <div className="divider my-1" />
             <button
               onClick={() => { setOpen(false); onLogout(); }}
               className="btn-ghost btn-sm w-full justify-start text-atlas-danger hover:text-atlas-danger"
@@ -175,5 +180,34 @@ function UserMenu({ username, email, onLogout }: { username: string; email?: str
         </div>
       )}
     </div>
+  );
+}
+
+/** «Показывать меня в ленте» — whether my finished tests appear in the «Только что» ticker */
+export function FeedSwitch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-md text-left hover:bg-atlas-surface-2 transition-colors"
+    >
+      <span className="min-w-0">
+        <span className="block text-[12.5px] text-atlas-ink">Показывать меня в ленте</span>
+        <span className="block text-[11px] text-atlas-ink-3 leading-snug mt-0.5">Ник и пройденные тесты в строке «Только что»</span>
+      </span>
+      <span
+        className={`relative shrink-0 w-8 h-[18px] rounded-full border transition-colors ${
+          checked ? 'bg-atlas-accent border-atlas-accent' : 'bg-atlas-surface-3 border-atlas-border-strong'
+        }`}
+      >
+        <span
+          className={`absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full transition-all ${
+            checked ? 'left-[16px] bg-atlas-accent-ink' : 'left-[2px] bg-atlas-ink-3'
+          }`}
+        />
+      </span>
+    </button>
   );
 }

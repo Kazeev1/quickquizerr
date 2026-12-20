@@ -4,6 +4,7 @@ export interface User {
   username: string;
   role: 'user' | 'admin';
   email_verified: boolean;
+  hide_from_feed?: boolean;
 }
 
 export interface Test {

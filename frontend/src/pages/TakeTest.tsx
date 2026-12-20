@@ -8,6 +8,7 @@ import RichText from '../components/RichText';
 import AskChat, { type ChatState, EMPTY_CHAT } from '../components/AskChat';
 import { EXAM_DEFAULT } from '../components/ExamCountPicker';
 import api from '../api/client';
+import { FEED_REFRESH_EVENT } from '../components/FinishTicker';
 import type { Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
@@ -550,6 +551,7 @@ export default function TakeTest() {
         score, total: questions.length, time_spent: timeTaken, answers: resultAnswers, mode,
       });
       if (user) clearLocal(user.id, id!);
+      window.dispatchEvent(new Event(FEED_REFRESH_EVENT));
       navigate(`/tests/${id}/results/${data.id}`);
     } catch {
       finished.current = false;

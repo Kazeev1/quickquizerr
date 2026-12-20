@@ -72,6 +72,7 @@ router.post('/register', async (req, res) => {
         username: username.trim(),
         role: 'user',
         email_verified: false,
+        hide_from_feed: false,
       },
     });
   } catch (err) {
@@ -121,6 +122,7 @@ router.post('/login', loginLimiter, async (req, res) => {
         username: user.username,
         role: user.role,
         email_verified: !!user.email_verified,
+        hide_from_feed: !!user.hide_from_feed,
       },
     });
   } catch (err) {
@@ -176,7 +178,17 @@ router.post('/resend-verification', authenticateToken, async (req, res) => {
 });
 
 router.get('/me', authenticateToken, (req, res) => {
-  res.json({ user: { ...req.user, email_verified: !!req.user.email_verified } });
+  res.json({
+    user: { ...req.user, email_verified: !!req.user.email_verified, hide_from_feed: !!req.user.hide_from_feed },
+  });
+});
+
+// PUT /api/auth/feed-visibility { hidden } — «Не показывать меня в ленте»
+router.put('/feed-visibility', authenticateToken, (req, res) => {
+  const hidden = req.body?.hidden ? 1 : 0;
+  getDB().prepare('UPDATE users SET hide_from_feed = ? WHERE id = ?').run(hidden, req.user.id);
+  require('../services/finishFeed').invalidate();
+  res.json({ hide_from_feed: !!hidden });
 });
 
 module.exports = router;

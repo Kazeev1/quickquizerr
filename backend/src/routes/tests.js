@@ -6,6 +6,7 @@ const { processFile } = require('../services/fileProcessor');
 const { startUploadJob, getJob, publicJob, confirmJob, cancelJob } = require('../services/uploadJobs');
 const crypto = require('crypto');
 const { logRequest } = require('../services/eventLog');
+const { invalidate: invalidateFeed } = require('../services/finishFeed');
 
 const router = express.Router();
 
@@ -1110,6 +1111,8 @@ router.post('/:id/results', authenticateToken, (req, res) => {
 
   // The attempt is finished: nothing to resume any more
   db.prepare('DELETE FROM test_progress WHERE user_id = ? AND test_id = ?').run(req.user.id, test.id);
+
+  invalidateFeed();
 
   logRequest(req, 'test.finish', {
     title: test.title,

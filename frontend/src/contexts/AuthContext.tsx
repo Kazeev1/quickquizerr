@@ -8,6 +8,7 @@ interface AuthContextValue {
   register: (email: string, password: string, confirm: string, username: string) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
+  setFeedHidden: (hidden: boolean) => Promise<void>;
   loading: boolean;
 }
 
@@ -72,6 +73,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch { /* 401 is handled by the api interceptor */ }
   }, []);
 
+  // «Не показывать меня в ленте»: optimistic, rolled back if the server says no
+  const setFeedHidden = useCallback(async (hidden: boolean) => {
+    const apply = (value: boolean) =>
+      setUser((u) => {
+        if (!u) return u;
+        const next = { ...u, hide_from_feed: value };
+        localStorage.setItem('user', JSON.stringify(next));
+        return next;
+      });
+    apply(hidden);
+    try {
+      await api.put('/auth/feed-visibility', { hidden });
+      window.dispatchEvent(new Event('atlas:feed-refresh'));
+    } catch {
+      apply(!hidden);
+    }
+  }, []);
+
   // Check the stored session with the server once on load, so a token the server
   // no longer accepts (e.g. JWT_SECRET changed) logs the user out right away.
   useEffect(() => {
@@ -79,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUser]);
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, refreshUser, loading }}>
+    <AuthContext.Provider value={{ user, login, register, logout, refreshUser, setFeedHidden, loading }}>
       {children}
     </AuthContext.Provider>
   );
