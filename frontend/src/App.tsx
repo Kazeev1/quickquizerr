@@ -16,6 +16,7 @@ import Compare from './pages/Compare';
 import VerifyEmail from './pages/VerifyEmail';
 import Practice from './pages/Practice';
 import PracticeTask from './pages/PracticeTask';
+import Favorites from './pages/Favorites';
 import NotFound from './pages/NotFound';
 
 function PrivateRoute({ children }: { children: JSX.Element }) {
@@ -75,6 +76,7 @@ function AppRoutes() {
               </PrivateRoute>
             }
           />
+          <Route path="/favorites" element={<PrivateRoute><Favorites /></PrivateRoute>} />
           <Route path="/practice" element={<Practice />} />
           <Route path="/practice/:id" element={<PrivateRoute><PracticeTask /></PrivateRoute>} />
           <Route path="*" element={<NotFound />} />

@@ -235,6 +235,19 @@
   .screen-in { animation: screen-in .28s ease-out both; }
 }
 
+/* ── Favorite star on test cards ───────────────────────── */
+.fav-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 8px;
+  color: var(--ink-3);
+  border: 1px solid transparent;
+  transition: color .15s, background-color .15s, border-color .15s;
+}
+.fav-btn:hover { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+.fav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fav-btn.is-on { color: var(--accent); }
+.fav-pop { animation: up-pop .35s ease-out; }
+
 @keyframes screen-in {
   from { transform: translateY(4px); opacity: .6; }
   to   { transform: translateY(0); opacity: 1; }

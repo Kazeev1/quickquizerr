@@ -17,6 +17,7 @@ export interface Test {
   is_blocked: number;
   question_count: number;
   created_at: string;
+  is_favorite?: boolean;
 }
 
 export interface Question {
