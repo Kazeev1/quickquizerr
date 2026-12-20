@@ -22,7 +22,7 @@ export interface Test {
   progress?: TestProgressSummary | null;
 }
 
-export type TestMode = 'normal' | 'sprint' | 'exam';
+export type TestMode = 'normal' | 'sprint' | 'exam' | 'mistakes';
 
 export interface TestProgressSummary {
   mode: TestMode;
@@ -67,7 +67,7 @@ export interface TestResult {
   total: number;
   time_spent: number;
   answers: UserAnswer[];
-  mode: 'normal' | 'exam';
+  mode: TestMode;
   created_at: string;
 }
 

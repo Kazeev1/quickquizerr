@@ -13,6 +13,7 @@ import Modal from '../components/Modal';
 import type { TestProgressSummary } from '../types';
 import { MODE_LABEL, dropAttempt, progressPercent, resumeUrl, timeAgo } from '../lib/testProgress';
 import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
+import { fetchMistakes, mistakesUrl, MISTAKES_LIMIT } from '../lib/mistakes';
 
 interface QuestionStat {
   correct_streak: number;
@@ -61,6 +62,7 @@ export default function TestDetail() {
   const [deleteModal, setDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [questionStats, setQuestionStats] = useState<Record<number, QuestionStat>>({});
+  const [mistakeCount, setMistakeCount] = useState(0);
   const [progress, setProgress] = useState<TestProgressSummary | null>(null);
   const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
 
@@ -95,6 +97,9 @@ export default function TestDetail() {
             const s = await api.get(`/tests/${id}/question-stats`);
             setQuestionStats(s.data.stats || {});
           } catch { /* stats unavailable */ }
+          try {
+            setMistakeCount((await fetchMistakes(id!)).length);
+          } catch { /* no history */ }
           try {
             const p = await api.get(`/tests/${id}/progress`);
             setProgress(p.data.progress);
@@ -215,6 +220,18 @@ export default function TestDetail() {
                     extra={<ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />}
                   />
                 )}
+                {mistakeCount > 0 && (
+                  <ModeCard
+                    to={mistakesUrl(id!)}
+                    icon={<RotateCcw size={13} />}
+                    title="Частые ошибки"
+                    desc={mistakeCount > MISTAKES_LIMIT
+                      ? `${MISTAKES_LIMIT} вопросов, где вы ошибаетесь чаще всего, по всем вашим попыткам.`
+                      : `${mistakeCount} ${plural(mistakeCount, 'вопрос', 'вопроса', 'вопросов')}, где вы ошибались, по всем вашим попыткам. Трижды подряд верно — вопрос уходит из списка.`}
+                    cta="Повторить ошибки"
+                    badge={Math.min(mistakeCount, MISTAKES_LIMIT)}
+                  />
+                )}
               </div>
             ) : (
               <p className="text-atlas-accent text-sm flex items-center gap-2">
@@ -322,8 +339,8 @@ function StatTile({ label, value, icon, accent }: { label: string; value: string
   );
 }
 
-function ModeCard({ to, title, desc, cta, icon, primary, extra }: {
-  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean; extra?: React.ReactNode;
+function ModeCard({ to, title, desc, cta, icon, primary, extra, badge }: {
+  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean; extra?: React.ReactNode; badge?: number;
 }) {
   return (
     <div
@@ -336,6 +353,11 @@ function ModeCard({ to, title, desc, cta, icon, primary, extra }: {
       <Link to={to} className="flex flex-col flex-1 p-[18px] group">
         <div className={`flex items-center gap-2 text-[15px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink'}`}>
           {icon} {title}
+          {badge != null && (
+            <span className="ml-auto inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full font-mono text-[11px] font-semibold bg-atlas-danger-soft text-atlas-danger">
+              {badge}
+            </span>
+          )}
         </div>
         <p className="text-[13px] text-atlas-ink-3 mt-1.5 mb-4 leading-relaxed">{desc}</p>
         <span className={`mt-auto inline-flex items-center gap-1.5 text-[12.5px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink-2'}`}>

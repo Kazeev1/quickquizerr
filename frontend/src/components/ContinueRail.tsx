@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, GraduationCap, History, PlayCircle, X, Zap } from 'lucide-react';
+import { ArrowRight, GraduationCap, History, PlayCircle, RotateCcw, X, Zap } from 'lucide-react';
 import api from '../api/client';
 import type { TestMode, TestProgressItem } from '../types';
 import { MODE_LABEL, dropAttempt, progressPercent, resumeUrl, timeAgo } from '../lib/testProgress';
@@ -9,6 +9,7 @@ const MODE_ICON: Record<TestMode, JSX.Element> = {
   normal: <PlayCircle size={11} />,
   sprint: <Zap size={11} />,
   exam: <GraduationCap size={11} />,
+  mistakes: <RotateCcw size={11} />,
 };
 
 const COLLAPSED = 3;

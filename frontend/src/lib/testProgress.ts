@@ -18,6 +18,7 @@ export const MODE_LABEL: Record<TestMode, string> = {
   normal: 'Полный тест',
   sprint: 'Быстрый тест',
   exam: 'Экзамен',
+  mistakes: 'Работа над ошибками',
 };
 
 export function resumeUrl(testId: number | string, mode: TestMode) {

@@ -713,7 +713,7 @@ router.get('/:id/export', optionalAuth, (req, res) => {
 });
 
 // Режимы прохождения и размер экзамена (число вопросов выбирает пользователь).
-const TEST_MODES = new Set(['normal', 'sprint', 'exam']);
+const TEST_MODES = new Set(['normal', 'sprint', 'exam', 'mistakes']);
 const EXAM_DEFAULT_COUNT = 30;
 const EXAM_MAX_COUNT = 1000;
 
@@ -781,6 +781,56 @@ router.get('/:id/question-stats', authenticateToken, (req, res) => {
   res.json({ stats: statsMap });
 });
 
+// Вопрос считается выученным, если на него ответили верно столько раз подряд (как в весах быстрого теста).
+const MISTAKES_LEARNED_STREAK = 3;
+
+// GET /api/tests/:id/mistakes — вопросы, где пользователь ошибается чаще всего, по всем его сохранённым попыткам.
+// Пропущенные вопросы (без выбранного ответа) не считаются ни ошибкой, ни ответом.
+router.get('/:id/mistakes', authenticateToken, (req, res) => {
+  const db = getDB();
+  const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+
+  const existing = new Set(
+    db.prepare('SELECT id FROM questions WHERE test_id = ?').all(test.id).map((r) => r.id)
+  );
+  const results = db
+    .prepare('SELECT answers, created_at FROM test_results WHERE user_id = ? AND test_id = ? ORDER BY created_at, id')
+    .all(req.user.id, test.id);
+
+  const byQuestion = new Map();
+  for (const r of results) {
+    let answers;
+    try { answers = JSON.parse(r.answers); } catch { continue; }
+    if (!Array.isArray(answers)) continue;
+    for (const a of answers) {
+      const qid = Number(a && a.question_id);
+      if (!existing.has(qid) || !Array.isArray(a.selected) || a.selected.length === 0) continue;
+      const s = byQuestion.get(qid) || { question_id: qid, wrong: 0, seen: 0, streak: 0, last_wrong_at: null };
+      s.seen += 1;
+      if (a.correct) {
+        s.streak += 1;
+      } else {
+        s.wrong += 1;
+        s.streak = 0;
+        s.last_wrong_at = r.created_at;
+      }
+      byQuestion.set(qid, s);
+    }
+  }
+
+  const mistakes = [...byQuestion.values()]
+    .filter((s) => s.wrong > 0 && s.streak < MISTAKES_LEARNED_STREAK)
+    .map((s) => ({ ...s, rate: s.wrong / s.seen }))
+    .sort((a, b) =>
+      b.wrong - a.wrong ||
+      b.rate - a.rate ||
+      String(b.last_wrong_at).localeCompare(String(a.last_wrong_at))
+    );
+
+  res.json({ mistakes, attempts: results.length });
+});
+
 // POST /api/tests/:id/question-stats/batch — update stats for multiple questions
 router.post('/:id/question-stats/batch', authenticateToken, (req, res) => {
   const { updates } = req.body;
@@ -830,7 +880,7 @@ router.post('/:id/question-stats/batch', authenticateToken, (req, res) => {
   res.json({ message: 'Статистика обновлена' });
 });
 
-const PROGRESS_MODES = ['normal', 'sprint', 'exam'];
+const PROGRESS_MODES = ['normal', 'sprint', 'exam', 'mistakes'];
 const MAX_PROGRESS_BYTES = 256 * 1024;
 
 const isIndexList = (v) => Array.isArray(v) && v.every((x) => Number.isInteger(x) && x >= 0);
