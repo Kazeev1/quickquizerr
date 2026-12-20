@@ -2,13 +2,16 @@ import { useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Clock, ChevronRight, AlertCircle, CheckCircle, XCircle,
-  Lightbulb, Loader2, MessageCircleQuestion, Languages, PencilLine, Check, X,
+  Lightbulb, Loader2, MessageCircleQuestion, Languages, PencilLine, Check, X, CloudOff, History,
 } from 'lucide-react';
 import RichText from '../components/RichText';
 import api from '../api/client';
 import type { Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  type SavedAttempt, loadAttempt, saveAttempt, saveAttemptOnExit, writeLocal, clearLocal,
+} from '../lib/testProgress';
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -72,6 +75,8 @@ export default function TakeTest() {
   const mode = rawMode === 'exam' ? 'exam' : rawMode === 'sprint' ? 'sprint' : 'normal';
   // Только полный тест можно пройти по порядку; быстрый и экзамен всегда выбирают случайные вопросы.
   const keepOrder = mode === 'normal' && params.get('shuffle') === '0';
+  // «Продолжить»: restore the saved attempt instead of starting a new one
+  const resume = params.get('resume') === '1';
 
   const [test, setTest] = useState<Test | null>(null);
   const [questions, setQuestions] = useState<PlayQuestion[]>([]);
@@ -93,6 +98,13 @@ export default function TakeTest() {
   const [editError, setEditError] = useState('');
   const startTime = useRef(Date.now());
   const [elapsed, setElapsed] = useState(0);
+  // Saving the unfinished attempt
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [resumedAt, setResumedAt] = useState<number | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savePromise = useRef<Promise<unknown> | null>(null);
+  const finished = useRef(false);
+  const dirty = useRef(false);
 
   useEffect(() => {
     const timer = setInterval(() => setElapsed(Math.floor((Date.now() - startTime.current) / 1000)), 1000);
@@ -104,6 +116,24 @@ export default function TakeTest() {
       try {
         const { data } = await api.get(`/tests/${id}`);
         setTest(data.test);
+
+        if (resume && user) {
+          const saved = await loadAttempt(user.id, id!);
+          const restored = saved && saved.mode === mode ? restoreAttempt(saved, data.questions) : null;
+          if (restored) {
+            setQuestions(restored.questions);
+            setAnswers(restored.answers);
+            setConfirmed(restored.confirmed);
+            setCurrent(restored.current);
+            startTime.current = Date.now() - saved!.elapsed * 1000;
+            setElapsed(saved!.elapsed);
+            setResumedAt(restored.current);
+            setSaveState('saved');
+            return;
+          }
+          // Nothing to resume (finished on another device or the test changed): start a new attempt.
+        }
+
         let allQs: Question[] = keepOrder ? [...data.questions] : shuffle(data.questions);
 
         if (mode === 'sprint' && user) {
@@ -146,7 +176,69 @@ export default function TakeTest() {
       }
     };
     fetchTest();
-  }, [id, mode, keepOrder]);
+  }, [id, mode, keepOrder, resume]);
+
+  // ---- Saving the attempt ------------------------------------------------------
+  const snapshot = (): SavedAttempt => ({
+    mode,
+    keep_order: keepOrder,
+    questions: questions.map((qq) => ({ id: qq.id, order: qq.order })),
+    answers,
+    confirmed,
+    current,
+    elapsed: Math.floor((Date.now() - startTime.current) / 1000),
+  });
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+
+  const flushSave = () => {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    if (finished.current || !dirty.current) return;
+    dirty.current = false;
+    setSaveState('saving');
+    const p = saveAttempt(id!, snapshotRef.current())
+      .then(() => { if (!finished.current) setSaveState('saved'); })
+      .catch(() => { dirty.current = true; setSaveState('error'); });
+    savePromise.current = p;
+  };
+
+  const hasAnything = Object.keys(answers).length > 0;
+  useEffect(() => {
+    // Nothing is saved until the first answer, so opening a test by mistake keeps the old attempt.
+    if (!user || questions.length === 0 || finished.current || !hasAnything) return;
+    writeLocal(user.id, id!, snapshotRef.current());
+    dirty.current = true;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(flushSave, 800);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answers, confirmed, current, questions]);
+
+  // Leaving the page (closing the tab, going home, phone locking): save right away.
+  useEffect(() => {
+    const onExit = () => {
+      if (finished.current || !dirty.current || !user) return;
+      const snap = snapshotRef.current();
+      writeLocal(user.id, id!, snap);
+      saveAttemptOnExit(id!, snap);
+      dirty.current = false;
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') onExit(); };
+    window.addEventListener('pagehide', onExit);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', onExit);
+      document.removeEventListener('visibilitychange', onVisibility);
+      // Navigating inside the app unmounts the page
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      onExit();
+    };
+  }, [id, user]);
+
+  useEffect(() => {
+    if (resumedAt === null) return;
+    const t = setTimeout(() => setResumedAt(null), 6000);
+    return () => clearTimeout(t);
+  }, [resumedAt]);
 
   const q = questions[current];
   const isMultiple = test?.question_type === 'multiple';
@@ -295,6 +387,10 @@ export default function TakeTest() {
 
   const handleSubmit = async () => {
     setSubmitting(true);
+    // A late progress save must not land after the result and bring the attempt back.
+    finished.current = true;
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    if (savePromise.current) { try { await savePromise.current; } catch { /* ignore */ } }
     const timeTaken = Math.floor((Date.now() - startTime.current) / 1000);
     const resultAnswers = questions.map((q, i) => {
       const sel = answers[i] || [];
@@ -317,8 +413,11 @@ export default function TakeTest() {
       const { data } = await api.post(`/tests/${id}/results`, {
         score, total: questions.length, time_spent: timeTaken, answers: resultAnswers, mode,
       });
+      if (user) clearLocal(user.id, id!);
       navigate(`/tests/${id}/results/${data.id}`);
     } catch {
+      finished.current = false;
+      dirty.current = true;
       setSubmitting(false);
     }
   };
@@ -360,11 +459,26 @@ export default function TakeTest() {
           </div>
           <h1 className="text-[20px] sm:text-[24px] leading-tight text-atlas-ink truncate">{test.title}</h1>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0 rounded-lg px-3 py-1.5 border border-atlas-border bg-atlas-surface metric text-[13px] text-atlas-ink-2">
-          <Clock size={13} className="text-atlas-accent" />
-          {formatTime(elapsed)}
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 border border-atlas-border bg-atlas-surface metric text-[13px] text-atlas-ink-2">
+            <Clock size={13} className="text-atlas-accent" />
+            {formatTime(elapsed)}
+          </div>
+          <SaveIndicator state={saveState} onRetry={flushSave} />
         </div>
       </div>
+
+      {resumedAt !== null && (
+        <div className="resume-toast mb-4 flex items-center gap-2.5 rounded-lg border border-atlas-accent-line bg-atlas-accent-soft px-3.5 py-2.5 text-[13px] text-atlas-ink">
+          <History size={15} className="text-atlas-accent shrink-0" />
+          <span className="flex-1">
+            Продолжаем с <b className="font-semibold">вопроса {resumedAt + 1}</b>. Ответы и время сохранены.
+          </span>
+          <button onClick={() => setResumedAt(null)} className="text-atlas-ink-3 hover:text-atlas-ink p-0.5" aria-label="Скрыть">
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Progress bar */}
       <div className="h-[3px] bg-atlas-surface-3 rounded-full mb-6 overflow-hidden">
@@ -705,4 +819,59 @@ export default function TakeTest() {
       </div>
     </div>
   );
+}
+
+function SaveIndicator({ state, onRetry }: { state: 'idle' | 'saving' | 'saved' | 'error'; onRetry: () => void }) {
+  if (state === 'idle') return null;
+  if (state === 'error') {
+    return (
+      <button onClick={onRetry} className="inline-flex items-center gap-1 text-[11px] text-atlas-danger hover:underline" title="Повторить сохранение">
+        <CloudOff size={11} /> Не сохранено · повторить
+      </button>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] text-atlas-ink-3" aria-live="polite">
+      {state === 'saving'
+        ? <><Loader2 size={11} className="animate-spin" /> Сохраняю…</>
+        : <><Check size={11} className="text-atlas-success" /> Прогресс сохранён</>}
+    </span>
+  );
+}
+
+/**
+ * Rebuilds the saved attempt from the test's current questions.
+ * Questions deleted since then are dropped; a question whose options changed gets a new order
+ * and loses its answer. Returns null if nothing usable is left.
+ */
+function restoreAttempt(saved: SavedAttempt, all: Question[]) {
+  const byId = new Map(all.map((q) => [q.id, q]));
+  const questions: PlayQuestion[] = [];
+  const answers: Record<number, number[]> = {};
+  const confirmed: Record<number, boolean> = {};
+  let current = 0;
+
+  saved.questions.forEach((sq, oldIdx) => {
+    const q = byId.get(sq.id);
+    if (!q) return;
+    const n = q.options.length;
+    const valid = sq.order.length === n && new Set(sq.order).size === n && sq.order.every((i) => i >= 0 && i < n);
+    const order = valid ? sq.order : shuffle(q.options.map((_, i) => i));
+    const idx = questions.length;
+    questions.push({
+      ...q,
+      options: order.map((i) => q.options[i]),
+      correct_answers: q.correct_answers.map((ca) => order.indexOf(ca)),
+      order,
+    });
+    const ans = saved.answers[oldIdx];
+    if (valid && ans && ans.every((a) => a >= 0 && a < n)) {
+      answers[idx] = ans;
+      if (saved.confirmed[oldIdx]) confirmed[idx] = true;
+    }
+    if (oldIdx <= saved.current) current = idx;
+  });
+
+  if (questions.length === 0) return null;
+  return { questions, answers, confirmed, current };
 }

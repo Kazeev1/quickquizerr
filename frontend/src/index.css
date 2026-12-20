@@ -462,3 +462,64 @@ button.result-toggle:hover { border-color: var(--border-strong); background: var
 }
 .rich-text .rich-math-block .katex-display { margin: 0; }
 .rich-text .rich-math-plain { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ── Незаконченные тесты: «Продолжить» ─────────────────── */
+.continue-card {
+  position: relative; display: flex; flex-direction: column; gap: 14px;
+  padding: 16px 16px 14px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  transition: border-color .18s, background-color .18s, transform .18s;
+  animation: up-row-in .35s ease-out backwards;
+}
+.continue-card:hover { border-color: var(--accent-line); background: var(--bg-elev); transform: translateY(-1px); }
+.continue-ring { transform: rotate(-90deg); }
+.continue-ring circle { fill: none; stroke-width: 4; }
+.continue-ring .track { stroke: var(--surface-3); }
+.continue-ring .arc { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .6s ease-out; }
+.continue-cta {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 14px;
+  border-radius: 9999px; font-size: 12.5px; font-weight: 600;
+  background: var(--accent); color: var(--accent-ink);
+  transition: background-color .15s;
+}
+.continue-card:hover .continue-cta { background: var(--accent-2); }
+.continue-cta svg { transition: transform .18s; }
+.continue-card:hover .continue-cta svg { transform: translateX(2px); }
+.continue-x {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: 9999px; color: var(--ink-3); transition: color .15s, background-color .15s;
+}
+.continue-x:hover { color: var(--danger); background: var(--danger-soft); }
+.continue-x:focus-visible, .continue-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Mobile: one row that scrolls sideways with snapping */
+.continue-track {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+@media (max-width: 639px) {
+  .continue-track {
+    grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 84%;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    margin: 0 -18px; padding: 2px 18px 4px; scroll-padding: 0 18px;
+  }
+  .continue-track::-webkit-scrollbar { display: none; }
+  .continue-track > * { scroll-snap-align: start; }
+}
+
+/* Card in the catalog: «Продолжить» chip + progress hairline on top */
+.progress-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px 0 8px;
+  border-radius: 9999px; font-size: 11.5px; font-weight: 600;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line);
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+.progress-chip:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.progress-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.progress-hairline { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--surface-3); }
+.progress-hairline > span { display: block; height: 100%; background: var(--accent); border-radius: 0 3px 3px 0; }
+
+.resume-toast { animation: up-fade-in .35s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .continue-card, .resume-toast { animation: none; }
+  .continue-card:hover { transform: none; }
+}

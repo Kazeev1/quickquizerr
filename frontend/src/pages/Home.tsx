@@ -7,6 +7,7 @@ import TestCard from '../components/TestCard';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import { useFavoriteToggle } from '../hooks/useFavoriteToggle';
+import ContinueRail from '../components/ContinueRail';
 
 interface PatchNote {
   id: number;
@@ -175,6 +176,7 @@ export default function Home() {
     <div className="screen-in">
       <Hero loggedIn={!!user} />
       <PatchNotesRail />
+      {user && <ContinueRail userId={user.id} />}
 
       <section className="container-atlas mt-14">
         <div className="flex justify-between items-end mb-[18px] flex-wrap gap-2.5">

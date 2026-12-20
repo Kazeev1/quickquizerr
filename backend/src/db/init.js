@@ -172,6 +172,23 @@ function initDB() {
       FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_test_favorites_test ON test_favorites(test_id);
+
+    -- Unfinished attempt, one per user and test: the exact questions, option order and answers,
+    -- so the attempt can be resumed on any device. Removed when the test is finished.
+    CREATE TABLE IF NOT EXISTS test_progress (
+      user_id INTEGER NOT NULL,
+      test_id INTEGER NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'normal',
+      answered INTEGER NOT NULL DEFAULT 0,
+      total INTEGER NOT NULL DEFAULT 0,
+      current_idx INTEGER NOT NULL DEFAULT 0,
+      data TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, test_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_test_progress_test ON test_progress(test_id);
   `);
 
   // Migrate existing DB: add email verification columns if not present
