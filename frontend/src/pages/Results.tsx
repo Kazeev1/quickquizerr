@@ -261,7 +261,7 @@ export default function Results() {
       )}
 
       <div className="mt-8 flex gap-2.5 justify-center flex-wrap">
-        <Link to={`/tests/${id}/take?mode=${result.mode}`} className="btn-primary btn-lg">
+        <Link to={`/tests/${id}/take?mode=${result.mode}${result.mode === 'exam' ? `&count=${result.total}` : ''}`} className="btn-primary btn-lg">
           Пройти ещё раз <ArrowRight size={14} />
         </Link>
         <Link to={`/tests/${id}`} className="btn-secondary btn-lg">Назад к тесту</Link>
