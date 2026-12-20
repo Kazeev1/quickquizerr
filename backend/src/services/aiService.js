@@ -337,15 +337,26 @@ async function explainQuestion(text, options, correctAnswers) {
   return response.choices[0].message.content.trim();
 }
 
-// «Задайте вопрос по теме»: полноценно объясняет тему. Правильный ответ модели
-// известен (чтобы объяснения были точными), но по умолчанию она его не называет:
-// пишет только если студент сам прямо попросит.
-async function askAboutQuestion(questionText, options, correctAnswers, userQuestion) {
+// «Задайте вопрос по теме»: чат по вопросу теста. Правильный ответ модели известен
+// (чтобы объяснения были точными), но по умолчанию она его не называет: пишет только
+// если студент сам прямо попросит. history — прошлые сообщения этого чата
+// [{ role: 'user' | 'assistant', content }], чтобы модель видела контекст.
+const ASK_HISTORY_MESSAGES = 18;   // последние 9 пар вопрос-ответ
+const ASK_HISTORY_CHARS = 2000;    // каждое сообщение истории обрезается до этой длины
+
+async function askAboutQuestion(questionText, options, correctAnswers, userQuestion, history = []) {
   if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY not configured');
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const correct = Array.isArray(correctAnswers) && correctAnswers.length
     ? correctAnswers.map((i) => `"${options[i]}"`).join(', ')
     : null;
+
+  const context =
+    `Test question context:\n${questionText}\n\nOptions:\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}` +
+    (correct ? `\nCorrect answer: ${correct}` : '');
+  const past = (Array.isArray(history) ? history : [])
+    .slice(-ASK_HISTORY_MESSAGES)
+    .map((m) => ({ role: m.role, content: String(m.content).slice(0, ASK_HISTORY_CHARS) }));
 
   const response = await client.chat.completions.create({
     model: MODEL_LUNA,
@@ -353,16 +364,16 @@ async function askAboutQuestion(questionText, options, correctAnswers, userQuest
       {
         role: 'system',
         content:
-          'You are a helpful teacher answering student questions about test material. Provide clear, concise answers (2-5 sentences). ' +
+          'You are a helpful teacher chatting with a student about one test question. Provide clear, concise answers (2-5 sentences). ' +
           'By default, do not state which option is the correct answer: just explain what the student asked about. ' +
           'Only if the student explicitly asks for the correct answer, tell it. ' +
+          'Use the earlier messages of this chat as context for follow-up questions. ' +
           'Reply in the same language as the student question. ' +
-          FORMAT_RULES,
+          FORMAT_RULES +
+          '\n\n' + context,
       },
-      {
-        role: 'user',
-        content: `Test question context:\n${questionText}\n\nOptions:\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}${correct ? `\nCorrect answer: ${correct}` : ''}\n\nStudent question: ${userQuestion}`,
-      },
+      ...past,
+      { role: 'user', content: userQuestion },
     ],
     max_completion_tokens: 500,
   });

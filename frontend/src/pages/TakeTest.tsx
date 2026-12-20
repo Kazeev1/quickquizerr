@@ -2,9 +2,10 @@ import { useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Clock, ChevronRight, AlertCircle, CheckCircle, XCircle,
-  Lightbulb, Loader2, MessageCircleQuestion, Languages, PencilLine, Check, X, CloudOff, History,
+  Lightbulb, Loader2, Languages, PencilLine, Check, X, CloudOff, History,
 } from 'lucide-react';
 import RichText from '../components/RichText';
+import AskChat, { type ChatState, EMPTY_CHAT } from '../components/AskChat';
 import { EXAM_DEFAULT } from '../components/ExamCountPicker';
 import api from '../api/client';
 import type { Test, Question } from '../types';
@@ -61,13 +62,6 @@ type TranslationLang = 'RU' | 'KZ' | 'EN';
 // Вопрос в прохождении: варианты перемешаны, order[i] — исходный индекс i-го показанного варианта.
 type PlayQuestion = Question & { order: number[] };
 
-interface AskState {
-  open: boolean;
-  input: string;
-  loading: boolean;
-  response: string | null;
-}
-
 export default function TakeTest() {
   const { id } = useParams<{ id: string }>();
   const [params] = useSearchParams();
@@ -96,7 +90,8 @@ export default function TakeTest() {
   const [translations, setTranslations] = useState<Record<number, Partial<Record<TranslationLang, string>>>>({});
   const [transLoading, setTransLoading] = useState<Record<number, TranslationLang | null>>({});
   const [activeLang, setActiveLang] = useState<Record<number, 'original' | TranslationLang>>({});
-  const [askStates, setAskStates] = useState<Record<number, AskState>>({});
+  // «Задайте вопрос по теме»: chats by question id (kept ones come from the server, see AskChat)
+  const [chats, setChats] = useState<Record<number, ChatState>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -252,6 +247,27 @@ export default function TakeTest() {
     };
   }, [id, user]);
 
+  // Chats about questions of this test that the server still keeps (3+ questions, 4 hours).
+  useEffect(() => {
+    if (!user || mode === 'exam' || !id) return;
+    let cancelled = false;
+    api.get('/ai/chats', { params: { test_id: id } })
+      .then(({ data }) => {
+        if (cancelled || !Array.isArray(data.chats)) return;
+        setChats((prev) => {
+          const next = { ...prev };
+          for (const c of data.chats) {
+            // A chat already going on this page wins over the stored copy.
+            if (next[c.question_id]?.messages.length) continue;
+            next[c.question_id] = { messages: c.messages, expiresAt: c.expires_at };
+          }
+          return next;
+        });
+      })
+      .catch(() => { /* chats are optional */ });
+    return () => { cancelled = true; };
+  }, [id, user, mode]);
+
   useEffect(() => {
     if (resumedAt === null) return;
     const t = setTimeout(() => setResumedAt(null), 6000);
@@ -374,35 +390,6 @@ export default function TakeTest() {
     return translations[idx]?.[lang as TranslationLang] || explanations[idx] || '';
   };
 
-  const openAsk = (idx: number) => {
-    setAskStates((s) => ({
-      ...s,
-      [idx]: s[idx] ? { ...s[idx], open: true } : { open: true, input: '', loading: false, response: null },
-    }));
-  };
-
-  const submitAsk = async (idx: number) => {
-    const state = askStates[idx];
-    if (!state || !state.input.trim() || state.loading) return;
-
-    const question = questions[idx];
-    setAskStates((s) => ({ ...s, [idx]: { ...s[idx], loading: true } }));
-    try {
-      const { data } = await api.post('/ai/ask', {
-        text: question.text,
-        options: question.options,
-        correct_answers: question.correct_answers,
-        user_question: state.input.trim(),
-      });
-      setAskStates((s) => ({ ...s, [idx]: { ...s[idx], loading: false, response: data.answer } }));
-    } catch {
-      setAskStates((s) => ({
-        ...s,
-        [idx]: { ...s[idx], loading: false, response: 'Не удалось получить ответ. Попробуйте позже.' },
-      }));
-    }
-  };
-
   const handleSubmit = async () => {
     setSubmitting(true);
     // A late progress save must not land after the result and bring the attempt back.
@@ -461,7 +448,6 @@ export default function TakeTest() {
   const progress = ((current + 1) / questions.length) * 100;
   const answeredCount = Object.keys(answers).length;
   const currentIsCorrect = isConfirmed && isAnswerCorrect(selected, q.correct_answers);
-  const currentAsk = askStates[current];
   const explanationText = getDisplayedExplanation(current);
   const currentActiveLang = activeLang[current] || 'original';
   const currentTransLoading = transLoading[current];
@@ -621,58 +607,16 @@ export default function TakeTest() {
           )
         )}
 
-        {/* Ask question button — available before confirmation, not in exam mode */}
+        {/* Chat with the AI about the question — available before confirmation, not in exam mode */}
         {mode !== 'exam' && (
           <div className="mt-4">
-            {!currentAsk?.open ? (
-              <button
-                onClick={() => openAsk(current)}
-                className="flex items-center gap-1.5 text-sm text-atlas-ink-3 hover:text-atlas-accent-2 transition-colors"
-              >
-                <MessageCircleQuestion size={15} />
-                Задать вопрос
-              </button>
-            ) : (
-              <div className="bg-atlas-bg-elev border border-atlas-border rounded-lg p-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-atlas-ink-2 mb-2">
-                  <MessageCircleQuestion size={13} />
-                  Задайте вопрос по теме
-                </div>
-                {!currentAsk.response ? (
-                  <div className="flex gap-2">
-                    <input
-                      className="input flex-1 text-sm py-1.5"
-                      placeholder="Ваш вопрос..."
-                      value={currentAsk.input}
-                      onChange={(e) =>
-                        setAskStates((s) => ({ ...s, [current]: { ...s[current], input: e.target.value } }))
-                      }
-                      onKeyDown={(e) => { if (e.key === 'Enter') submitAsk(current); }}
-                      disabled={currentAsk.loading}
-                    />
-                    <button
-                      onClick={() => submitAsk(current)}
-                      disabled={currentAsk.loading || !currentAsk.input.trim()}
-                      className="btn-primary btn-sm shrink-0"
-                    >
-                      {currentAsk.loading ? <Loader2 size={14} className="animate-spin" /> : 'Отправить'}
-                    </button>
-                  </div>
-                ) : (
-                  <div>
-                    <RichText text={currentAsk.response} className="text-sm text-atlas-ink-2 leading-relaxed" />
-                    <button
-                      onClick={() =>
-                        setAskStates((s) => ({ ...s, [current]: { open: true, input: '', loading: false, response: null } }))
-                      }
-                      className="text-xs text-atlas-accent hover:text-atlas-accent-2 mt-2"
-                    >
-                      Задать ещё вопрос
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+            <AskChat
+              key={q.id}
+              question={q}
+              signedIn={!!user}
+              chat={chats[q.id] || EMPTY_CHAT}
+              onChange={(update) => setChats((c) => ({ ...c, [q.id]: update(c[q.id] || EMPTY_CHAT) }))}
+            />
           </div>
         )}
 
