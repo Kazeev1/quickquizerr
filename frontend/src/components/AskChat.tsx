@@ -122,9 +122,7 @@ export default function AskChat({ question, chat, onChange, signedIn }: Props) {
     ? `Лимит: ${CHAT_USER_LIMIT} вопросов в одном чате. Удалите историю, чтобы начать заново.`
     : chat.expiresAt
       ? `Чат сохранён до ${timeFmt.format(new Date(chat.expiresAt))}`
-      : signedIn && asked > 0
-        ? `С ${CHAT_SAVE_FROM}-го вопроса чат сохранится на ${CHAT_TTL_HOURS} часа`
-        : null;
+      : null;
 
   return (
     <div className="ask-chat bg-atlas-bg-elev border border-atlas-border rounded-lg">
