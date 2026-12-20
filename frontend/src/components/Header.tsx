@@ -6,7 +6,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import Logo from './Logo';
 
 const navCls = ({ isActive }: { isActive: boolean }) =>
-  `relative px-2.5 py-1.5 text-[12.5px] font-medium rounded-md transition-colors ${
+  `relative whitespace-nowrap px-2.5 py-1.5 text-[12.5px] font-medium rounded-md transition-colors ${
     isActive
       ? 'text-atlas-ink after:absolute after:left-2.5 after:right-2.5 after:-bottom-[13px] after:h-px after:bg-atlas-accent'
       : 'text-atlas-ink-3 hover:text-atlas-ink'
@@ -52,12 +52,15 @@ export default function Header() {
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden md:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1">
           <NavLink to="/" end className={navCls}>Каталог</NavLink>
           {user && <NavLink to="/favorites" className={navCls}>Избранное</NavLink>}
           {user && <NavLink to="/progress" className={navCls}>Прогресс</NavLink>}
           <NavLink to="/practice" className={navCls}>Практика</NavLink>
-          {user && <NavLink to="/compare" className={navCls}>Сравнить</NavLink>}
+          {user && <NavLink to="/compare" className={navCls} title="Сравнить файлы или тесты">
+            <span className="xl:hidden">Сравнить</span>
+            <span className="hidden xl:inline">Сравнить файлы или тесты</span>
+          </NavLink>}
           {user?.role === 'admin' && <NavLink to="/admin" className={navCls}>Админ</NavLink>}
 
           <span className="w-px h-5 bg-atlas-border mx-2.5" />
@@ -80,7 +83,7 @@ export default function Header() {
         </nav>
 
         {/* Mobile */}
-        <div className="flex items-center gap-1 md:hidden">
+        <div className="flex items-center gap-1 lg:hidden">
           {themeBtn}
           <button onClick={() => setMobileOpen(!mobileOpen)} className="btn-ghost p-[7px]" aria-label="Меню">
             {mobileOpen ? <X size={18} /> : <Menu size={18} />}
@@ -89,7 +92,7 @@ export default function Header() {
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-atlas-border bg-atlas-surface px-[18px] py-3.5 flex flex-col gap-1.5">
+        <div className="lg:hidden border-t border-atlas-border bg-atlas-surface px-[18px] py-3.5 flex flex-col gap-1.5">
           {user && (
             <div className="flex items-center gap-2 px-3 py-2 text-sm text-atlas-ink-2">
               <Initials name={user.username} />
@@ -100,7 +103,7 @@ export default function Header() {
           {user && <Link to="/favorites" onClick={close} className={mobileLink}>Избранные тесты</Link>}
           {user && <Link to="/progress" onClick={close} className={mobileLink}>Мой прогресс</Link>}
           <Link to="/practice" onClick={close} className={mobileLink}>Практические задания</Link>
-          {user && <Link to="/compare" onClick={close} className={mobileLink}>Сравнить файлы</Link>}
+          {user && <Link to="/compare" onClick={close} className={mobileLink}>Сравнить файлы или тесты</Link>}
           {user?.role === 'admin' && <Link to="/admin" onClick={close} className={mobileLink}>Админ-панель</Link>}
           <div className="divider my-1.5" />
           <Link to="/create" onClick={close} className="btn-primary justify-center w-full">
