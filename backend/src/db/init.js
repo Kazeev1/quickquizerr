@@ -241,6 +241,23 @@ function initDB() {
     );
   `);
 
+  // «Задайте вопрос по теме»: chat with the AI about one question, one per user and question.
+  // Kept only once the user asked 3+ times; removed 4 hours after the last message (see routes/ai.js).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_chats (
+      user_id INTEGER NOT NULL,
+      question_id INTEGER NOT NULL,
+      messages TEXT NOT NULL,
+      user_count INTEGER NOT NULL DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL,
+      PRIMARY KEY (user_id, question_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_chats_expires ON ai_chats(expires_at);
+  `);
+
   // Migrate existing DB: add email verification columns if not present
   try { db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_token TEXT'); } catch {}
