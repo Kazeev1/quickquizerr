@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Clock, Flame,
+  Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, Clock, Flame,
   ListChecks, Target, Trophy, TrendingUp, Zap, GraduationCap, BookOpen, RotateCcw,
+  Filter, Search, Check, X, ChevronDown, ArrowUpDown,
 } from 'lucide-react';
 import api from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -51,6 +52,17 @@ const MODES: { key: Mode; label: string; Icon: typeof BookOpen; hint: string }[]
 ];
 
 const DAY = 86400000;
+
+type TestSort = 'avg' | 'attempts' | 'recent';
+const TEST_SORTS: { key: TestSort; label: string }[] = [
+  { key: 'recent', label: 'Недавние' },
+  { key: 'attempts', label: 'Попытки' },
+  { key: 'avg', label: 'Средний' },
+];
+
+/** Stable key for a test in the attempt list (deleted tests have no id). */
+const testKey = (r: { test_id: number | null; test_title: string }) =>
+  r.test_id != null ? String(r.test_id) : `x${r.test_title}`;
 
 function plural(n: number, one: string, few: string, many: string) {
   const m10 = n % 10;
@@ -132,6 +144,43 @@ export default function Progress() {
     if (attempts && attempts.length && !attempts.some((a) => Date.now() - a.date.getTime() < 30 * DAY)) return 'all';
     return '30';
   }, [rawRange, attempts]);
+  const selected = useMemo(() => (params.get('tests') || '').split(',').filter(Boolean), [params]);
+  const setSelected = (keys: string[]) => {
+    const p = new URLSearchParams(params);
+    if (keys.length) p.set('tests', keys.join(','));
+    else p.delete('tests');
+    setParams(p, { replace: true });
+    setHistoryLimit(10);
+  };
+  const rawSort = params.get('sort') as TestSort | null;
+  const testSort: TestSort = rawSort && TEST_SORTS.some((x) => x.key === rawSort) ? rawSort : 'recent';
+  const setTestSort = (v: TestSort) => {
+    const p = new URLSearchParams(params);
+    p.set('sort', v);
+    setParams(p, { replace: true });
+  };
+
+  // Every test that has attempts, for the picker (newest activity first).
+  const allTests = useMemo(() => {
+    const m = new Map<string, { key: string; title: string; count: number; last: number }>();
+    for (const a of attempts || []) {
+      const k = testKey(a);
+      const e = m.get(k) ?? { key: k, title: a.test_title, count: 0, last: 0 };
+      e.count++;
+      e.last = Math.max(e.last, a.date.getTime());
+      m.set(k, e);
+    }
+    return [...m.values()].sort((a, b) => b.last - a.last);
+  }, [attempts]);
+
+  // Attempts limited to the picked tests; every block of the page is built from these.
+  const scoped = useMemo(() => {
+    if (!attempts) return null;
+    if (!selected.length) return attempts;
+    const set = new Set(selected);
+    return attempts.filter((a) => set.has(testKey(a)));
+  }, [attempts, selected]);
+
   const setRange = (r: Range) => {
     const p = new URLSearchParams(params);
     p.set('range', r);
@@ -140,6 +189,7 @@ export default function Progress() {
   };
 
   const view = useMemo(() => {
+    const attempts = scoped;
     if (!attempts) return null;
     const now = Date.now();
     const days = range === 'all' ? null : Number(range);
@@ -170,10 +220,10 @@ export default function Progress() {
       };
     });
 
-    const testMap = new Map<string, { id: number | null; title: string; available: boolean; rows: Row[] }>();
+    const testMap = new Map<string, { key: string; id: number | null; title: string; available: boolean; rows: Row[] }>();
     for (const r of rows) {
       const k = String(r.test_id ?? `x${r.test_title}`);
-      if (!testMap.has(k)) testMap.set(k, { id: r.test_id, title: r.test_title, available: r.test_available, rows: [] });
+      if (!testMap.has(k)) testMap.set(k, { key: testKey(r), id: r.test_id, title: r.test_title, available: r.test_available, rows: [] });
       testMap.get(k)!.rows.push(r);
     }
     const tests = [...testMap.values()].map((t) => {
@@ -186,6 +236,7 @@ export default function Progress() {
         best: t.rows.reduce((b, r) => Math.max(b, r.pct), 0),
         last: last.pct,
         trend: t.rows.length > 1 ? last.pct - first.pct : 0,
+        lastAt: last.date.getTime(),
       };
     });
     const weak = tests.filter((t) => t.avg < 75).sort((a, b) => a.avg - b.avg || b.attempts - a.attempts).slice(0, 5);
@@ -206,8 +257,19 @@ export default function Progress() {
       weak,
       strong,
       testsCount: tests.length,
+      tests,
     };
-  }, [attempts, range]);
+  }, [scoped, range]);
+
+  const sortedTests = useMemo(() => {
+    if (!view) return [];
+    const list = [...view.tests];
+    if (testSort === 'avg') list.sort((a, b) => b.avg - a.avg || b.attempts - a.attempts);
+    else if (testSort === 'attempts') list.sort((a, b) => b.attempts - a.attempts || b.lastAt - a.lastAt);
+    else list.sort((a, b) => b.lastAt - a.lastAt);
+    return list;
+  }, [view, testSort]);
+  const [testsLimit, setTestsLimit] = useState(6);
 
   if (error) {
     return (
@@ -216,7 +278,7 @@ export default function Progress() {
       </div>
     );
   }
-  if (!attempts || !view) {
+  if (!attempts || !view || !scoped) {
     return <div className="flex-1 flex items-center justify-center py-24"><LoadingSpinner /></div>;
   }
 
@@ -224,6 +286,9 @@ export default function Progress() {
 
   const rangeLabel = RANGES.find((r) => r.key === range)!.label.toLowerCase();
   const history = [...view.rows].reverse();
+  const selectedIds = new Set(selected.filter((k) => !k.startsWith('x')).map(Number));
+  const hardShown = selected.length ? hard.filter((q) => selectedIds.has(q.test_id)) : hard;
+  const titleOf = (k: string) => allTests.find((t) => t.key === k)?.title ?? 'Тест';
 
   return (
     <div className="screen-in container-atlas pt-9 pb-14">
@@ -235,9 +300,12 @@ export default function Progress() {
         <div>
           <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-2">Прогресс</h1>
           <p className="text-[14px] leading-[1.6] text-atlas-ink-2 m-0">
-            {attempts.length} {plural(attempts.length, 'попытка', 'попытки', 'попыток')} за всё время · результаты, динамика и слабые места
+            {scoped.length} {plural(scoped.length, 'попытка', 'попытки', 'попыток')} за всё время
+            {selected.length ? ` по ${selected.length > 1 ? 'выбранным тестам' : 'выбранному тесту'}` : ''} · результаты, динамика и слабые места
           </p>
         </div>
+        <div className="flex items-center gap-2 flex-wrap">
+        <TestFilter tests={allTests} selected={selected} onChange={setSelected} />
         <div className="seg" role="tablist" aria-label="Период">
           {RANGES.map((r) => (
             <button
@@ -252,7 +320,21 @@ export default function Progress() {
             </button>
           ))}
         </div>
+        </div>
       </div>
+
+      {selected.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap -mt-3 mb-5">
+          <span className="text-[12.5px] text-atlas-ink-2">Только по тестам:</span>
+          {selected.map((k) => (
+            <button key={k} onClick={() => setSelected(selected.filter((x) => x !== k))} className="progress-filter-chip" title="Убрать из фильтра">
+              <span className="truncate max-w-[220px]">{titleOf(k)}</span>
+              <X size={12} className="shrink-0" />
+            </button>
+          ))}
+          <button onClick={() => setSelected([])} className="text-[12.5px] text-atlas-accent hover:underline">Сбросить</button>
+        </div>
+      )}
 
       {/* Stat tiles */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-2.5">
@@ -283,7 +365,9 @@ export default function Progress() {
 
       {view.count === 0 ? (
         <div className="result-panel text-center py-12 mb-2.5">
-          <p className="text-[14px] text-atlas-ink-2 m-0 mb-4">За {rangeLabel} попыток не было.</p>
+          <p className="text-[14px] text-atlas-ink-2 m-0 mb-4">
+            За {rangeLabel} попыток{selected.length ? ` по ${selected.length > 1 ? 'выбранным тестам' : 'этому тесту'}` : ''} не было.
+          </p>
           <button onClick={() => setRange('all')} className="btn-secondary btn-sm">Показать всё время</button>
         </div>
       ) : (
@@ -300,8 +384,8 @@ export default function Progress() {
 
           <div className="grid gap-2.5 lg:grid-cols-[1.35fr_1fr] mb-2.5">
             <section className="result-panel up-fade-in" style={{ animationDelay: '180ms' }}>
-              <PanelHead icon={BarChart3} title="Активность" hint={view.days && view.days <= 30 ? 'Попыток в день' : 'Попыток в неделю'} />
-              <ActivityChart rows={view.rows} days={view.days} />
+              <PanelHead icon={CalendarDays} title="Активность" hint="Попыток в день — чем ярче квадрат, тем больше" />
+              <ActivityGrid all={scoped} days={view.days} />
             </section>
             <section className="result-panel up-fade-in" style={{ animationDelay: '220ms' }}>
               <PanelHead icon={ListChecks} title="По режимам" hint="Средний и лучший результат" />
@@ -334,11 +418,11 @@ export default function Progress() {
             </section>
             <section className="result-panel up-fade-in" style={{ animationDelay: '300ms' }}>
               <PanelHead icon={Target} title="Трудные вопросы" hint="В последний раз ответили неверно, больше всего ошибок подряд" />
-              {hard.length === 0 ? (
+              {hardShown.length === 0 ? (
                 <p className="text-[13px] text-atlas-ink-2 m-0 py-3">Трудных вопросов нет: на всё, что встречалось, последний ответ был верным.</p>
               ) : (
                 <ul className="flex flex-col m-0 p-0 list-none">
-                  {hard.map((q) => (
+                  {hardShown.map((q) => (
                     <li key={q.question_id} className="py-2.5 border-t border-atlas-border first:border-t-0">
                       <Link to={`/tests/${q.test_id}`} className="group block">
                         <span className="block text-[13px] leading-[1.45] text-atlas-ink line-clamp-2 group-hover:text-atlas-accent transition-colors">
@@ -357,6 +441,44 @@ export default function Progress() {
               )}
             </section>
           </div>
+
+          {/* All tests, sortable */}
+          {view.tests.length > 1 && (
+            <section className="mb-7 up-fade-in" style={{ animationDelay: '320ms' }}>
+              <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                <h2 className="text-[20px] sm:text-[24px] text-atlas-ink m-0">Тесты</h2>
+                <div className="flex items-center gap-2">
+                  <ArrowUpDown size={13} className="text-atlas-ink-2" aria-hidden />
+                  <div className="seg" role="tablist" aria-label="Сортировка тестов">
+                    {TEST_SORTS.map((o) => (
+                      <button
+                        key={o.key} role="tab" aria-selected={testSort === o.key}
+                        onClick={() => setTestSort(o.key)}
+                        className={`seg-btn ${testSort === o.key ? 'is-active' : ''}`}
+                      >{o.label}</button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="result-panel py-1.5">
+                <ul className="flex flex-col m-0 p-0 list-none">
+                  {sortedTests.slice(0, testsLimit).map((t) => (
+                    <TestRow
+                      key={t.key} t={t}
+                      onOnly={() => setSelected([t.key])}
+                    />
+                  ))}
+                </ul>
+              </div>
+              {sortedTests.length > testsLimit && (
+                <div className="flex justify-center mt-4">
+                  <button onClick={() => setTestsLimit((l) => l + 20)} className="btn-secondary btn-sm">
+                    Показать ещё {Math.min(20, sortedTests.length - testsLimit)}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
 
           {/* History */}
           <section className="up-fade-in" style={{ animationDelay: '340ms' }}>
@@ -472,7 +594,10 @@ function ModeRow({ label, Icon, hint, count, avg: a, best }: {
   );
 }
 
-function TestRow({ t }: { t: { id: number | null; title: string; available: boolean; attempts: number; avg: number; last: number; trend: number } }) {
+function TestRow({ t, onOnly }: {
+  t: { id: number | null; title: string; available: boolean; attempts: number; avg: number; last: number; trend: number; lastAt?: number };
+  onOnly?: () => void;
+}) {
   const g = grade(t.avg);
   const inner = (
     <>
@@ -484,6 +609,7 @@ function TestRow({ t }: { t: { id: number | null; title: string; available: bool
       <div className="flex items-center justify-between gap-3 mt-1.5 text-[11.5px] text-atlas-ink-2">
         <span>
           {t.attempts} {plural(t.attempts, 'попытка', 'попытки', 'попыток')} · последняя {t.last}%
+          {onOnly && t.lastAt ? ` · ${fmtDay.format(new Date(t.lastAt))}` : ''}
         </span>
         {t.attempts > 1 && t.trend !== 0 && (
           <span className="inline-flex items-center gap-0.5 metric" style={{ color: t.trend > 0 ? 'var(--success)' : 'var(--danger)' }}>
@@ -495,8 +621,15 @@ function TestRow({ t }: { t: { id: number | null; title: string; available: bool
     </>
   );
   return (
-    <li className="py-2.5 border-t border-atlas-border first:border-t-0">
-      {t.available && t.id ? <Link to={`/tests/${t.id}`} className="group block">{inner}</Link> : <div>{inner}</div>}
+    <li className="py-2.5 border-t border-atlas-border first:border-t-0 flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        {t.available && t.id ? <Link to={`/tests/${t.id}`} className="group block">{inner}</Link> : <div>{inner}</div>}
+      </div>
+      {onOnly && (
+        <button onClick={onOnly} className="progress-only-btn" title="Показать статистику только по этому тесту" aria-label={`Статистика только по тесту «${t.title}»`}>
+          <Filter size={14} />
+        </button>
+      )}
     </li>
   );
 }
@@ -676,101 +809,236 @@ function ChartTip({ x, y, width, children }: { x: number; y: number; width: numb
   );
 }
 
-function ActivityChart({ rows, days }: { rows: Row[]; days: number | null }) {
+const fmtLongDay = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
+const fmtMonth = new Intl.DateTimeFormat('ru-RU', { month: 'short' });
+const WEEKDAYS = ['Пн', '', 'Ср', '', 'Пт', '', ''];
+
+function mondayOf(d: Date) {
+  const s = startOfDay(d);
+  return new Date(s.getFullYear(), s.getMonth(), s.getDate() - ((s.getDay() + 6) % 7));
+}
+
+/**
+ * GitHub-style contribution grid: one column per week (Mon→Sun), colour by attempts per day.
+ * The selected period is drawn at full strength; when it is shorter than what fits,
+ * earlier weeks fill the width but are dimmed. Scrolls horizontally when it doesn't fit,
+ * starting at today.
+ */
+function ActivityGrid({ all, days }: { all: Row[]; days: number | null }) {
   const [ref, width] = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
-  const height = 200;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<{ col: number; row: number } | null>(null);
+  const [scrollX, setScrollX] = useState(0);
+  const LABEL = 26;
+  const GAP = 3;
+  const MONTH_H = 18;
 
-  const buckets = useMemo(() => {
-    const today = startOfDay(new Date());
-    if (days && days <= 30) {
-      return Array.from({ length: days }, (_, k) => {
-        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - k));
-        const list = rows.filter((r) => dayKey(r.date) === dayKey(d));
-        return { start: d, end: d, count: list.length, avg: avg(list.map((r) => r.pct)) };
-      });
+  const today = startOfDay(new Date());
+  const todayKey = dayKey(today);
+  const rangeStart = days
+    ? new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1))
+    : startOfDay(all[0]?.date ?? today);
+
+  const byDay = useMemo(() => {
+    const m = new Map<string, { count: number; sum: number }>();
+    for (const r of all) {
+      const k = dayKey(r.date);
+      const e = m.get(k) ?? { count: 0, sum: 0 };
+      e.count++;
+      e.sum += r.pct;
+      m.set(k, e);
     }
-    // Weekly buckets, Monday-based, from the first attempt (or range start) to this week.
-    const monday = (d: Date) => {
-      const s = startOfDay(d);
-      return new Date(s.getFullYear(), s.getMonth(), s.getDate() - ((s.getDay() + 6) % 7));
+    return m;
+  }, [all]);
+
+  const rangeWeeks = Math.round((mondayOf(today).getTime() - mondayOf(rangeStart).getTime()) / (7 * DAY)) + 1;
+  const avail = Math.max(0, width - LABEL);
+  const cell = Math.min(16, Math.max(11, Math.floor((avail + GAP) / rangeWeeks) - GAP));
+  const step = cell + GAP;
+  const weeks = Math.max(rangeWeeks, Math.floor((avail + GAP) / step));
+  const first = new Date(mondayOf(today).getTime());
+  first.setDate(first.getDate() - (weeks - 1) * 7);
+
+  const cols = useMemo(() => Array.from({ length: weeks }, (_, c) => Array.from({ length: 7 }, (_, r) => {
+    const date = new Date(first.getFullYear(), first.getMonth(), first.getDate() + c * 7 + r);
+    const e = byDay.get(dayKey(date));
+    return {
+      date,
+      count: e?.count ?? 0,
+      avg: e ? Math.round(e.sum / e.count) : 0,
+      future: date > today,
+      out: date < rangeStart,
     };
-    const first = days ? new Date(today.getTime() - (days - 1) * DAY) : rows[0]?.date ?? today;
-    const out: { start: Date; end: Date; count: number; avg: number }[] = [];
-    for (let w = monday(first); w <= today; w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7)) {
-      const end = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 6);
-      const list = rows.filter((r) => r.date >= w && r.date < new Date(end.getTime() + DAY));
-      out.push({ start: w, end, count: list.length, avg: avg(list.map((r) => r.pct)) });
+  })), [weeks, byDay, first.getTime(), rangeStart.getTime(), todayKey]);
+
+  const inRange = cols.flat().filter((d) => !d.out && !d.future);
+  const max = Math.max(1, ...inRange.map((d) => d.count));
+  const activeDays = inRange.filter((d) => d.count > 0).length;
+  const level = (n: number) => (n === 0 ? 0 : Math.min(4, Math.max(1, Math.ceil((n / max) * 4))));
+
+  // Month labels where a month starts; drop ones that would collide.
+  const months: { col: number; text: string }[] = [];
+  cols.forEach((col, c) => {
+    const d = c === 0 ? col[0].date : col.find((x) => x.date.getDate() === 1)?.date;
+    if (!d) return;
+    const text = fmtMonth.format(d).replace('.', '');
+    if (months.length && c - months[months.length - 1].col < 3) {
+      if (months.length === 1 && months[0].col === 0) months[0] = { col: c, text };
+      return;
     }
-    return out.slice(-26);
-  }, [rows, days]);
+    months.push({ col: c, text });
+  });
 
-  const daily = !!days && days <= 30;
-  const pad = { top: 10, right: 4, bottom: 26, left: 26 };
-  const iw = Math.max(0, width - pad.left - pad.right);
-  const ih = height - pad.top - pad.bottom;
-  const max = Math.max(1, ...buckets.map((b) => b.count));
-  const niceMax = max <= 4 ? max : Math.ceil(max / 2) * 2;
-  const slot = iw / buckets.length;
-  const gap = Math.min(6, Math.max(2, slot * 0.25));
-  const bw = Math.max(2, slot - gap);
-  const y = (v: number) => pad.top + ih - (v / niceMax) * ih;
-  const yTicks = niceMax <= 4 ? Array.from({ length: niceMax + 1 }, (_, i) => i) : [0, niceMax / 2, niceMax];
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [weeks, cell, width]);
 
-  const labelEvery = Math.max(1, Math.ceil(buckets.length / Math.max(2, Math.floor(iw / 56))));
-  const h = hover !== null ? buckets[hover] : null;
+  const h = hover ? cols[hover.col]?.[hover.row] : null;
+  const gridW = weeks * step - GAP;
 
   return (
-    <div ref={ref} className="relative select-none" style={{ height }}>
+    <div ref={ref} className="relative select-none">
       {width > 0 && (
-        <svg width={width} height={height} className="block overflow-visible" role="img" aria-label="График активности">
-          {yTicks.map((t) => (
-            <g key={t}>
-              <line x1={pad.left} x2={pad.left + iw} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeOpacity={t === 0 ? 1 : 0.7} />
-              <text x={pad.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="progress-axis">{t}</text>
-            </g>
-          ))}
-          {buckets.map((b, i) => {
-            const bx = pad.left + i * slot + gap / 2;
-            const top = y(b.count);
-            const bh = pad.top + ih - top;
-            const r = Math.min(4, bw / 2, bh);
-            return (
-              <g key={i}>
-                {b.count > 0 && (
-                  <path
-                    d={`M${bx},${pad.top + ih}V${top + r}Q${bx},${top} ${bx + r},${top}H${bx + bw - r}Q${bx + bw},${top} ${bx + bw},${top + r}V${pad.top + ih}Z`}
-                    fill="var(--accent)" fillOpacity={hover === null || hover === i ? 0.9 : 0.4}
-                    className="progress-bar" style={{ animationDelay: `${Math.min(i, 30) * 15}ms` }}
-                  />
-                )}
-                {i % labelEvery === 0 && (
-                  <text x={bx + bw / 2} y={height - 6} textAnchor="middle" className="progress-axis">
-                    {daily ? String(b.start.getDate()) : shortMonth(b.start)}
-                  </text>
-                )}
-                <rect
-                  x={pad.left + i * slot} y={pad.top} width={slot} height={ih + pad.bottom} fill="transparent"
-                  onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}
+        <>
+          <div className="flex">
+            <div className="shrink-0" style={{ width: LABEL, paddingTop: MONTH_H + 2 }} aria-hidden>
+              {WEEKDAYS.map((w, r) => (
+                <div key={r} className="activity-label" style={{ height: cell, marginBottom: GAP, lineHeight: `${cell}px` }}>{w}</div>
+              ))}
+            </div>
+            <div
+              ref={scrollRef}
+              className="activity-scroll"
+              onScroll={(e) => { setScrollX(e.currentTarget.scrollLeft); setHover(null); }}
+            >
+              <div style={{ width: gridW }} role="img" aria-label={`Активность: ${activeDays} ${plural(activeDays, 'активный день', 'активных дня', 'активных дней')}`}>
+                <div className="relative" style={{ height: MONTH_H }} aria-hidden>
+                  {months.map((m) => (
+                    <span key={m.col} className="activity-label absolute top-0" style={{ left: m.col * step }}>{m.text}</span>
+                  ))}
+                </div>
+                <div
+                  className="grid"
+                  style={{ gridTemplateRows: `repeat(7, ${cell}px)`, gridAutoFlow: 'column', gridAutoColumns: `${cell}px`, gap: GAP }}
                   onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
-                />
-              </g>
-            );
-          })}
-        </svg>
-      )}
-      {h && hover !== null && (
-        <ChartTip x={pad.left + hover * slot + slot / 2} y={y(h.count)} width={width}>
-          <div className="text-[12px] text-atlas-ink-2 mb-1">
-            {daily ? fmtDay.format(h.start) : `${fmtDay.format(h.start)} – ${fmtDay.format(h.end)}`}
+                >
+                  {cols.map((col, c) => col.map((d, r) => (
+                    d.future ? <span key={`${c}-${r}`} /> : (
+                      <span
+                        key={`${c}-${r}`}
+                        className="activity-cell"
+                        data-level={level(d.count)}
+                        data-out={d.out ? 1 : undefined}
+                        data-today={dayKey(d.date) === todayKey ? 1 : undefined}
+                        data-active={hover && hover.col === c && hover.row === r ? 1 : undefined}
+                        style={{ animationDelay: `${Math.min(weeks - 1 - c, 40) * 12}ms` }}
+                        onPointerEnter={() => setHover({ col: c, row: r })}
+                        onPointerDown={() => setHover({ col: c, row: r })}
+                      />
+                    )
+                  )))}
+                </div>
+              </div>
+            </div>
           </div>
+
+          <div className="flex items-center justify-between gap-3 mt-3 flex-wrap">
+            <span className="text-[12px] text-atlas-ink-2">
+              {activeDays} {plural(activeDays, 'активный день', 'активных дня', 'активных дней')}
+              {days ? ` из ${days}` : ''}
+            </span>
+            <span className="flex items-center gap-[3px] text-[11.5px] text-atlas-ink-2" aria-hidden>
+              <span className="mr-1">Меньше</span>
+              {[0, 1, 2, 3, 4].map((l) => <span key={l} className="activity-cell activity-cell-static" data-level={l} style={{ width: 11, height: 11 }} />)}
+              <span className="ml-1">Больше</span>
+            </span>
+          </div>
+        </>
+      )}
+      {h && hover && (
+        <ChartTip x={LABEL + 2 + hover.col * step + cell / 2 - scrollX} y={MONTH_H + 2 + hover.row * step + (hover.row < 3 ? cell : 0)} width={width}>
+          <div className="text-[12px] text-atlas-ink-2 mb-1 first-letter:uppercase">{fmtLongDay.format(h.date)}</div>
           <div className="flex items-baseline gap-3 metric">
             <span className="text-[16px] font-semibold text-atlas-ink">
               {h.count} <span className="text-[12px] font-normal text-atlas-ink-2">{plural(h.count, 'попытка', 'попытки', 'попыток')}</span>
             </span>
             {h.count > 0 && <span className="text-[12px] text-atlas-ink-2">ср. {h.avg}%</span>}
           </div>
+          {h.out && <div className="text-[11.5px] text-atlas-ink-2 mt-1">вне выбранного периода</div>}
         </ChartTip>
+      )}
+    </div>
+  );
+}
+
+/** «Все тесты ▾» button with a searchable checklist of tests that have attempts. */
+function TestFilter({ tests, selected, onChange }: {
+  tests: { key: string; title: string; count: number }[];
+  selected: string[];
+  onChange: (keys: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+
+  if (tests.length < 2 && !selected.length) return null;
+  const norm = q.trim().toLowerCase();
+  const list = norm ? tests.filter((t) => t.title.toLowerCase().includes(norm)) : tests;
+  const set = new Set(selected);
+  const toggle = (k: string) => onChange(set.has(k) ? selected.filter((x) => x !== k) : [...selected, k]);
+  const label = !selected.length
+    ? 'Все тесты'
+    : selected.length === 1
+      ? tests.find((t) => t.key === selected[0])?.title ?? '1 тест'
+      : `${selected.length} ${plural(selected.length, 'тест', 'теста', 'тестов')}`;
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className={`progress-filter-btn ${selected.length ? 'is-active' : ''}`}
+        aria-expanded={open} aria-haspopup="listbox"
+      >
+        <Filter size={13} className="shrink-0" />
+        <span className="truncate max-w-[160px]">{label}</span>
+        <ChevronDown size={13} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="progress-filter-pop">
+          <div className="relative mb-2">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-atlas-ink-2 pointer-events-none" />
+            <input
+              autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+              placeholder="Найти тест" className="input !pl-9 !py-2 text-[13.5px]"
+            />
+          </div>
+          <ul className="m-0 p-0 list-none max-h-[300px] overflow-y-auto" role="listbox" aria-multiselectable>
+            {list.length === 0 && <li className="text-[13px] text-atlas-ink-2 px-2 py-3">Ничего не нашлось</li>}
+            {list.map((t) => (
+              <li key={t.key}>
+                <button role="option" aria-selected={set.has(t.key)} onClick={() => toggle(t.key)} className="progress-filter-opt">
+                  <span className={`progress-filter-check ${set.has(t.key) ? 'is-on' : ''}`}>{set.has(t.key) && <Check size={11} strokeWidth={3} />}</span>
+                  <span className="flex-1 min-w-0 truncate text-left">{t.title}</span>
+                  <span className="metric text-[11.5px] text-atlas-ink-2 shrink-0">{t.count}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-atlas-border">
+            <button onClick={() => onChange([])} disabled={!selected.length} className="btn-ghost btn-sm disabled:opacity-50">Сбросить</button>
+            <button onClick={() => setOpen(false)} className="btn-primary btn-sm">Готово</button>
+          </div>
+        </div>
       )}
     </div>
   );
