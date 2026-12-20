@@ -443,3 +443,22 @@ button.result-toggle:hover { border-color: var(--border-strong); background: var
   .result-cell, .result-insight,
   .result-hero, .result-ring-arc, .result-bar > span { animation: none; transition: none; }
 }
+
+/* ── RichText: ответы ИИ (markdown + формулы KaTeX) ─────── */
+.rich-text > * + * { margin-top: 0.6em; }
+.rich-text ul, .rich-text ol { padding-left: 1.25em; }
+.rich-text ul { list-style: disc; }
+.rich-text ol { list-style: decimal; }
+.rich-text li + li { margin-top: 0.25em; }
+.rich-text li::marker { color: var(--accent); }
+.rich-text .rich-code {
+  font-family: "Geist Mono", ui-monospace, monospace; font-size: 0.9em;
+  padding: 0.05em 0.35em; border-radius: 4px; background: var(--surface-3); color: var(--ink);
+}
+.rich-text .rich-math .katex { font-size: 1.08em; color: var(--ink); }
+.rich-text .rich-math-block {
+  overflow-x: auto; overflow-y: hidden; padding: 0.35em 0.1em; color: var(--ink);
+  -webkit-overflow-scrolling: touch;
+}
+.rich-text .rich-math-block .katex-display { margin: 0; }
+.rich-text .rich-math-plain { color: var(--ink); font-variant-numeric: tabular-nums; }
