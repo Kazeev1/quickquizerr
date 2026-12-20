@@ -872,19 +872,6 @@ a.log-status-ok:hover { border-color: var(--success); }
   background: color-mix(in srgb, var(--bg-elev) 70%, var(--bg));
   font-size: 12.5px;
 }
-.finish-ticker-label {
-  display: inline-flex; align-items: center; gap: 8px;
-  font-family: "Geist Mono", ui-monospace, monospace;
-  font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
-  color: var(--accent);
-  padding: 4px 2px; border-radius: 6px;
-}
-.finish-ticker-label:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
-.finish-ticker-dot {
-  width: 6px; height: 6px; border-radius: 999px; background: var(--accent);
-  animation: finish-ticker-pulse 1.8s ease-in-out infinite;
-}
-.finish-ticker-dot.is-paused { animation: none; background: var(--muted); }
 .finish-ticker-viewport {
   position: relative; flex: 1; min-width: 0; overflow: hidden; height: 100%;
   display: flex; align-items: center;
@@ -919,10 +906,6 @@ a.log-status-ok:hover { border-color: var(--success); }
   color: var(--info); background: var(--info-soft); padding: 1px 6px; border-radius: 4px;
 }
 @keyframes finish-ticker-run { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes finish-ticker-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) {
-  .finish-ticker-dot { animation: none; }
-}
 @media (max-width: 639px) {
   .finish-ticker { font-size: 12px; }
   .finish-ticker-item { padding: 2px 8px; margin-right: 16px; }
