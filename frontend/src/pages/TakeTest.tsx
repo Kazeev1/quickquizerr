@@ -347,6 +347,7 @@ export default function TakeTest() {
   const explanationText = getDisplayedExplanation(current);
   const currentActiveLang = activeLang[current] || 'original';
   const currentTransLoading = transLoading[current];
+  const showConfirm = mode !== 'exam' && isMultiple && !isConfirmed && selected.length > 0;
 
   return (
     <div className="screen-in max-w-[760px] mx-auto px-[18px] sm:px-8 py-6 sm:py-9">
@@ -608,15 +609,26 @@ export default function TakeTest() {
           </div>
         )}
 
-        {/* Confirm button for multiple-choice */}
-        {mode !== 'exam' && isMultiple && !isConfirmed && selected.length > 0 && (
-          <div className="mt-4">
+        {/* Confirm button for multiple-choice (desktop: inside the card) */}
+        {showConfirm && (
+          <div className="mt-4 hidden sm:block">
             <button onClick={confirmMultiple} className="btn-primary btn-sm">
               Подтвердить ответ
             </button>
           </div>
         )}
       </div>
+
+      {/* Mobile: confirm button sticks to the bottom of the screen, within thumb reach.
+          Sticky (not fixed), so at the end of the page it returns to the flow and never covers the number grid. */}
+      {showConfirm && (
+        <div className="sm:hidden sticky bottom-0 z-20 -mx-[18px] px-[18px] pt-3 mb-3 pb-[calc(12px+env(safe-area-inset-bottom))] bg-gradient-to-t from-atlas-bg from-70% to-transparent">
+          <button onClick={confirmMultiple} className="btn-primary w-full h-12 text-[15px] font-semibold rounded-xl">
+            Подтвердить ответ
+            {selected.length > 1 && <span className="opacity-70 font-medium"> · {selected.length}</span>}
+          </button>
+        </div>
+      )}
 
       {/* Navigation */}
       <div className="flex items-center justify-between gap-3">
