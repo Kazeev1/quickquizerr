@@ -20,6 +20,13 @@ function aiTestId(body) {
   return getDB().prepare('SELECT test_id FROM questions WHERE id = ?').get(qid)?.test_id ?? null;
 }
 
+// Who pays for this AI call and what for — tokens go to ai_usage (admin money statistics)
+function aiMeter(req, kind) {
+  let testId = null;
+  try { testId = aiTestId(req.body); } catch {}
+  return { userId: req.user?.id || null, testId, kind };
+}
+
 const router = express.Router();
 
 // POST /api/ai/explain — generate explanation for a question
@@ -31,7 +38,7 @@ router.post('/explain', optionalAuth, async (req, res) => {
   }
 
   try {
-    const explanation = await explainQuestion(text, options, correct_answers);
+    const explanation = await explainQuestion(text, options, correct_answers, aiMeter(req, 'explain'));
 
     logRequest(req, req.user ? 'explain.request' : 'anon_explain_ai', {
       ...aiContext(req.body),
@@ -147,7 +154,7 @@ router.post('/ask', optionalAuth, async (req, res) => {
   }
 
   try {
-    const answer = await askAboutQuestion(text, options, correct_answers, question, history);
+    const answer = await askAboutQuestion(text, options, correct_answers, question, history, aiMeter(req, 'ask'));
     const userCount = asked + 1;
     let expiresAt = null;
 
@@ -195,7 +202,7 @@ router.post('/translate', optionalAuth, async (req, res) => {
   }
 
   try {
-    const translated = await translateText(text, lang);
+    const translated = await translateText(text, lang, aiMeter(req, 'translate'));
 
     logRequest(req, req.user ? 'translate.request' : 'anon_translate', { ...aiContext(req.body), lang }, aiTestId(req.body));
 

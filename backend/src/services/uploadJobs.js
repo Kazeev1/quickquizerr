@@ -28,6 +28,11 @@ setInterval(() => {
   }
 }, 10 * 60 * 1000).unref();
 
+// Tokens of every call of this job go to ai_usage as «извлечение вопросов из файлов»
+function jobMeter(job) {
+  return { userId: job.userId, testId: job.target ? job.target.testId : null, kind: 'extract' };
+}
+
 function getJob(id, userId) {
   const job = jobs.get(id);
   if (!job || job.userId !== userId) return null;
@@ -188,7 +193,7 @@ async function runJob(job, meta, fileHash) {
       file.status = 'extracting';
       job.updatedAt = Date.now();
       try {
-        const { questions, usage, truncated } = await extractQuestionsPhase1(file.text, questionType, file.doc_mode);
+        const { questions, usage, truncated } = await extractQuestionsPhase1(file.text, questionType, file.doc_mode, jobMeter(job));
         addUsage(lunaUsage, usage);
         perFile[i] = questions;
         file.questions = questions.length;
@@ -314,7 +319,8 @@ async function finishJob(job, { unique, occurrences, perFile, lunaUsage, questio
     (done, total) => {
       job.counters.answers_done = done;
       touch(job, { message: `Ищу ответы: ${done} из ${total}` });
-    }
+    },
+    jobMeter(job)
   );
   const isConfirmed = (e) => !e.conflict && e.q.correct_answers.length > 0 && e.q.confidence >= CONFIDENCE_THRESHOLD;
   needAnswers.forEach((e) => {

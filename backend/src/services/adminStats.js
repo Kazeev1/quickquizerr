@@ -6,6 +6,8 @@
  * Admin accounts are left out of user statistics.
  */
 
+const { costStats } = require('./aiUsage');
+
 // Event types grouped for the journal filter
 const EVENT_GROUPS = {
   tests: ['test.start', 'test.resume', 'test.finish', 'anon_take_test', 'test.export', 'anon_export'],
@@ -322,6 +324,7 @@ function overview(db, { days, tz, now = Date.now() }) {
       in_progress: inProgress,
     },
     ai: aiUsage,
+    ai_cost: costStats(db, { P, PP, dayKeys: series.map((s) => s.day), mod }),
     security: {
       failed_logins: security.failed_logins || 0,
       anon_actions: security.anon_actions || 0,
