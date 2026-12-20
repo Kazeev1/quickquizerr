@@ -4,17 +4,11 @@ import { Upload, X, FileText, GitCompare, Loader2, CheckCircle, AlertCircle, Plu
 import api from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import TestPicker from '../components/TestPicker';
+import CompareReport, { SourceBadge, type SourceStat, type DuplicateGroup } from '../components/CompareReport';
 import type { Test } from '../types';
 
 const MAX_FILES = 10;
 const MAX_TESTS = 5;
-
-interface FileResult {
-  name: string;
-  count: number;
-  kind?: 'file' | 'test';
-  id?: number;
-}
 
 interface UniqueQuestion {
   text: string;
@@ -23,10 +17,15 @@ interface UniqueQuestion {
   confidence: number;
   source: string;
   source_kind?: 'file' | 'test';
+  /** Index (in files) of the source it was taken from, and every source it occurs in. */
+  source_index?: number;
+  sources?: number[];
 }
 
 interface CompareResult {
-  files: FileResult[];
+  files: SourceStat[];
+  /** Questions that occur more than once (across sources or inside one). */
+  duplicates?: DuplicateGroup[];
   unique_questions: UniqueQuestion[];
   unique_count: number;
   total_count: number;
@@ -45,6 +44,9 @@ export default function Compare() {
   const [tests, setTests] = useState<Test[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [onlyNew, setOnlyNew] = useState(true);
+  /** Unique list filter: questions of one source; `exclusive` = found in no other source. */
+  const [srcFilter, setSrcFilter] = useState<{ index: number; exclusive: boolean } | null>(null);
+  const uniqueListRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<CompareResult | null>(null);
   const [error, setError] = useState('');
@@ -106,11 +108,27 @@ export default function Compare() {
 
   const sourceCount = files.length + tests.length;
   const hasTests = !!result && result.new_count != null;
+  const hasSourceInfo = !!result && result.unique_questions.every((q) => Array.isArray(q.sources));
   const shownQuestions = result
-    ? hasTests && onlyNew
-      ? result.unique_questions.filter((q) => q.source_kind === 'file')
-      : result.unique_questions
+    ? result.unique_questions.filter((q) => {
+        if (hasTests && onlyNew && q.source_kind !== 'file') return false;
+        if (srcFilter && hasSourceInfo) {
+          if (!q.sources!.includes(srcFilter.index)) return false;
+          if (srcFilter.exclusive && q.sources!.length > 1) return false;
+        }
+        return true;
+      })
     : [];
+  // How many unique questions each source holds (for the filter pills)
+  const perSource = result && hasSourceInfo
+    ? result.files.map((_, i) => result.unique_questions.filter((q) => q.sources!.includes(i)).length)
+    : [];
+
+  const pickSource = (index: number, exclusive: boolean) => {
+    setSrcFilter({ index, exclusive });
+    setOnlyNew(false);
+    requestAnimationFrame(() => uniqueListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -137,6 +155,7 @@ export default function Compare() {
       });
       setResult(data);
       setOnlyNew(true);
+      setSrcFilter(null);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Ошибка сравнения файлов');
     } finally {
@@ -164,7 +183,7 @@ export default function Compare() {
   };
 
   return (
-    <div className="screen-in max-w-3xl mx-auto px-4 py-8">
+    <div className="screen-in w-full max-w-3xl mx-auto px-4 py-8">
       <div className="mb-8">
         <div className="flex items-center gap-3 mb-2">
           <GitCompare size={28} className="text-atlas-accent" />
@@ -287,29 +306,24 @@ export default function Compare() {
             )}
           </div>
 
-          {/* Per-file breakdown */}
-          <div className="card p-4">
-            <h3 className="font-semibold text-sm text-atlas-ink-2 mb-3">Источники</h3>
-            <div className="space-y-2">
-              {result.files.map((f, i) => (
-                <div key={i} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {f.kind === 'test' ? (
-                      <BookOpen size={14} className="text-atlas-accent shrink-0" />
-                    ) : (
-                      <FileText size={14} className="text-atlas-accent shrink-0" />
-                    )}
+          {result.files.every((f) => f.distinct != null) ? (
+            <CompareReport files={result.files} duplicates={result.duplicates || []} onPickSource={pickSource} />
+          ) : (
+            <div className="card p-4">
+              <h3 className="font-semibold text-sm text-atlas-ink-2 mb-3">Источники</h3>
+              <div className="space-y-2">
+                {result.files.map((f, i) => (
+                  <div key={i} className="flex items-center justify-between text-sm">
                     <span className="truncate text-atlas-ink-2">{f.name}</span>
-                    {f.kind === 'test' && <span className="chip-accent shrink-0">Тест</span>}
+                    <span className="text-atlas-ink-3 shrink-0 ml-2">{f.count} вопросов</span>
                   </div>
-                  <span className="text-atlas-ink-3 shrink-0 ml-2">{f.count} вопросов</span>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Unique questions list */}
-          <div className="card p-4">
+          <div className="card p-4 scroll-mt-20" ref={uniqueListRef}>
             <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
               <h3 className="font-semibold text-sm text-atlas-ink-2">
                 {hasTests && onlyNew ? 'Вопросы, которых нет в тестах' : 'Уникальные вопросы'} ({shownQuestions.length})
@@ -335,21 +349,70 @@ export default function Compare() {
                 </div>
               )}
             </div>
+            {hasSourceInfo && result.files.length > 1 && (
+              <div className="mb-3 space-y-2">
+                <div className="cmp-filter" role="group" aria-label="Фильтр по источнику">
+                  <button
+                    type="button"
+                    className={`cmp-filter-btn ${!srcFilter ? 'is-active' : ''}`}
+                    onClick={() => setSrcFilter(null)}
+                  >
+                    Все источники
+                  </button>
+                  {result.files.map((f, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`cmp-filter-btn ${srcFilter?.index === i ? 'is-active' : ''}`}
+                      onClick={() => setSrcFilter({ index: i, exclusive: srcFilter?.exclusive ?? false })}
+                      title={f.name}
+                    >
+                      <SourceBadge index={i} name={f.name} />
+                      <span className="cmp-filter-count">{perSource[i]}</span>
+                    </button>
+                  ))}
+                </div>
+                {srcFilter && (
+                  <label className="inline-flex items-center gap-2 text-xs text-atlas-ink-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      className="accent-[var(--accent)]"
+                      checked={srcFilter.exclusive}
+                      onChange={(e) => setSrcFilter({ ...srcFilter, exclusive: e.target.checked })}
+                    />
+                    Только те, которых нет в других источниках
+                  </label>
+                )}
+              </div>
+            )}
             {shownQuestions.length === 0 && (
               <p className="text-sm text-atlas-ink-2 py-2">
-                Все вопросы из файлов уже есть в выбранных тестах.
+                {srcFilter
+                  ? srcFilter.exclusive
+                    ? 'У этого источника нет своих вопросов: все они есть в других.'
+                    : 'Под этот фильтр вопросов нет.'
+                  : 'Все вопросы из файлов уже есть в выбранных тестах.'}
               </p>
             )}
-            <div className="space-y-2 max-h-64 overflow-y-auto">
+            <div className="space-y-2 max-h-96 overflow-y-auto">
               {shownQuestions.map((q, i) => (
                 <div key={i} className="text-sm border-b border-atlas-border pb-2 last:border-0 last:pb-0">
                   <div className="flex items-start gap-2">
                     <span className="text-xs font-bold text-atlas-accent shrink-0 mt-0.5">{i + 1}</span>
                     <div className="min-w-0">
                       <p className="text-atlas-ink">{q.text}</p>
-                      <p className="text-xs text-atlas-ink-2 mt-0.5">
-                        {q.source_kind === 'test' ? 'из теста' : 'из'}: {q.source}
-                      </p>
+                      {hasSourceInfo ? (
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          {q.sources!.length > 1 && <span className="text-xs text-atlas-ink-2">Есть в:</span>}
+                          {q.sources!.map((si) => (
+                            <SourceBadge key={si} index={si} name={result.files[si]?.name} />
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-atlas-ink-2 mt-0.5">
+                          {q.source_kind === 'test' ? 'из теста' : 'из'}: {q.source}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -360,7 +423,7 @@ export default function Compare() {
           {/* Create test */}
           {!created ? (
             shownQuestions.length === 0 ? null : !showForm ? (
-              <button onClick={() => setShowForm(true)} className="btn-primary w-full">
+              <button onClick={() => setShowForm(true)} className="btn-primary w-full whitespace-normal text-left">
                 <Plus size={16} /> Создать тест из {shownQuestions.length}{' '}
                 {hasTests && onlyNew ? 'новых' : 'уникальных'} вопросов
               </button>
