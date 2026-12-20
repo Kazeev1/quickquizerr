@@ -774,3 +774,18 @@ button.result-toggle:hover { border-color: var(--border-strong); background: var
   .progress-meter > span, .progress-bar, .activity-cell { animation: none; }
   .progress-line { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
 }
+
+/* Test taking: keyboard focus on answer options and the hint under them */
+.take-option:focus { outline: none; }
+.take-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kbd-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .kbd-hint { display: flex; }
+}
+.kbd-hint kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 4px; margin-right: 3px;
+  border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px;
+  font-family: "Geist Mono", ui-monospace, monospace; font-size: 10px; line-height: 1;
+  color: var(--ink-2); background: var(--surface);
+}
