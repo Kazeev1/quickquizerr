@@ -5,6 +5,7 @@ import {
   Lightbulb, Loader2, MessageCircleQuestion, Languages, PencilLine, Check, X,
 } from 'lucide-react';
 import RichText from '../components/RichText';
+import { EXAM_DEFAULT } from '../components/ExamCountPicker';
 import api from '../api/client';
 import type { Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -72,6 +73,9 @@ export default function TakeTest() {
   const mode = rawMode === 'exam' ? 'exam' : rawMode === 'sprint' ? 'sprint' : 'normal';
   // Только полный тест можно пройти по порядку; быстрый и экзамен всегда выбирают случайные вопросы.
   const keepOrder = mode === 'normal' && params.get('shuffle') === '0';
+  // Экзамен: число вопросов из ?count= (по умолчанию 30), ограничивается размером теста.
+  const examCountParam = Number(params.get('count'));
+  const examCount = Number.isInteger(examCountParam) && examCountParam > 0 ? examCountParam : EXAM_DEFAULT;
 
   const [test, setTest] = useState<Test | null>(null);
   const [questions, setQuestions] = useState<PlayQuestion[]>([]);
@@ -124,7 +128,7 @@ export default function TakeTest() {
             allQs = allQs.slice(0, 30);
           }
         } else if (mode === 'exam') {
-          allQs = allQs.slice(0, 30);
+          allQs = allQs.slice(0, examCount);
         }
 
         const qs: PlayQuestion[] = allQs.map((q) => {
@@ -138,7 +142,7 @@ export default function TakeTest() {
         });
         setQuestions(qs);
 
-        try { await api.post(`/tests/${id}/start`, { mode }); } catch { /* ignore */ }
+        try { await api.post(`/tests/${id}/start`, mode === 'exam' ? { mode, count: allQs.length } : { mode }); } catch { /* ignore */ }
       } catch (err: any) {
         setError(err.response?.data?.error || 'Не удалось загрузить тест');
       } finally {
@@ -146,7 +150,7 @@ export default function TakeTest() {
       }
     };
     fetchTest();
-  }, [id, mode, keepOrder]);
+  }, [id, mode, keepOrder, examCount]);
 
   const q = questions[current];
   const isMultiple = test?.question_type === 'multiple';
