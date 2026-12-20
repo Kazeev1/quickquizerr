@@ -172,6 +172,7 @@ function initDB() {
       FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_test_favorites_test ON test_favorites(test_id);
+    CREATE INDEX IF NOT EXISTS idx_test_results_user ON test_results(user_id, created_at);
   `);
 
   // Migrate existing DB: add email verification columns if not present
