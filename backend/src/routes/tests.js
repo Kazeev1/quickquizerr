@@ -51,6 +51,12 @@ router.get('/', optionalAuth, (req, res) => {
     where += ` AND t.access_type = 'public'`;
   }
 
+  // Catalog grid with folders: tests the user keeps in a folder are shown inside it.
+  if (req.user && (req.query.hide_foldered === '1' || req.query.hide_foldered === 'true')) {
+    where += ` AND NOT EXISTS (SELECT 1 FROM test_folder_items fi WHERE fi.test_id = t.id AND fi.user_id = ?)`;
+    params.push(req.user.id);
+  }
+
   if (search) {
     where += ` AND (t.title LIKE ? OR t.university LIKE ?)`;
     params.push(`%${search}%`, `%${search}%`);

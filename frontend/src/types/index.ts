@@ -189,3 +189,13 @@ export interface PracticeNav {
   prev_id: number | null;
   next_id: number | null;
 }
+
+/** A personal folder of tests in the catalog (made by dropping one card on another). */
+export interface TestFolder {
+  id: number;
+  name: string;
+  created_at: string;
+  test_count: number;
+  /** The first tests in the folder, for the card's mini grid. */
+  preview?: { id: number; title: string }[];
+}

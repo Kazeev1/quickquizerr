@@ -1,9 +1,10 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw } from 'lucide-react';
+import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus } from 'lucide-react';
 import api from '../api/client';
-import type { Test } from '../types';
-import TestCard from '../components/TestCard';
+import type { Test, TestFolder } from '../types';
+import CatalogGrid from '../components/CatalogGrid';
+import FolderSheet from '../components/FolderSheet';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import { useFavoriteToggle } from '../hooks/useFavoriteToggle';
@@ -135,23 +136,77 @@ export default function Home() {
   };
   const limit = 20;
 
-  const fetchTests = useCallback(async () => {
-    setLoading(true);
+  // Personal folders show in the plain catalog only: with a search, a university
+  // filter or «Избранные» the list is flat and includes the tests kept in folders.
+  const folderMode = !!user && !onlyFav && !search && !university;
+  const [folders, setFolders] = useState<TestFolder[]>([]);
+  const [bumpFolderId, setBumpFolderId] = useState<number | null>(null);
+  const [renameNew, setRenameNew] = useState(false);
+  const openFolderId = folderMode ? Number(params.get('folder')) || null : null;
+  const openedHere = useRef(false);
+  const openFolder = (id: number, rename = false) => {
+    setRenameNew(rename);
+    const next = new URLSearchParams(params);
+    next.set('folder', String(id));
+    openedHere.current = true;
+    setParams(next);
+  };
+  const closeFolder = useCallback(() => {
+    setRenameNew(false);
+    if (openedHere.current) { openedHere.current = false; navigate(-1); return; }
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('folder'); return n; }, { replace: true });
+  }, [navigate, setParams]);
+
+  const fetchTests = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       const params: Record<string, string> = { sort, page: String(page), limit: String(limit) };
       if (search) params.search = search;
       if (university) params.university = university;
       if (onlyFav) params.favorites = '1';
-      const { data } = await api.get('/tests', { params });
+      if (folderMode) params.hide_foldered = '1';
+      const [{ data }, fs] = await Promise.all([
+        api.get('/tests', { params }),
+        folderMode ? api.get('/folders').then((r) => r.data.folders as TestFolder[]) : Promise.resolve([]),
+      ]);
       setTests(data.tests);
       setTotal(data.total);
+      setFolders(fs);
       if (data.universities?.length) setUniversities(data.universities);
     } catch {
       // ignore
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
-  }, [search, university, sort, page, onlyFav]);
+  }, [search, university, sort, page, onlyFav, folderMode]);
+  const refreshQuiet = useCallback(() => { fetchTests(true); }, [fetchTests]);
+
+  const dropOnTest = async (dragged: Test, target: Test) => {
+    // Optimistic: both cards leave the grid right away.
+    setTests((ts) => ts.filter((t) => t.id !== dragged.id && t.id !== target.id));
+    try {
+      const { data } = await api.post('/folders', { test_ids: [target.id, dragged.id] });
+      await fetchTests(true);
+      openFolder(data.folder.id, true);
+    } catch {
+      fetchTests(true);
+    }
+  };
+  const dropOnFolder = async (dragged: Test, folder: TestFolder) => {
+    setTests((ts) => ts.filter((t) => t.id !== dragged.id));
+    setFolders((fs) => fs.map((f) => (f.id === folder.id
+      ? { ...f, test_count: f.test_count + 1, preview: [...(f.preview ?? []), { id: dragged.id, title: dragged.title }].slice(0, 4) }
+      : f)));
+    setBumpFolderId(folder.id);
+    window.setTimeout(() => setBumpFolderId((id) => (id === folder.id ? null : id)), 500);
+    try {
+      await api.post(`/folders/${folder.id}/tests`, { test_id: dragged.id });
+    } catch {
+      // the reload below puts the card back
+    } finally {
+      fetchTests(true);
+    }
+  };
 
   useEffect(() => {
     setPage(1);
@@ -167,6 +222,8 @@ export default function Home() {
   const toggleFavorite = useFavoriteToggle(setFavorite);
 
   const totalPages = Math.ceil(total / limit);
+  const shownFolders = folderMode && page === 1 ? folders : [];
+  const inFolders = folderMode ? folders.reduce((n, f) => n + f.test_count, 0) : 0;
 
   const resetFilters = () => { setSearch(''); setUniversity(''); setSort('newest'); };
   const filtersActive = !!(search || university || sort !== 'newest');
@@ -182,7 +239,7 @@ export default function Home() {
             <div className="eyebrow mb-1.5">Каталог</div>
             <h2 className="text-[28px] leading-[1.16] text-atlas-ink m-0">Тесты</h2>
             <div className="mt-1 text-[13px] text-atlas-ink-3">
-              {onlyFav ? `${total} в избранном` : `${total} тестов в базе`}
+              {onlyFav ? `${total} в избранном` : `${total + inFolders} тестов в базе`}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -246,7 +303,7 @@ export default function Home() {
 
         {loading ? (
           <LoadingSpinner label="Загрузка тестов..." />
-        ) : tests.length === 0 ? (
+        ) : tests.length === 0 && shownFolders.length === 0 ? (
           <div className="mt-[18px] rounded-xl border border-dashed border-atlas-border-strong px-6 py-14 text-center">
             <div className="w-10 h-10 mx-auto mb-3.5 rounded-lg inline-flex items-center justify-center bg-atlas-surface-2 border border-atlas-border text-atlas-ink-3">
               <Search size={18} />
@@ -275,17 +332,27 @@ export default function Home() {
           </div>
         ) : (
           <>
-            <div className="grid gap-3.5 mt-[18px] grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
-              {tests.map((t, i) => (
-                <div key={t.id} className={`h-full transition-opacity ${onlyFav && !t.is_favorite ? 'opacity-50' : ''}`}>
-                  <TestCard
-                    test={t}
-                    featured={!onlyFav && i === 0 && page === 1 && sort === 'newest' && !search}
-                    onToggleFavorite={toggleFavorite}
-                  />
-                </div>
-              ))}
-            </div>
+            {folderMode && folders.length === 0 && tests.length >= 2 && (
+              <p className="mt-3.5 mb-0 flex items-center gap-2 text-[12.5px] text-atlas-ink-3">
+                <FolderPlus size={14} className="shrink-0 text-atlas-accent" />
+                <span>
+                  <span className="hidden sm:inline">Перетащите тест на другой, чтобы собрать их в папку.</span>
+                  <span className="sm:hidden">Удерживайте карточку и перетащите на другую, чтобы собрать их в папку.</span>
+                </span>
+              </p>
+            )}
+            <CatalogGrid
+              folders={shownFolders}
+              tests={tests}
+              dnd={folderMode}
+              featuredId={!onlyFav && page === 1 && sort === 'newest' && !search ? tests[0]?.id : undefined}
+              dimmed={(t) => onlyFav && !t.is_favorite}
+              bumpFolderId={bumpFolderId}
+              onToggleFavorite={toggleFavorite}
+              onOpenFolder={(f) => openFolder(f.id)}
+              onDropOnTest={dropOnTest}
+              onDropOnFolder={dropOnFolder}
+            />
 
             {totalPages > 1 && (
               <div className="flex justify-center items-center gap-2 mt-8">
@@ -311,6 +378,16 @@ export default function Home() {
           </>
         )}
       </section>
+
+      {openFolderId && (
+        <FolderSheet
+          key={openFolderId}
+          folderId={openFolderId}
+          startRenaming={renameNew}
+          onClose={closeFolder}
+          onChanged={refreshQuiet}
+        />
+      )}
     </div>
   );
 }

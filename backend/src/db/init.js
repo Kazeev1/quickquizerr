@@ -174,6 +174,31 @@ function initDB() {
     CREATE INDEX IF NOT EXISTS idx_test_favorites_test ON test_favorites(test_id);
   `);
 
+  // Personal folders in the catalog (made by dropping one test card on another).
+  // A test sits in at most one folder per user; the tests themselves are not changed.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS test_folders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_test_folders_user ON test_folders(user_id);
+    CREATE TABLE IF NOT EXISTS test_folder_items (
+      user_id INTEGER NOT NULL,
+      test_id INTEGER NOT NULL,
+      folder_id INTEGER NOT NULL,
+      added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, test_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE,
+      FOREIGN KEY (folder_id) REFERENCES test_folders(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_test_folder_items_folder ON test_folder_items(folder_id);
+    CREATE INDEX IF NOT EXISTS idx_test_folder_items_test ON test_folder_items(test_id);
+  `);
+
   // Migrate existing DB: add email verification columns if not present
   try { db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_token TEXT'); } catch {}
