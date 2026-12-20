@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Building2, User, Lock, Globe, Star, Play } from 'lucide-react';
+import { Building2, User, Lock, Globe, Star, EyeOff, Eye, Play } from 'lucide-react';
 import type { Test } from '../types';
 import { MODE_LABEL, progressPercent, resumeUrl } from '../lib/testProgress';
 
@@ -12,9 +12,11 @@ interface Props {
   featured?: boolean;
   /** Shows the star button when given. */
   onToggleFavorite?: (test: Test) => void;
+  /** Shows the hide button (or «Вернуть» for a hidden test) when given. */
+  onToggleHidden?: (test: Test) => void;
 }
 
-export default function TestCard({ test, featured = false, onToggleFavorite }: Props) {
+export default function TestCard({ test, featured = false, onToggleFavorite, onToggleHidden }: Props) {
   const isPrivate = test.access_type === 'private';
   const fav = !!test.is_favorite;
   const progress = test.progress;
@@ -72,6 +74,17 @@ export default function TestCard({ test, featured = false, onToggleFavorite }: P
           </div>
         </div>
       </Link>
+      {onToggleHidden && (
+        <button
+          type="button"
+          onClick={() => onToggleHidden(test)}
+          className={`fav-btn absolute bottom-3.5 z-10 ${onToggleFavorite ? 'right-[56px]' : 'right-3.5'} ${test.is_hidden ? 'is-on' : ''}`}
+          aria-label={test.is_hidden ? 'Вернуть в каталог' : 'Скрыть из каталога'}
+          title={test.is_hidden ? 'Вернуть в каталог' : 'Скрыть из каталога'}
+        >
+          {test.is_hidden ? <Eye size={15} /> : <EyeOff size={15} />}
+        </button>
+      )}
       {progress && (
         <Link
           to={resumeUrl(test.id, progress.mode)}

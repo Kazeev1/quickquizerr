@@ -31,9 +31,10 @@ const upload = multer({
 router.get('/', optionalAuth, (req, res) => {
   const { search, university, sort = 'newest', page = 1, limit = 20 } = req.query;
   const favoritesOnly = req.query.favorites === '1' || req.query.favorites === 'true';
+  const hiddenOnly = req.query.hidden === '1' || req.query.hidden === 'true';
   const db = getDB();
 
-  if (favoritesOnly && !req.user) {
+  if ((favoritesOnly || hiddenOnly) && !req.user) {
     return res.status(401).json({ error: 'Требуется авторизация' });
   }
 
@@ -44,11 +45,22 @@ router.get('/', optionalAuth, (req, res) => {
     // A favorited private test stays listed: the user opened it by its link.
     where += ` AND EXISTS (SELECT 1 FROM test_favorites f WHERE f.test_id = t.id AND f.user_id = ?)`;
     params.push(req.user.id);
-  } else if (req.user) {
-    where += ` AND (t.access_type = 'public' OR t.author_id = ?)`;
+  } else if (hiddenOnly) {
+    where += ` AND EXISTS (SELECT 1 FROM test_hidden h WHERE h.test_id = t.id AND h.user_id = ?)`;
     params.push(req.user.id);
+  } else if (req.user) {
+    // Tests the user hid stay out of the catalog; they are listed under «Скрытые».
+    where += ` AND (t.access_type = 'public' OR t.author_id = ?)
+               AND NOT EXISTS (SELECT 1 FROM test_hidden h WHERE h.test_id = t.id AND h.user_id = ?)`;
+    params.push(req.user.id, req.user.id);
   } else {
     where += ` AND t.access_type = 'public'`;
+  }
+
+  // Catalog grid with folders: tests the user keeps in a folder are shown inside it.
+  if (req.user && (req.query.hide_foldered === '1' || req.query.hide_foldered === 'true')) {
+    where += ` AND NOT EXISTS (SELECT 1 FROM test_folder_items fi WHERE fi.test_id = t.id AND fi.user_id = ?)`;
+    params.push(req.user.id);
   }
 
   if (search) {
@@ -84,7 +96,7 @@ router.get('/', optionalAuth, (req, res) => {
        ${where} ORDER BY ${orderCol} ${orderDir} LIMIT ? OFFSET ?`
     )
     .all(...favParams, ...params, parseInt(limit), offset)
-    .map((t) => ({ ...t, is_favorite: !!t.is_favorite }));
+    .map((t) => ({ ...t, is_favorite: !!t.is_favorite, is_hidden: hiddenOnly }));
 
   // Unfinished attempts of these tests, for the «Продолжить» button on the cards
   if (req.user && tests.length > 0) {
@@ -468,6 +480,22 @@ router.delete('/:id/favorite', authenticateToken, (req, res) => {
   const db = getDB();
   db.prepare('DELETE FROM test_favorites WHERE user_id = ? AND test_id = ?').run(req.user.id, req.params.id);
   res.json({ is_favorite: false });
+});
+
+// POST /api/tests/:id/hide — hide a test from the user's catalog
+router.post('/:id/hide', authenticateToken, (req, res) => {
+  const db = getDB();
+  const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+  db.prepare('INSERT OR IGNORE INTO test_hidden (user_id, test_id) VALUES (?, ?)').run(req.user.id, test.id);
+  res.json({ is_hidden: true });
+});
+
+// DELETE /api/tests/:id/hide — show it in the catalog again
+router.delete('/:id/hide', authenticateToken, (req, res) => {
+  const db = getDB();
+  db.prepare('DELETE FROM test_hidden WHERE user_id = ? AND test_id = ?').run(req.user.id, req.params.id);
+  res.json({ is_hidden: false });
 });
 
 // POST /api/tests/:id/questions — add question
