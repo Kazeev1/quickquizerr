@@ -31,9 +31,10 @@ const upload = multer({
 router.get('/', optionalAuth, (req, res) => {
   const { search, university, sort = 'newest', page = 1, limit = 20 } = req.query;
   const favoritesOnly = req.query.favorites === '1' || req.query.favorites === 'true';
+  const hiddenOnly = req.query.hidden === '1' || req.query.hidden === 'true';
   const db = getDB();
 
-  if (favoritesOnly && !req.user) {
+  if ((favoritesOnly || hiddenOnly) && !req.user) {
     return res.status(401).json({ error: 'Требуется авторизация' });
   }
 
@@ -44,11 +45,22 @@ router.get('/', optionalAuth, (req, res) => {
     // A favorited private test stays listed: the user opened it by its link.
     where += ` AND EXISTS (SELECT 1 FROM test_favorites f WHERE f.test_id = t.id AND f.user_id = ?)`;
     params.push(req.user.id);
-  } else if (req.user) {
-    where += ` AND (t.access_type = 'public' OR t.author_id = ?)`;
+  } else if (hiddenOnly) {
+    where += ` AND EXISTS (SELECT 1 FROM test_hidden h WHERE h.test_id = t.id AND h.user_id = ?)`;
     params.push(req.user.id);
+  } else if (req.user) {
+    // Tests the user hid stay out of the catalog; they are listed under «Скрытые».
+    where += ` AND (t.access_type = 'public' OR t.author_id = ?)
+               AND NOT EXISTS (SELECT 1 FROM test_hidden h WHERE h.test_id = t.id AND h.user_id = ?)`;
+    params.push(req.user.id, req.user.id);
   } else {
     where += ` AND t.access_type = 'public'`;
+  }
+
+  // Catalog grid with folders: tests the user keeps in a folder are shown inside it.
+  if (req.user && (req.query.hide_foldered === '1' || req.query.hide_foldered === 'true')) {
+    where += ` AND NOT EXISTS (SELECT 1 FROM test_folder_items fi WHERE fi.test_id = t.id AND fi.user_id = ?)`;
+    params.push(req.user.id);
   }
 
   if (search) {
@@ -84,7 +96,20 @@ router.get('/', optionalAuth, (req, res) => {
        ${where} ORDER BY ${orderCol} ${orderDir} LIMIT ? OFFSET ?`
     )
     .all(...favParams, ...params, parseInt(limit), offset)
-    .map((t) => ({ ...t, is_favorite: !!t.is_favorite }));
+    .map((t) => ({ ...t, is_favorite: !!t.is_favorite, is_hidden: hiddenOnly }));
+
+  // Unfinished attempts of these tests, for the «Продолжить» button on the cards
+  if (req.user && tests.length > 0) {
+    const ids = tests.map((t) => t.id);
+    const rows = db
+      .prepare(
+        `SELECT test_id, mode, answered, total, current_idx, updated_at FROM test_progress
+         WHERE user_id = ? AND test_id IN (${ids.map(() => '?').join(',')})`
+      )
+      .all(req.user.id, ...ids);
+    const byTest = new Map(rows.map((r) => [r.test_id, progressSummary(r)]));
+    for (const t of tests) t.progress = byTest.get(t.id) || null;
+  }
 
   const universities = db
     .prepare(
@@ -94,6 +119,40 @@ router.get('/', optionalAuth, (req, res) => {
     .map((r) => r.university);
 
   res.json({ tests, total: countRow.cnt, universities });
+});
+
+function progressSummary(r) {
+  return {
+    mode: r.mode,
+    answered: r.answered,
+    total: r.total,
+    current: r.current_idx,
+    updated_at: r.updated_at,
+  };
+}
+
+// GET /api/tests/progress — the user's unfinished attempts, newest first
+router.get('/progress', authenticateToken, (req, res) => {
+  const db = getDB();
+  const rows = db
+    .prepare(
+      `SELECT p.test_id, p.mode, p.answered, p.total, p.current_idx, p.updated_at,
+              t.title, t.university, t.question_type
+       FROM test_progress p JOIN tests t ON t.id = p.test_id
+       WHERE p.user_id = ? AND t.is_blocked = 0
+       ORDER BY p.updated_at DESC
+       LIMIT 20`
+    )
+    .all(req.user.id);
+  res.json({
+    progress: rows.map((r) => ({
+      ...progressSummary(r),
+      test_id: r.test_id,
+      title: r.title,
+      university: r.university,
+      question_type: r.question_type,
+    })),
+  });
 });
 
 // GET /api/tests/:id — get test by id
@@ -501,6 +560,22 @@ router.delete('/:id/favorite', authenticateToken, (req, res) => {
   res.json({ is_favorite: false });
 });
 
+// POST /api/tests/:id/hide — hide a test from the user's catalog
+router.post('/:id/hide', authenticateToken, (req, res) => {
+  const db = getDB();
+  const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+  db.prepare('INSERT OR IGNORE INTO test_hidden (user_id, test_id) VALUES (?, ?)').run(req.user.id, test.id);
+  res.json({ is_hidden: true });
+});
+
+// DELETE /api/tests/:id/hide — show it in the catalog again
+router.delete('/:id/hide', authenticateToken, (req, res) => {
+  const db = getDB();
+  db.prepare('DELETE FROM test_hidden WHERE user_id = ? AND test_id = ?').run(req.user.id, req.params.id);
+  res.json({ is_hidden: false });
+});
+
 // POST /api/tests/:id/questions — add question
 router.post('/:id/questions', authenticateToken, (req, res) => {
   const db = getDB();
@@ -744,7 +819,7 @@ router.get('/:id/export', optionalAuth, (req, res) => {
 });
 
 // Режимы прохождения и размер экзамена (число вопросов выбирает пользователь).
-const TEST_MODES = new Set(['normal', 'sprint', 'exam']);
+const TEST_MODES = new Set(['normal', 'sprint', 'exam', 'mistakes']);
 const EXAM_DEFAULT_COUNT = 30;
 const EXAM_MAX_COUNT = 1000;
 
@@ -812,6 +887,56 @@ router.get('/:id/question-stats', authenticateToken, (req, res) => {
   res.json({ stats: statsMap });
 });
 
+// Вопрос считается выученным, если на него ответили верно столько раз подряд (как в весах быстрого теста).
+const MISTAKES_LEARNED_STREAK = 3;
+
+// GET /api/tests/:id/mistakes — вопросы, где пользователь ошибается чаще всего, по всем его сохранённым попыткам.
+// Пропущенные вопросы (без выбранного ответа) не считаются ни ошибкой, ни ответом.
+router.get('/:id/mistakes', authenticateToken, (req, res) => {
+  const db = getDB();
+  const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+
+  const existing = new Set(
+    db.prepare('SELECT id FROM questions WHERE test_id = ?').all(test.id).map((r) => r.id)
+  );
+  const results = db
+    .prepare('SELECT answers, created_at FROM test_results WHERE user_id = ? AND test_id = ? ORDER BY created_at, id')
+    .all(req.user.id, test.id);
+
+  const byQuestion = new Map();
+  for (const r of results) {
+    let answers;
+    try { answers = JSON.parse(r.answers); } catch { continue; }
+    if (!Array.isArray(answers)) continue;
+    for (const a of answers) {
+      const qid = Number(a && a.question_id);
+      if (!existing.has(qid) || !Array.isArray(a.selected) || a.selected.length === 0) continue;
+      const s = byQuestion.get(qid) || { question_id: qid, wrong: 0, seen: 0, streak: 0, last_wrong_at: null };
+      s.seen += 1;
+      if (a.correct) {
+        s.streak += 1;
+      } else {
+        s.wrong += 1;
+        s.streak = 0;
+        s.last_wrong_at = r.created_at;
+      }
+      byQuestion.set(qid, s);
+    }
+  }
+
+  const mistakes = [...byQuestion.values()]
+    .filter((s) => s.wrong > 0 && s.streak < MISTAKES_LEARNED_STREAK)
+    .map((s) => ({ ...s, rate: s.wrong / s.seen }))
+    .sort((a, b) =>
+      b.wrong - a.wrong ||
+      b.rate - a.rate ||
+      String(b.last_wrong_at).localeCompare(String(a.last_wrong_at))
+    );
+
+  res.json({ mistakes, attempts: results.length });
+});
+
 // POST /api/tests/:id/question-stats/batch — update stats for multiple questions
 router.post('/:id/question-stats/batch', authenticateToken, (req, res) => {
   const { updates } = req.body;
@@ -861,6 +986,85 @@ router.post('/:id/question-stats/batch', authenticateToken, (req, res) => {
   res.json({ message: 'Статистика обновлена' });
 });
 
+const PROGRESS_MODES = ['normal', 'sprint', 'exam', 'mistakes'];
+const MAX_PROGRESS_BYTES = 256 * 1024;
+
+const isIndexList = (v) => Array.isArray(v) && v.every((x) => Number.isInteger(x) && x >= 0);
+
+// Checks the saved attempt sent by the client; returns a clean copy or null.
+function parseProgress(body) {
+  const { mode, keep_order, questions, answers, confirmed, current, elapsed } = body || {};
+  if (!PROGRESS_MODES.includes(mode)) return null;
+  if (!Array.isArray(questions) || questions.length === 0 || questions.length > 5000) return null;
+  if (!questions.every((q) => q && Number.isInteger(q.id) && isIndexList(q.order))) return null;
+  const n = questions.length;
+  const cleanAnswers = {};
+  for (const [k, v] of Object.entries(answers && typeof answers === 'object' ? answers : {})) {
+    const i = Number(k);
+    if (Number.isInteger(i) && i >= 0 && i < n && isIndexList(v) && v.length > 0) cleanAnswers[i] = v;
+  }
+  const cleanConfirmed = {};
+  for (const [k, v] of Object.entries(confirmed && typeof confirmed === 'object' ? confirmed : {})) {
+    const i = Number(k);
+    if (v === true && Number.isInteger(i) && i >= 0 && i < n) cleanConfirmed[i] = true;
+  }
+  return {
+    mode,
+    keep_order: !!keep_order,
+    questions: questions.map((q) => ({ id: q.id, order: q.order })),
+    answers: cleanAnswers,
+    confirmed: cleanConfirmed,
+    current: Number.isInteger(current) ? Math.min(Math.max(current, 0), n - 1) : 0,
+    elapsed: Number.isFinite(elapsed) ? Math.max(0, Math.floor(elapsed)) : 0,
+  };
+}
+
+// GET /api/tests/:id/progress — the user's unfinished attempt of this test
+router.get('/:id/progress', authenticateToken, (req, res) => {
+  const db = getDB();
+  const row = db
+    .prepare('SELECT * FROM test_progress WHERE user_id = ? AND test_id = ?')
+    .get(req.user.id, req.params.id);
+  if (!row) return res.json({ progress: null });
+  let data = null;
+  try { data = JSON.parse(row.data); } catch { /* broken row */ }
+  if (!data) return res.json({ progress: null });
+  res.json({ progress: { ...progressSummary(row), data } });
+});
+
+// PUT /api/tests/:id/progress — save (replace) the unfinished attempt
+router.put('/:id/progress', authenticateToken, (req, res) => {
+  const db = getDB();
+  const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+
+  const data = parseProgress(req.body);
+  if (!data) return res.status(400).json({ error: 'Неверные данные прогресса' });
+  const json = JSON.stringify(data);
+  if (json.length > MAX_PROGRESS_BYTES) return res.status(413).json({ error: 'Слишком большой прогресс' });
+
+  // In exam mode an answer only counts once chosen; elsewhere once confirmed.
+  const answered = data.mode === 'exam'
+    ? Object.keys(data.answers).length
+    : Object.keys(data.confirmed).length;
+
+  db.prepare(
+    `INSERT INTO test_progress (user_id, test_id, mode, answered, total, current_idx, data, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+     ON CONFLICT(user_id, test_id) DO UPDATE SET
+       mode = excluded.mode, answered = excluded.answered, total = excluded.total,
+       current_idx = excluded.current_idx, data = excluded.data, updated_at = CURRENT_TIMESTAMP`
+  ).run(req.user.id, test.id, data.mode, answered, data.questions.length, data.current, json);
+
+  res.json({ ok: true });
+});
+
+// DELETE /api/tests/:id/progress — drop the unfinished attempt
+router.delete('/:id/progress', authenticateToken, (req, res) => {
+  getDB().prepare('DELETE FROM test_progress WHERE user_id = ? AND test_id = ?').run(req.user.id, req.params.id);
+  res.json({ ok: true });
+});
+
 // POST /api/tests/:id/results — save result (requires auth)
 router.post('/:id/results', authenticateToken, (req, res) => {
   const { score, total, time_spent, answers } = req.body;
@@ -891,6 +1095,9 @@ router.post('/:id/results', authenticateToken, (req, res) => {
       JSON.stringify(answers || []),
       mode
     );
+
+  // The attempt is finished: nothing to resume any more
+  db.prepare('DELETE FROM test_progress WHERE user_id = ? AND test_id = ?').run(req.user.id, test.id);
 
   db.prepare(
     `INSERT INTO user_logs (user_id, action, details, ip) VALUES (?, 'test.finish', ?, ?)`
