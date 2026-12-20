@@ -122,6 +122,7 @@ export default function Home() {
   const [tests, setTests] = useState<Test[]>([]);
   const [universities, setUniversities] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
+  const [inFolders, setInFolders] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [university, setUniversity] = useState('');
@@ -146,7 +147,8 @@ export default function Home() {
   const limit = 20;
 
   // Folders (your own, then other people's public ones) show in the plain catalog
-  // only: with a search, a university filter or «Избранные» the list is flat and
+  // only, and the tests in them are left out of the grid (they still count in the
+  // total). With a search, a university filter or «Избранные» the list is flat and
   // includes the tests kept in folders. «Скрытые» lists hidden tests and folders.
   const folderMode = view === 'all' && !search && !university;
   const dnd = folderMode && !!user;
@@ -186,6 +188,7 @@ export default function Home() {
       ]);
       setTests(data.tests);
       setTotal(data.total);
+      setInFolders(data.in_folders ?? 0);
       setFolders(fs);
       if (data.universities?.length) setUniversities(data.universities);
     } catch {
@@ -259,8 +262,6 @@ export default function Home() {
       : folderMode ? [...ownFolders, ...(showAllPublic ? otherPublic : otherPublic.slice(0, PUBLIC_SHOWN))]
         : [];
   const morePublic = folderMode && page === 1 && !showAllPublic ? otherPublic.length - PUBLIC_SHOWN : 0;
-  // Tests in your own folders are left out of the grid but still count.
-  const inFolders = folderMode ? ownFolders.reduce((n, f) => n + f.test_count, 0) : 0;
 
   const resetFilters = () => { setSearch(''); setUniversity(''); setSort('newest'); };
   const filtersActive = !!(search || university || sort !== 'newest');
@@ -279,7 +280,7 @@ export default function Home() {
             <div className="mt-1 text-[13px] text-atlas-ink-3">
               {onlyFav ? `${total} в избранном`
                 : onlyHidden ? `Скрыто: ${total} ${testsWord(total)}${folders.length ? `, папок: ${folders.length}` : ''}`
-                  : `${total + inFolders} тестов в базе`}
+                  : `${total + (folderMode ? inFolders : 0)} тестов в базе`}
             </div>
           </div>
           <div className="flex items-center gap-2">

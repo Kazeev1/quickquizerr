@@ -60,12 +60,6 @@ router.get('/', optionalAuth, (req, res) => {
     where += ` AND t.access_type = 'public'`;
   }
 
-  // Catalog grid with folders: tests the user keeps in a folder are shown inside it.
-  if (req.user && (req.query.hide_foldered === '1' || req.query.hide_foldered === 'true')) {
-    where += ` AND NOT EXISTS (SELECT 1 FROM test_folder_items fi WHERE fi.test_id = t.id AND fi.user_id = ?)`;
-    params.push(req.user.id);
-  }
-
   if (search) {
     where += ` AND (t.title LIKE ? OR t.university LIKE ?)`;
     params.push(`%${search}%`, `%${search}%`);
@@ -73,6 +67,19 @@ router.get('/', optionalAuth, (req, res) => {
   if (university) {
     where += ` AND t.university = ?`;
     params.push(university);
+  }
+
+  // Catalog grid with folders: tests in the user's own folders and in anyone's public
+  // folder are shown inside the folder, not in the grid. `in_folders` counts them so
+  // the catalog total stays whole.
+  let inFolders = 0;
+  if (req.query.hide_foldered === '1' || req.query.hide_foldered === 'true') {
+    const foldered = `EXISTS (SELECT 1 FROM test_folder_items fi JOIN test_folders f ON f.id = fi.folder_id
+                      WHERE fi.test_id = t.id AND (fi.user_id = ? OR f.is_public = 1))`;
+    const uid = req.user ? req.user.id : -1;
+    inFolders = db.prepare(`SELECT COUNT(*) as cnt FROM tests t ${where} AND ${foldered}`).get(...params, uid).cnt;
+    where += ` AND NOT ${foldered}`;
+    params.push(uid);
   }
 
   const orderMap = { newest: 'DESC', oldest: 'ASC', name: 'DESC' };
@@ -121,7 +128,7 @@ router.get('/', optionalAuth, (req, res) => {
     .all()
     .map((r) => r.university);
 
-  res.json({ tests, total: countRow.cnt, universities });
+  res.json({ tests, total: countRow.cnt, in_folders: inFolders, universities });
 });
 
 function progressSummary(r) {

@@ -238,6 +238,8 @@ export interface TestFolder {
   /** Everyone sees it in the catalog (read-only unless it is yours). */
   is_public?: boolean;
   is_own?: boolean;
+  /** The owner, or an admin: may rename the folder. */
+  can_rename?: boolean;
   owner_name?: string | null;
   /** Someone else's public folder that this user hid from the catalog. */
   is_hidden?: boolean;

@@ -90,7 +90,7 @@ function DroppableFolder({
       onClickCapture={(e) => { if (swallowClick()) { e.preventDefault(); e.stopPropagation(); } }}
     >
       <FolderCard folder={folder} onOpen={onOpen} />
-      {folder.is_own && onRename && (
+      {folder.can_rename && onRename && (
         <button
           type="button"
           className="fav-btn fav-btn-sm absolute top-3 right-3 z-10"
