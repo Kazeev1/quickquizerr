@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, Star, Check, Lock, Loader2, BookOpen } from 'lucide-react';
 import Modal from './Modal';
 import api from '../api/client';
@@ -56,7 +57,10 @@ export default function TestPicker({ open, onClose, selected, max, onChange }: P
     else if (!full) onChange([...selected, t]);
   };
 
-  return (
+  if (!open) return null;
+
+  // Portal: the page's .screen-in animation leaves a transform that would trap a fixed overlay.
+  return createPortal(
     <Modal open={open} onClose={onClose} title="Тест из каталога">
       <div className="space-y-3">
         <div className="relative">
@@ -143,6 +147,7 @@ export default function TestPicker({ open, onClose, selected, max, onChange }: P
           <BookOpen size={15} /> Готово
         </button>
       </div>
-    </Modal>
+    </Modal>,
+    document.body
   );
 }

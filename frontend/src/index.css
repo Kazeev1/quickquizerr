@@ -276,7 +276,7 @@
 .picker-check {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   width: 20px; height: 20px; border-radius: 6px;
-  border: 1.5px solid var(--border-strong, var(--ink-3)); color: #fff;
+  border: 1.5px solid var(--border-strong); color: var(--accent-ink);
 }
 .picker-check.is-on { background: var(--accent); border-color: var(--accent); }
 
