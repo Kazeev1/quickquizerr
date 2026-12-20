@@ -14,6 +14,7 @@ const compareRoutes = require('./routes/compare');
 const patchNotesRoutes = require('./routes/patchNotes');
 const practiceRoutes = require('./routes/practice');
 const folderRoutes = require('./routes/folders');
+const progressRoutes = require('./routes/progress');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -50,6 +51,7 @@ app.use('/api/compare', compareRoutes);
 app.use('/api/patch-notes', patchNotesRoutes);
 app.use('/api/practice', practiceRoutes);
 app.use('/api/folders', folderRoutes);
+app.use('/api/progress', progressRoutes);
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 

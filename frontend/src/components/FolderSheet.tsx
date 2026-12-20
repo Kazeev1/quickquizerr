@@ -49,12 +49,12 @@ function SheetTest({
       <TestCard test={test} onToggleFavorite={onToggleFavorite} />
       {!readOnly && <button
         type="button"
-        className="fav-btn fav-btn-sm absolute top-2.5 left-2.5 z-10"
+        className="fav-btn absolute bottom-3.5 right-[56px] z-10"
         onClick={() => onRemove(test)}
         aria-label="Вынуть из папки"
         title="Вынуть из папки"
       >
-        <FolderMinus size={13} />
+        <FolderMinus size={15} />
       </button>}
     </div>
   );

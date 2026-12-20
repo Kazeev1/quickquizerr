@@ -264,6 +264,55 @@
 .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fav-pop { animation: up-pop .35s ease-out; }
 
+/* Exam mode: question count picker */
+.exam-picker { padding: 6px 0 4px; }
+.exam-presets {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px;
+  border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+}
+.exam-preset {
+  padding: 7px 0; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  transition: color .15s, background-color .15s, box-shadow .15s, transform .1s;
+}
+.exam-preset:hover { color: var(--ink); background: var(--surface); }
+.exam-preset:active { transform: scale(.96); }
+.exam-preset.is-active {
+  background: var(--accent); color: var(--accent-ink);
+  box-shadow: var(--shadow-1);
+}
+.exam-preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.exam-count { display: inline-block; animation: exam-count-in .22s ease-out; }
+@keyframes exam-count-in {
+  from { transform: translateY(3px); opacity: .4; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+.exam-range {
+  --fill: 50%;
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 22px;
+  background: transparent; cursor: pointer; touch-action: pan-y;
+}
+.exam-range:focus { outline: none; }
+.exam-range::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 9999px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--surface-3) var(--fill));
+}
+.exam-range::-moz-range-track { height: 6px; border-radius: 9999px; background: var(--surface-3); }
+.exam-range::-moz-range-progress { height: 6px; border-radius: 9999px; background: var(--accent); }
+.exam-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; margin-top: -7px;
+  width: 20px; height: 20px; border-radius: 9999px;
+  background: var(--surface); border: 2px solid var(--accent); box-shadow: var(--shadow-1);
+  transition: transform .12s;
+}
+.exam-range::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 9999px;
+  background: var(--surface); border: 2px solid var(--accent); box-shadow: var(--shadow-1);
+}
+.exam-range:active::-webkit-slider-thumb { transform: scale(1.15); }
+.exam-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.exam-range:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+
 @keyframes screen-in {
   from { transform: translateY(4px); opacity: .6; }
   to   { transform: translateY(0); opacity: 1; }
@@ -439,6 +488,27 @@ button.result-toggle:hover { border-color: var(--border-strong); background: var
   30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 45%, transparent); }
 }
 .result-flash { animation: result-flash 1.2s ease-out !important; border-color: var(--danger) !important; }
+.result-retry {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 14px 14px 14px 16px; border-radius: 12px;
+  background: linear-gradient(100deg, var(--danger-soft), var(--surface) 55%);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+}
+.result-retry-icon {
+  width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--danger); color: var(--bg);
+}
+.result-retry-btn { flex-shrink: 0; gap: 8px; }
+.result-retry-count {
+  min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: "Geist Mono", ui-monospace, monospace; font-size: 11.5px; font-weight: 600;
+  background: color-mix(in srgb, var(--accent-ink) 22%, transparent);
+}
+@media (max-width: 639px) {
+  .result-retry-btn { width: 100%; justify-content: center; height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .result-cell, .result-insight,
   .result-hero, .result-ring-arc, .result-bar > span { animation: none; transition: none; }
@@ -542,3 +612,99 @@ button.result-toggle:hover { border-color: var(--border-strong); background: var
 .switch:checked { background: var(--accent); border-color: var(--accent); }
 .switch:checked::after { transform: translateX(16px); background: var(--accent-ink); }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Незаконченные тесты: «Продолжить» ─────────────────── */
+.continue-card {
+  position: relative; display: flex; flex-direction: column; gap: 14px;
+  padding: 16px 16px 14px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  transition: border-color .18s, background-color .18s, transform .18s;
+  animation: up-row-in .35s ease-out backwards;
+}
+.continue-card:hover { border-color: var(--accent-line); background: var(--bg-elev); transform: translateY(-1px); }
+.continue-ring { transform: rotate(-90deg); }
+.continue-ring circle { fill: none; stroke-width: 4; }
+.continue-ring .track { stroke: var(--surface-3); }
+.continue-ring .arc { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .6s ease-out; }
+.continue-cta {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 14px;
+  border-radius: 9999px; font-size: 12.5px; font-weight: 600;
+  background: var(--accent); color: var(--accent-ink);
+  transition: background-color .15s;
+}
+.continue-card:hover .continue-cta { background: var(--accent-2); }
+.continue-cta svg { transition: transform .18s; }
+.continue-card:hover .continue-cta svg { transform: translateX(2px); }
+.continue-x {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: 9999px; color: var(--ink-3); transition: color .15s, background-color .15s;
+}
+.continue-x:hover { color: var(--danger); background: var(--danger-soft); }
+.continue-x:focus-visible, .continue-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Mobile: one row that scrolls sideways with snapping */
+.continue-track {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+@media (max-width: 639px) {
+  .continue-track {
+    grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 84%;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    margin: 0 -18px; padding: 2px 18px 4px; scroll-padding: 0 18px;
+  }
+  .continue-track::-webkit-scrollbar { display: none; }
+  .continue-track > * { scroll-snap-align: start; }
+}
+
+/* Card in the catalog: «Продолжить» chip + progress hairline on top */
+.progress-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px 0 8px;
+  border-radius: 9999px; font-size: 11.5px; font-weight: 600;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line);
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+.progress-chip:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.progress-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.progress-hairline { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--surface-3); }
+.progress-hairline > span { display: block; height: 100%; background: var(--accent); border-radius: 0 3px 3px 0; }
+
+.resume-toast { animation: up-fade-in .35s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .continue-card, .resume-toast { animation: none; }
+  .continue-card:hover { transform: none; }
+}
+
+/* ── Progress page (/progress) ─────────────────────────── */
+.progress-axis { font-family: "Geist Mono", ui-monospace, monospace; font-size: 10.5px; fill: var(--ink-2); }
+.progress-meter {
+  position: relative; display: block; height: 6px; border-radius: 99px; overflow: hidden;
+  background: var(--surface-3);
+}
+.progress-meter > span {
+  position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px;
+  animation: progress-grow .7s cubic-bezier(.2,.8,.2,1) both; transform-origin: left;
+}
+/* Best result: a faint track behind the average */
+.progress-meter-best > i {
+  position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px;
+  background: var(--accent-line);
+}
+.progress-score {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 52px; height: 30px; border-radius: 8px; font-size: 13px; font-weight: 600;
+}
+.progress-tip {
+  position: absolute; z-index: 5; pointer-events: none;
+  padding: 10px 12px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-2);
+}
+.progress-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: progress-draw 1.2s ease-out .15s forwards; }
+.progress-bar { transform-box: fill-box; transform-origin: bottom; animation: progress-rise .5s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes progress-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes progress-draw { to { stroke-dashoffset: 0; } }
+@keyframes progress-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .progress-meter > span, .progress-bar { animation: none; }
+  .progress-line { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
+}

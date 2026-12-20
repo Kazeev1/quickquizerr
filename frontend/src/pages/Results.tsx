@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Check, X, ArrowLeft, ArrowRight, ChevronDown, CheckCircle2, XCircle, Clock,
-  Trophy, Award, Target, BookOpen, ListChecks, Sparkles, Flame, Gauge, TrendingUp, Crown,
+  Trophy, Award, Target, BookOpen, ListChecks, Sparkles, Flame, Gauge, TrendingUp, Crown, RotateCcw,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import api from '../api/client';
 import type { TestResult, Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { mistakesUrl } from '../lib/mistakes';
 
 export default function Results() {
   const { id, resultId } = useParams<{ id: string; resultId: string }>();
@@ -76,7 +77,11 @@ export default function Results() {
     });
   };
 
-  const modeLabel = result.mode === 'exam' ? 'Экзамен' : (result.mode as string) === 'sprint' ? 'Быстрый тест' : 'Полный тест';
+  const modeLabel = result.mode === 'exam' ? 'Экзамен' : result.mode === 'sprint' ? 'Быстрый тест'
+    : result.mode === 'mistakes' ? 'Работа над ошибками' : 'Полный тест';
+  const isMistakesRun = result.mode === 'mistakes';
+  const retryUrl = mistakesUrl(id!, result.id);
+  const skipped = wrongAnswers.filter((a) => a.selected.length === 0).length;
   const date = result.created_at
     ? new Date(result.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
     : '';
@@ -180,6 +185,29 @@ export default function Results() {
         </div>
       )}
 
+      {/* Retry only the wrong ones */}
+      {wrongAnswers.length > 0 && (
+        <div className="result-retry up-fade-in mb-3" style={{ animationDelay: '360ms' }}>
+          <span className="result-retry-icon">
+            <RotateCcw size={17} strokeWidth={2.2} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[14px] font-medium text-atlas-ink">
+              {isMistakesRun ? 'Остались ошибки — ещё круг' : 'Работа над ошибками'}
+            </div>
+            <div className="text-[12.5px] text-atlas-ink-2 mt-0.5">
+              {wrongAnswers.length} {plural(wrongAnswers.length, 'вопрос', 'вопроса', 'вопросов')}
+              {skipped > 0 ? ` (из них без ответа: ${skipped})` : ''}
+              {' '}— пройдите только {wrongAnswers.length === 1 ? 'его' : 'их'}, с проверкой сразу и объяснениями ИИ.
+            </div>
+          </div>
+          <Link to={retryUrl} className="btn-primary result-retry-btn">
+            Пройти только неверные
+            <span className="result-retry-count">{wrongAnswers.length}</span>
+          </Link>
+        </div>
+      )}
+
       {/* Mistakes */}
       {wrongAnswers.length > 0 && (
         <>
@@ -256,13 +284,23 @@ export default function Results() {
           <span className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 bg-atlas-success-soft text-atlas-success">
             <Sparkles size={15} />
           </span>
-          <span className="text-[13.5px] text-atlas-ink">Ни одной ошибки — чистый результат.</span>
+          <span className="text-[13.5px] text-atlas-ink">
+            {isMistakesRun ? 'Все ошибки исправлены — отличная работа.' : 'Ни одной ошибки — чистый результат.'}
+          </span>
         </div>
       )}
 
       <div className="mt-8 flex gap-2.5 justify-center flex-wrap">
-        <Link to={`/tests/${id}/take?mode=${result.mode}`} className="btn-primary btn-lg">
-          Пройти ещё раз <ArrowRight size={14} />
+        {wrongAnswers.length > 0 && (
+          <Link to={retryUrl} className="btn-primary btn-lg">
+            <RotateCcw size={14} /> Пройти только неверные
+          </Link>
+        )}
+        <Link
+          to={`/tests/${id}/take?mode=${isMistakesRun ? 'normal' : result.mode}${result.mode === 'exam' ? `&count=${result.total}` : ''}`}
+          className={wrongAnswers.length > 0 ? 'btn-secondary btn-lg' : 'btn-primary btn-lg'}
+        >
+          {isMistakesRun ? 'Пройти весь тест' : 'Пройти ещё раз'} <ArrowRight size={14} />
         </Link>
         <Link to={`/tests/${id}`} className="btn-secondary btn-lg">Назад к тесту</Link>
         <Link to="/" className="btn-ghost btn-lg">В каталог</Link>

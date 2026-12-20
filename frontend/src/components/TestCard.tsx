@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
-import { Building2, User, Lock, Globe, Star, EyeOff, Eye } from 'lucide-react';
+import { Building2, User, Lock, Globe, Star, EyeOff, Eye, Play } from 'lucide-react';
 import type { Test } from '../types';
+import { MODE_LABEL, progressPercent, resumeUrl } from '../lib/testProgress';
 
 function formatDate(s: string) {
   return new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -18,9 +19,14 @@ interface Props {
 export default function TestCard({ test, featured = false, onToggleFavorite, onToggleHidden }: Props) {
   const isPrivate = test.access_type === 'private';
   const fav = !!test.is_favorite;
+  const progress = test.progress;
+  const pct = progress ? progressPercent(progress) : 0;
   return (
     <div className="relative h-full">
       <Link to={`/tests/${test.id}`} className="row-link relative h-full overflow-hidden p-[18px] flex flex-col min-h-[200px] group">
+        {progress && (
+          <div className="progress-hairline" aria-hidden><span style={{ width: `${Math.max(pct, 3)}%` }} /></div>
+        )}
         {featured && (
           <div
             className="absolute top-0 right-0 w-[100px] h-[100px] pointer-events-none"
@@ -78,6 +84,17 @@ export default function TestCard({ test, featured = false, onToggleFavorite, onT
         >
           {test.is_hidden ? <Eye size={15} /> : <EyeOff size={15} />}
         </button>
+      )}
+      {progress && (
+        <Link
+          to={resumeUrl(test.id, progress.mode)}
+          className="progress-chip absolute top-3.5 left-[18px] z-10"
+          title={`${MODE_LABEL[progress.mode]}: отвечено ${progress.answered} из ${progress.total}`}
+        >
+          <Play size={11} fill="currentColor" />
+          Продолжить
+          <span className="metric font-medium opacity-80">{pct}%</span>
+        </Link>
       )}
       {onToggleFavorite && (
         <button

@@ -20,6 +20,27 @@ export interface Test {
   is_favorite?: boolean;
   /** Listed under «Скрытые»: the user hid it from the catalog. */
   is_hidden?: boolean;
+  /** The user's unfinished attempt of this test (catalog list only). */
+  progress?: TestProgressSummary | null;
+}
+
+export type TestMode = 'normal' | 'sprint' | 'exam' | 'mistakes';
+
+export interface TestProgressSummary {
+  mode: TestMode;
+  /** Questions answered (confirmed; in exam mode, chosen). */
+  answered: number;
+  total: number;
+  /** Index of the question the user was on. */
+  current: number;
+  updated_at: string;
+}
+
+export interface TestProgressItem extends TestProgressSummary {
+  test_id: number;
+  title: string;
+  university: string;
+  question_type: 'single' | 'multiple';
 }
 
 export interface Question {
@@ -48,7 +69,7 @@ export interface TestResult {
   total: number;
   time_spent: number;
   answers: UserAnswer[];
-  mode: 'normal' | 'exam';
+  mode: TestMode;
   created_at: string;
 }
 
