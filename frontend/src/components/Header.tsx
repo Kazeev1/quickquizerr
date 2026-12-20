@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Plus, Sun, Moon, Menu, X, ChevronDown } from 'lucide-react';
+import { LogOut, Plus, Sun, Moon, Menu, X, ChevronDown, Code2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import Logo from './Logo';
@@ -56,11 +56,6 @@ export default function Header() {
           <NavLink to="/" end className={navCls}>Каталог</NavLink>
           {user && <NavLink to="/favorites" className={navCls}>Избранное</NavLink>}
           {user && <NavLink to="/progress" className={navCls}>Прогресс</NavLink>}
-          <NavLink to="/practice" className={navCls}>
-            <span className="inline-flex items-center gap-1.5">
-              Практика <span className="chip normal-case text-[10px] px-1.5 py-px">pre-alpha</span>
-            </span>
-          </NavLink>
           {user && <NavLink to="/compare" className={navCls} title="Сравнить файлы или тесты">Сравнить</NavLink>}
           {user?.role === 'admin' && <NavLink to="/admin" className={navCls}>Админ</NavLink>}
 
@@ -81,6 +76,14 @@ export default function Header() {
             </>
           )}
           {themeBtn}
+          <NavLink
+            to="/practice"
+            title="Практика PL/SQL"
+            aria-label="Практика"
+            className={({ isActive }) => `btn-ghost p-[7px] ${isActive ? 'text-atlas-accent' : ''}`}
+          >
+            <Code2 size={15} />
+          </NavLink>
         </nav>
 
         {/* Mobile */}
@@ -103,11 +106,7 @@ export default function Header() {
           <Link to="/" onClick={close} className={mobileLink}>Каталог тестов</Link>
           {user && <Link to="/favorites" onClick={close} className={mobileLink}>Избранные тесты</Link>}
           {user && <Link to="/progress" onClick={close} className={mobileLink}>Мой прогресс</Link>}
-          <Link to="/practice" onClick={close} className={mobileLink}>
-            <span className="inline-flex items-center gap-2">
-              Практические задания <span className="chip normal-case text-[10px] px-1.5 py-px">pre-alpha</span>
-            </span>
-          </Link>
+          <Link to="/practice" onClick={close} className={mobileLink}>Практические задания</Link>
           {user && <Link to="/compare" onClick={close} className={mobileLink}>Сравнить файлы или тесты</Link>}
           {user?.role === 'admin' && <Link to="/admin" onClick={close} className={mobileLink}>Админ-панель</Link>}
           <div className="divider my-1.5" />
