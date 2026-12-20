@@ -6,6 +6,7 @@ import type { Test } from '../types';
 import TestCard from '../components/TestCard';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
+import { useFavoriteToggle } from '../hooks/useFavoriteToggle';
 
 interface PatchNote {
   id: number;
@@ -149,6 +150,11 @@ export default function Home() {
     fetchTests();
   }, [fetchTests]);
 
+  const setFavorite = useCallback((id: number, isFavorite: boolean) => {
+    setTests((ts) => ts.map((t) => (t.id === id ? { ...t, is_favorite: isFavorite } : t)));
+  }, []);
+  const toggleFavorite = useFavoriteToggle(setFavorite);
+
   const totalPages = Math.ceil(total / limit);
 
   const resetFilters = () => { setSearch(''); setUniversity(''); setSort('newest'); };
@@ -229,7 +235,12 @@ export default function Home() {
           <>
             <div className="grid gap-3.5 mt-[18px] grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
               {tests.map((t, i) => (
-                <TestCard key={t.id} test={t} featured={i === 0 && page === 1 && sort === 'newest' && !search} />
+                <TestCard
+                  key={t.id}
+                  test={t}
+                  featured={i === 0 && page === 1 && sort === 'newest' && !search}
+                  onToggleFavorite={toggleFavorite}
+                />
               ))}
             </div>
 

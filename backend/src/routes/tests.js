@@ -30,12 +30,21 @@ const upload = multer({
 // GET /api/tests — list tests
 router.get('/', optionalAuth, (req, res) => {
   const { search, university, sort = 'newest', page = 1, limit = 20 } = req.query;
+  const favoritesOnly = req.query.favorites === '1' || req.query.favorites === 'true';
   const db = getDB();
+
+  if (favoritesOnly && !req.user) {
+    return res.status(401).json({ error: 'Требуется авторизация' });
+  }
 
   let where = 'WHERE t.is_blocked = 0';
   const params = [];
 
-  if (req.user) {
+  if (favoritesOnly) {
+    // A favorited private test stays listed: the user opened it by its link.
+    where += ` AND EXISTS (SELECT 1 FROM test_favorites f WHERE f.test_id = t.id AND f.user_id = ?)`;
+    params.push(req.user.id);
+  } else if (req.user) {
     where += ` AND (t.access_type = 'public' OR t.author_id = ?)`;
     params.push(req.user.id);
   } else {
@@ -62,14 +71,20 @@ router.get('/', optionalAuth, (req, res) => {
     .get(...params);
 
   const offset = (parseInt(page) - 1) * parseInt(limit);
+  const favSelect = req.user
+    ? 'EXISTS (SELECT 1 FROM test_favorites f WHERE f.test_id = t.id AND f.user_id = ?)'
+    : '0';
+  const favParams = req.user ? [req.user.id] : [];
   const tests = db
     .prepare(
       `SELECT t.*, u.username as author_name,
-       (SELECT COUNT(*) FROM questions WHERE test_id = t.id) as question_count
+       (SELECT COUNT(*) FROM questions WHERE test_id = t.id) as question_count,
+       ${favSelect} as is_favorite
        FROM tests t LEFT JOIN users u ON t.author_id = u.id
        ${where} ORDER BY ${orderCol} ${orderDir} LIMIT ? OFFSET ?`
     )
-    .all(...params, parseInt(limit), offset);
+    .all(...favParams, ...params, parseInt(limit), offset)
+    .map((t) => ({ ...t, is_favorite: !!t.is_favorite }));
 
   const universities = db
     .prepare(
@@ -94,6 +109,10 @@ router.get('/:id', optionalAuth, (req, res) => {
     .get(req.params.id);
 
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
+
+  test.is_favorite = req.user
+    ? !!db.prepare('SELECT 1 FROM test_favorites WHERE user_id = ? AND test_id = ?').get(req.user.id, test.id)
+    : false;
 
   // Private tests are hidden from the catalog but open to anyone who has the link.
 
@@ -386,6 +405,22 @@ router.delete('/:id', authenticateToken, (req, res) => {
   }
   db.prepare('DELETE FROM tests WHERE id = ?').run(test.id);
   res.json({ message: 'Тест удалён' });
+});
+
+// POST /api/tests/:id/favorite — add test to the user's favorites
+router.post('/:id/favorite', authenticateToken, (req, res) => {
+  const db = getDB();
+  const test = db.prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+  db.prepare('INSERT OR IGNORE INTO test_favorites (user_id, test_id) VALUES (?, ?)').run(req.user.id, test.id);
+  res.json({ is_favorite: true });
+});
+
+// DELETE /api/tests/:id/favorite — remove test from the user's favorites
+router.delete('/:id/favorite', authenticateToken, (req, res) => {
+  const db = getDB();
+  db.prepare('DELETE FROM test_favorites WHERE user_id = ? AND test_id = ?').run(req.user.id, req.params.id);
+  res.json({ is_favorite: false });
 });
 
 // POST /api/tests/:id/questions — add question

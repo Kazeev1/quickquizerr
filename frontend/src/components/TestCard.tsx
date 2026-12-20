@@ -1,61 +1,83 @@
 import { Link } from 'react-router-dom';
-import { Building2, User, Lock, Globe } from 'lucide-react';
+import { Building2, User, Lock, Globe, Star } from 'lucide-react';
 import type { Test } from '../types';
 
 function formatDate(s: string) {
   return new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function TestCard({ test, featured = false }: { test: Test; featured?: boolean }) {
+interface Props {
+  test: Test;
+  featured?: boolean;
+  /** Shows the star button when given. */
+  onToggleFavorite?: (test: Test) => void;
+}
+
+export default function TestCard({ test, featured = false, onToggleFavorite }: Props) {
   const isPrivate = test.access_type === 'private';
+  const fav = !!test.is_favorite;
   return (
-    <Link to={`/tests/${test.id}`} className="row-link relative overflow-hidden p-[18px] flex flex-col min-h-[200px] group">
-      {featured && (
-        <div
-          className="absolute top-0 right-0 w-[100px] h-[100px] pointer-events-none"
-          style={{ background: 'radial-gradient(circle at top right, var(--accent-soft), transparent 70%)' }}
-        />
-      )}
-
-      <div className="flex justify-end mb-2.5">
-        <span
-          className={`inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] ${
-            isPrivate ? 'text-atlas-ink-3' : 'text-atlas-success'
-          }`}
+    <div className="relative h-full">
+      {onToggleFavorite && (
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(test)}
+          className={`fav-btn absolute top-3 left-3 z-10 ${fav ? 'is-on' : ''}`}
+          aria-pressed={fav}
+          aria-label={fav ? 'Убрать из избранного' : 'Добавить в избранное'}
+          title={fav ? 'Убрать из избранного' : 'В избранное'}
         >
-          {isPrivate ? <Lock size={10} /> : <Globe size={10} />}
-          {isPrivate ? 'По ссылке' : 'Публичный'}
-        </span>
-      </div>
-
-      <h3 className="font-display font-normal text-[19.5px] leading-[1.22] tracking-[-0.012em] text-atlas-ink mb-3 line-clamp-2 group-hover:text-atlas-accent-2 transition-colors">
-        {test.title}
-      </h3>
-
-      <div className="mt-auto flex flex-col gap-1.5 text-xs text-atlas-ink-3">
-        {test.university && (
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Building2 size={11} className="shrink-0" />
-            <span className="truncate">{test.university}</span>
-          </div>
+          <Star key={fav ? 'on' : 'off'} size={15} fill={fav ? 'currentColor' : 'none'} className={fav ? 'fav-pop' : ''} />
+        </button>
+      )}
+      <Link to={`/tests/${test.id}`} className="row-link relative h-full overflow-hidden p-[18px] flex flex-col min-h-[200px] group">
+        {featured && (
+          <div
+            className="absolute top-0 right-0 w-[100px] h-[100px] pointer-events-none"
+            style={{ background: 'radial-gradient(circle at top right, var(--accent-soft), transparent 70%)' }}
+          />
         )}
-        <div className="flex items-center gap-1.5 min-w-0">
-          <User size={11} className="shrink-0" />
-          <span className="truncate">{formatDate(test.created_at)} · {test.author_name}</span>
+
+        <div className="flex justify-end mb-2.5">
+          <span
+            className={`inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] ${
+              isPrivate ? 'text-atlas-ink-3' : 'text-atlas-success'
+            }`}
+          >
+            {isPrivate ? <Lock size={10} /> : <Globe size={10} />}
+            {isPrivate ? 'По ссылке' : 'Публичный'}
+          </span>
         </div>
-        <div className="flex items-end gap-6 border-t border-atlas-border pt-2.5 mt-1">
-          <div>
-            <div className="metric text-[13px] text-atlas-ink">{test.question_count}</div>
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-atlas-muted">вопросов</div>
+
+        <h3 className="font-display font-normal text-[19.5px] leading-[1.22] tracking-[-0.012em] text-atlas-ink mb-3 line-clamp-2 group-hover:text-atlas-accent-2 transition-colors">
+          {test.title}
+        </h3>
+
+        <div className="mt-auto flex flex-col gap-1.5 text-xs text-atlas-ink-3">
+          {test.university && (
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Building2 size={11} className="shrink-0" />
+              <span className="truncate">{test.university}</span>
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <User size={11} className="shrink-0" />
+            <span className="truncate">{formatDate(test.created_at)} · {test.author_name}</span>
           </div>
-          <div>
-            <div className="metric text-[13px] text-atlas-ink">{test.question_type === 'multiple' ? '×N' : '×1'}</div>
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-atlas-muted">
-              {test.question_type === 'multiple' ? 'несколько' : 'один ответ'}
+          <div className="flex items-end gap-6 border-t border-atlas-border pt-2.5 mt-1">
+            <div>
+              <div className="metric text-[13px] text-atlas-ink">{test.question_count}</div>
+              <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-atlas-muted">вопросов</div>
+            </div>
+            <div>
+              <div className="metric text-[13px] text-atlas-ink">{test.question_type === 'multiple' ? '×N' : '×1'}</div>
+              <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-atlas-muted">
+                {test.question_type === 'multiple' ? 'несколько' : 'один ответ'}
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+    </div>
   );
 }
