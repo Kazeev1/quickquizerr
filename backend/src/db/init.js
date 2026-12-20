@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
 const practiceData = require('../data/practiceData');
+const bundledPatchNotes = require('../data/patchNotes.json');
 
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '../../data/testpad.db');
 
@@ -161,6 +162,7 @@ function initDB() {
   `);
 
   seedPracticeTasks();
+  seedPatchNotes();
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS test_favorites (
@@ -261,6 +263,20 @@ function initDB() {
 
   console.log('✓ Database initialized');
   return db;
+}
+
+// Add the bundled «Что нового» notes (src/data/patchNotes.json). Each note is added once, by its key:
+// after that it belongs to the admin panel, so an edit or a delete there is never undone on restart.
+function seedPatchNotes() {
+  db.exec('CREATE TABLE IF NOT EXISTS patch_note_seeds (key TEXT PRIMARY KEY)');
+  const seen = db.prepare('SELECT 1 FROM patch_note_seeds WHERE key = ?');
+  const insert = db.prepare('INSERT INTO patch_notes (title, body, published_at, is_visible) VALUES (?, ?, ?, 1)');
+  const mark = db.prepare('INSERT INTO patch_note_seeds (key) VALUES (?)');
+  for (const n of bundledPatchNotes.notes) {
+    if (seen.get(n.key)) continue;
+    insert.run(n.title, n.body, n.published_at);
+    mark.run(n.key);
+  }
 }
 
 // Upsert the bundled practice tasks by their stable code, so edits to the JSON reach existing databases.
