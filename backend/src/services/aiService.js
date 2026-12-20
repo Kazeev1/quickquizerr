@@ -301,6 +301,12 @@ function combineUsage(lunaUsage, solUsage) {
   };
 }
 
+// Ответы ИИ рендерятся на клиенте компонентом RichText (markdown + KaTeX).
+const FORMAT_RULES =
+  'Formatting: plain sentences; you may use **bold** for the key result and "- " lists. ' +
+  'For calculations write formulas in LaTeX inside \\( ... \\) (inline) or \\[ ... \\] (on its own line); never use $ as a math delimiter. ' +
+  'Do not use headings, tables or HTML.';
+
 async function explainQuestion(text, options, correctAnswers) {
   if (!process.env.OPENAI_API_KEY) {
     throw new Error('OPENAI_API_KEY is not configured');
@@ -314,7 +320,8 @@ async function explainQuestion(text, options, correctAnswers) {
       {
         role: 'system',
         content:
-          'You are a teacher. Give a brief explanation (2-4 sentences) of why the given answer is correct. Reply in the same language as the question. Do not repeat the question.',
+          'You are a teacher. Give a brief explanation (2-4 sentences) of why the given answer is correct. Reply in the same language as the question. Do not repeat the question. ' +
+          FORMAT_RULES,
       },
       {
         role: 'user',
@@ -349,7 +356,8 @@ async function askAboutQuestion(questionText, options, correctAnswers, userQuest
           'You are a helpful teacher answering student questions about test material. Provide clear, concise answers (2-5 sentences). ' +
           'By default, do not state which option is the correct answer: just explain what the student asked about. ' +
           'Only if the student explicitly asks for the correct answer, tell it. ' +
-          'Reply in the same language as the student question.',
+          'Reply in the same language as the student question. ' +
+          FORMAT_RULES,
       },
       {
         role: 'user',
@@ -374,7 +382,7 @@ async function translateText(text, targetLang) {
     messages: [
       {
         role: 'system',
-        content: `You are a professional translator. Translate the following text to ${targetName}. Return ONLY the translated text, nothing else.`,
+        content: `You are a professional translator. Translate the following text to ${targetName}. Return ONLY the translated text, nothing else. Keep the formatting exactly: Markdown (**bold**, lists, line breaks) and LaTeX formulas inside \\( \\) or \\[ \\] stay unchanged, only translate words (including words inside \\text{}).`,
       },
       { role: 'user', content: text },
     ],

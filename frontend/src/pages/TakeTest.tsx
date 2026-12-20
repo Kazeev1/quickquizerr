@@ -4,6 +4,7 @@ import {
   Clock, ChevronRight, AlertCircle, CheckCircle, XCircle,
   Lightbulb, Loader2, MessageCircleQuestion, Languages, PencilLine, Check, X,
 } from 'lucide-react';
+import RichText from '../components/RichText';
 import api from '../api/client';
 import type { Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -526,7 +527,7 @@ export default function TakeTest() {
                   </div>
                 ) : (
                   <div>
-                    <p className="text-sm text-atlas-ink-2 leading-relaxed">{currentAsk.response}</p>
+                    <RichText text={currentAsk.response} className="text-sm text-atlas-ink-2 leading-relaxed" />
                     <button
                       onClick={() =>
                         setAskStates((s) => ({ ...s, [current]: { open: true, input: '', loading: false, response: null } }))
@@ -602,7 +603,7 @@ export default function TakeTest() {
                     )}
                   </div>
                 </div>
-                <p className="text-[14px] leading-[1.65]">{explanationText}</p>
+                <RichText text={explanationText} className="text-[14px] leading-[1.65]" />
               </div>
             )}
           </div>
