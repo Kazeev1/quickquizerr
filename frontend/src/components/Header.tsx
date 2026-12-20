@@ -56,11 +56,12 @@ export default function Header() {
           <NavLink to="/" end className={navCls}>Каталог</NavLink>
           {user && <NavLink to="/favorites" className={navCls}>Избранное</NavLink>}
           {user && <NavLink to="/progress" className={navCls}>Прогресс</NavLink>}
-          <NavLink to="/practice" className={navCls}>Практика</NavLink>
-          {user && <NavLink to="/compare" className={navCls} title="Сравнить файлы или тесты">
-            <span className="xl:hidden">Сравнить</span>
-            <span className="hidden xl:inline">Сравнить файлы или тесты</span>
-          </NavLink>}
+          <NavLink to="/practice" className={navCls}>
+            <span className="inline-flex items-center gap-1.5">
+              Практика <span className="chip normal-case text-[10px] px-1.5 py-px">pre-alpha</span>
+            </span>
+          </NavLink>
+          {user && <NavLink to="/compare" className={navCls} title="Сравнить файлы или тесты">Сравнить</NavLink>}
           {user?.role === 'admin' && <NavLink to="/admin" className={navCls}>Админ</NavLink>}
 
           <span className="w-px h-5 bg-atlas-border mx-2.5" />
@@ -102,7 +103,11 @@ export default function Header() {
           <Link to="/" onClick={close} className={mobileLink}>Каталог тестов</Link>
           {user && <Link to="/favorites" onClick={close} className={mobileLink}>Избранные тесты</Link>}
           {user && <Link to="/progress" onClick={close} className={mobileLink}>Мой прогресс</Link>}
-          <Link to="/practice" onClick={close} className={mobileLink}>Практические задания</Link>
+          <Link to="/practice" onClick={close} className={mobileLink}>
+            <span className="inline-flex items-center gap-2">
+              Практические задания <span className="chip normal-case text-[10px] px-1.5 py-px">pre-alpha</span>
+            </span>
+          </Link>
           {user && <Link to="/compare" onClick={close} className={mobileLink}>Сравнить файлы или тесты</Link>}
           {user?.role === 'admin' && <Link to="/admin" onClick={close} className={mobileLink}>Админ-панель</Link>}
           <div className="divider my-1.5" />

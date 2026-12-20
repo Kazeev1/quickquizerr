@@ -48,7 +48,8 @@ export default function Practice() {
       <div className="flex items-end justify-between gap-4 flex-wrap mb-8">
         <div>
           <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-3 max-w-[720px]">
-            Практика <em className="text-atlas-ink-2">PL/SQL</em>
+            Практика <em className="text-atlas-ink-2">PL/SQL</em>{' '}
+            <span className="chip normal-case text-[11px] px-2 py-0.5 align-middle relative -top-1 sm:-top-1.5">pre-alpha</span>
           </h1>
           <p className="max-w-[620px] text-[14px] leading-[1.6] text-atlas-ink-2 m-0">
             {tasks.length} заданий на учебной схеме Oracle HR (EMPLOYEES, DEPARTMENTS, JOBS и др.): процедуры, функции,
