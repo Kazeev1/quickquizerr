@@ -256,6 +256,9 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
                     {folder && !readOnly && <Pencil size={14} className="shrink-0 text-atlas-ink-3 group-hover:text-atlas-accent transition-colors" />}
                   </button>
                 )}
+                {renaming && folder && (
+                  <div className="mt-1 text-[12px] text-atlas-ink-3">Enter — сохранить, Esc — отмена</div>
+                )}
                 {folder && (
                   <div className="mt-1 text-[13px] text-atlas-ink-3">
                     {tests.length} {testsWord(tests.length)}

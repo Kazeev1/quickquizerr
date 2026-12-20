@@ -5,6 +5,7 @@ import api from '../api/client';
 import type { Test, TestFolder } from '../types';
 import CatalogGrid from '../components/CatalogGrid';
 import FolderSheet from '../components/FolderSheet';
+import { suggestFolderName } from '../lib/folderName';
 import { testsWord } from '../components/FolderCard';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
@@ -199,7 +200,7 @@ export default function Home() {
     // Optimistic: both cards leave the grid right away.
     setTests((ts) => ts.filter((t) => t.id !== dragged.id && t.id !== target.id));
     try {
-      const { data } = await api.post('/folders', { test_ids: [target.id, dragged.id] });
+      const { data } = await api.post('/folders', { name: suggestFolderName(target.title, dragged.title), test_ids: [target.id, dragged.id] });
       await fetchTests(true);
       openFolder(data.folder.id, true);
     } catch {
@@ -402,6 +403,7 @@ export default function Home() {
               onToggleFavorite={toggleFavorite}
               onToggleHidden={user && !onlyFav ? toggleHidden : undefined}
               onOpenFolder={(f) => openFolder(f.id)}
+              onRenameFolder={(f) => openFolder(f.id, true)}
               onDropOnTest={dropOnTest}
               onDropOnFolder={dropOnFolder}
             />

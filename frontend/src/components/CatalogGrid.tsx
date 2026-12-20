@@ -15,7 +15,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { createPortal } from 'react-dom';
-import { FolderPlus, FolderInput } from 'lucide-react';
+import { FolderPlus, FolderInput, Pencil } from 'lucide-react';
 import type { Test, TestFolder } from '../types';
 import TestCard from './TestCard';
 import FolderCard from './FolderCard';
@@ -32,6 +32,7 @@ interface Props {
   onToggleFavorite: (t: Test) => void;
   onToggleHidden?: (t: Test) => void;
   onOpenFolder: (f: TestFolder) => void;
+  onRenameFolder?: (f: TestFolder) => void;
   onDropOnTest: (dragged: Test, target: Test) => void;
   onDropOnFolder: (dragged: Test, folder: TestFolder) => void;
 }
@@ -76,9 +77,9 @@ function DraggableTest({
 }
 
 function DroppableFolder({
-  folder, dnd, bump, onOpen, swallowClick,
+  folder, dnd, bump, onOpen, onRename, swallowClick,
 }: {
-  folder: TestFolder; dnd: boolean; bump: boolean; onOpen: (f: TestFolder) => void; swallowClick: () => boolean;
+  folder: TestFolder; dnd: boolean; bump: boolean; onOpen: (f: TestFolder) => void; onRename?: (f: TestFolder) => void; swallowClick: () => boolean;
 }) {
   // Only your own folders take tests; a public folder of someone else is read-only.
   const drop = useDroppable({ id: folderKey(folder.id), data: { folder }, disabled: !dnd || !folder.is_own });
@@ -89,6 +90,17 @@ function DroppableFolder({
       onClickCapture={(e) => { if (swallowClick()) { e.preventDefault(); e.stopPropagation(); } }}
     >
       <FolderCard folder={folder} onOpen={onOpen} />
+      {folder.is_own && onRename && (
+        <button
+          type="button"
+          className="fav-btn fav-btn-sm absolute top-3 right-3 z-10"
+          onClick={(e) => { e.stopPropagation(); onRename(folder); }}
+          aria-label="Переименовать папку"
+          title="Переименовать"
+        >
+          <Pencil size={15} />
+        </button>
+      )}
       {drop.isOver && <DropHint icon={<FolderInput size={14} />} label="Добавить в папку" />}
     </div>
   );
@@ -101,7 +113,7 @@ function DroppableFolder({
  */
 export default function CatalogGrid({
   folders, tests, dnd, featuredId, dimmed, bumpFolderId,
-  onToggleFavorite, onToggleHidden, onOpenFolder, onDropOnTest, onDropOnFolder,
+  onToggleFavorite, onToggleHidden, onOpenFolder, onRenameFolder, onDropOnTest, onDropOnFolder,
 }: Props) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
@@ -146,6 +158,7 @@ export default function CatalogGrid({
             dnd={dnd}
             bump={bumpFolderId === f.id}
             onOpen={onOpenFolder}
+            onRename={onRenameFolder}
             swallowClick={swallowClick}
           />
         ))}
