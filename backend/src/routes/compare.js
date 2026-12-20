@@ -83,7 +83,7 @@ router.post('/', authenticateToken, upload.array('files', 10), async (req, res) 
       files.push({ name: decodeFileName(file.originalname), text });
     }
 
-    const result = await extractUniqueQuestions(files, tests);
+    const result = await extractUniqueQuestions(files, tests, { userId: req.user?.id, kind: 'compare' });
     logRequest(req, 'compare.run', {
       files: files.length,
       tests: tests.map((t) => t.id),

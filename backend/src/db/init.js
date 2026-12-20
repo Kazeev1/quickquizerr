@@ -318,6 +318,56 @@ function migrateEventLog() {
     );
     CREATE INDEX IF NOT EXISTS idx_user_activity_hour ON user_activity(hour);
   `);
+
+  migrateAiUsage();
+}
+
+// One row per OpenAI call: who, what for (extract / compare / explain / ask / translate), model, tokens.
+// Money is computed at read time from services/aiUsage.js prices.
+function migrateAiUsage() {
+  const existed = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_usage'").get();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_usage (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      test_id INTEGER,
+      kind TEXT NOT NULL,
+      model TEXT NOT NULL,
+      prompt_tokens INTEGER DEFAULT 0,
+      cached_tokens INTEGER DEFAULT 0,
+      completion_tokens INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_usage_created ON ai_usage(created_at);
+    CREATE INDEX IF NOT EXISTS idx_ai_usage_user ON ai_usage(user_id, created_at);
+  `);
+  if (existed) return;
+
+  // First run: uploads already kept their tokens in ai_logs.details, so the history starts from there.
+  // Explanations, questions and translations had no token records before this table.
+  const luna = process.env.OPENAI_MODEL_LUNA || 'gpt-6-luna';
+  const sol = process.env.OPENAI_MODEL_SOL || 'gpt-6.2-sol';
+  const insert = db.prepare(
+    `INSERT INTO ai_usage (user_id, test_id, kind, model, prompt_tokens, completion_tokens, created_at)
+     VALUES (?, ?, 'extract', ?, ?, ?, ?)`
+  );
+  const rows = db.prepare("SELECT user_id, test_id, details, created_at FROM ai_logs WHERE status = 'success'").all();
+  for (const r of rows) {
+    let t;
+    try { t = JSON.parse(r.details || '{}').tokens; } catch { continue; }
+    if (!t || typeof t !== 'object') continue;
+    const add = (model, u) => {
+      if (u && (u.prompt_tokens || u.completion_tokens)) {
+        insert.run(r.user_id, r.test_id, model, u.prompt_tokens || 0, u.completion_tokens || 0, r.created_at);
+      }
+    };
+    if (t.by_model) {
+      add(t.by_model.luna?.model || luna, t.by_model.luna);
+      add(t.by_model.sol?.model || sol, t.by_model.sol);
+    } else {
+      add('gpt-4.1-nano', t);
+    }
+  }
 }
 
 // Add the bundled «Что нового» notes (src/data/patchNotes.json). Each note is added once, by its key:

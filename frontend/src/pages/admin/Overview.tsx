@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, BookOpen, CalendarDays, CheckCircle2,
-  Clock, Flame, GraduationCap, Hourglass, Languages, MessageCircleQuestion, RotateCcw, ShieldAlert,
+  Clock, Coins, Flame, GraduationCap, Hourglass, Languages, MessageCircleQuestion, RotateCcw, ShieldAlert,
   Sparkles, Target, Trophy, Upload, UserPlus, Users, UserX, Zap, AlertTriangle,
 } from 'lucide-react';
 import api from '../../api/client';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import AiCost, { fmtUsd, type AiCostData } from './AiCost';
 import {
   MODE_LABELS, Segmented, TZ, fmtDuration, fmtNum, plural, relTime, shortDate, useWidth,
 } from './shared';
@@ -28,6 +29,7 @@ interface OverviewData {
     explain: number; ask: number; translate: number; errors: number; total_prev: number; anon: number;
     uploads_ok: number; uploads_error: number; upload_tokens: number;
   };
+  ai_cost: AiCostData;
   security: { failed_logins: number; anon_actions: number; logins: number };
   pending: number;
   series: DayPoint[];
@@ -231,6 +233,10 @@ export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<s
               <Line icon={Upload} label="Файлов разобрано" value={`${d.ai.uploads_ok}`} />
               <Line icon={Hourglass} label="Токенов на загрузки" value={fmtNum(d.ai.upload_tokens)} />
               <Line
+                icon={Coins} label="Расход, оценка" value={fmtUsd(d.ai_cost.usd)}
+                onClick={() => document.getElementById('ai-cost-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+              />
+              <Line
                 icon={AlertTriangle} label="Ошибки ИИ и загрузок"
                 value={`${d.ai.errors + d.ai.uploads_error}`}
                 danger={d.ai.errors + d.ai.uploads_error > 0}
@@ -240,6 +246,8 @@ export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<s
           </section>
         </div>
       </div>
+
+      <AiCost cost={d.ai_cost} periodWord={periodWord} onOpenLogs={onOpenLogs} />
 
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
         <section className="result-panel up-fade-in min-w-0">
@@ -350,7 +358,7 @@ function Kpi({ icon: Icon, label, value, unit, delta, deltaUnit = '', deltaHint,
   );
 }
 
-function PanelHead({ icon: Icon, title, hint }: { icon: typeof Activity; title: string; hint: string }) {
+export function PanelHead({ icon: Icon, title, hint }: { icon: typeof Activity; title: string; hint: string }) {
   return (
     <div className="flex items-start gap-2.5 mb-3 min-w-0">
       <Icon size={15} className="text-atlas-accent mt-[3px] shrink-0" />
@@ -393,17 +401,17 @@ function Line({ icon: Icon, label, value, danger, onClick }: {
   );
 }
 
-function Empty({ text }: { text: string }) {
+export function Empty({ text }: { text: string }) {
   return <div className="text-[13px] text-atlas-ink-2 py-6 text-center">{text}</div>;
 }
 
 /* ── Daily bars ─────────────────────────────────────────── */
 
-const PAD = { top: 12, right: 8, bottom: 24, left: 34 };
-const fmtDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
-const fmtLongDay = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
+export const PAD = { top: 12, right: 8, bottom: 24, left: 34 };
+export const fmtDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+export const fmtLongDay = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
 
-function dayDate(key: string) {
+export function dayDate(key: string) {
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
@@ -516,7 +524,7 @@ function DailyBars({ series, metric }: { series: DayPoint[]; metric: Metric }) {
   );
 }
 
-function Tip({ x, y, width, children }: { x: number; y: number; width: number; children: React.ReactNode }) {
+export function Tip({ x, y, width, children }: { x: number; y: number; width: number; children: React.ReactNode }) {
   const tipW = 250;
   const left = Math.min(Math.max(0, x - tipW / 2), Math.max(0, width - tipW));
   const below = y < 110;

@@ -7,6 +7,7 @@ const { startUploadJob, getJob, publicJob, confirmJob, cancelJob } = require('..
 const crypto = require('crypto');
 const { logRequest } = require('../services/eventLog');
 const { invalidate: invalidateFeed } = require('../services/finishFeed');
+const { costUsd, MODEL_LUNA, MODEL_SOL } = require('../services/aiUsage');
 
 const router = express.Router();
 
@@ -717,9 +718,9 @@ router.get('/:id/token-usage', authenticateToken, (req, res) => {
           sol.completion_tokens += s.completion_tokens || 0;
           sol.total_tokens += s.total_tokens || 0;
 
-          // gpt-6-luna: $0.10/1M in, $0.50/1M out; gpt-6.2-sol: $2.00/1M in, $10.00/1M out
-          cost_usd += ((l.prompt_tokens || 0) * 0.10 + (l.completion_tokens || 0) * 0.50) / 1_000_000;
-          cost_usd += ((s.prompt_tokens || 0) * 2.00 + (s.completion_tokens || 0) * 10.00) / 1_000_000;
+          // Prices: services/aiUsage.js (env OPENAI_PRICE_LUNA / OPENAI_PRICE_SOL)
+          cost_usd += costUsd(l.model || MODEL_LUNA, l.prompt_tokens || 0, l.cached_tokens || 0, l.completion_tokens || 0) || 0;
+          cost_usd += costUsd(s.model || MODEL_SOL, s.prompt_tokens || 0, s.cached_tokens || 0, s.completion_tokens || 0) || 0;
         } else {
           // Legacy fallback (gpt-4.1-nano: $0.10/1M in, $0.40/1M out)
           cost_usd += (pt * 0.10 + ct * 0.40) / 1_000_000;

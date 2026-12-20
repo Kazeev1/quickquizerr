@@ -1,4 +1,5 @@
 const OpenAI = require('openai');
+const { recordUsage } = require('./aiUsage');
 
 /**
  * Normalize question text for deduplication while preserving Unicode letters (Cyrillic, Kazakh, Latin) and digits.
@@ -36,12 +37,13 @@ function sanitizeCorrectAnswers(raw, optionCount, questionType) {
 }
 
 function createUsageBucket() {
-  return { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+  return { prompt_tokens: 0, cached_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 }
 
 function addUsage(bucket, usage) {
   if (!usage) return;
   bucket.prompt_tokens += usage.prompt_tokens || 0;
+  bucket.cached_tokens = (bucket.cached_tokens || 0) + (usage.prompt_tokens_details?.cached_tokens || usage.cached_tokens || 0);
   bucket.completion_tokens += usage.completion_tokens || 0;
   bucket.total_tokens += usage.total_tokens || 0;
 }
@@ -57,6 +59,16 @@ function getClient() {
     throw new Error('OPENAI_API_KEY is not configured. Add the key to the .env file');
   }
   return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+}
+
+/**
+ * One chat completion. meter ({ userId, testId, kind }) — who and what it was for: the tokens of
+ * every call are saved to ai_usage for the admin money statistics, even if the request fails later.
+ */
+async function complete(client, params, meter) {
+  const response = await client.chat.completions.create(params);
+  recordUsage(meter, params.model, response.usage);
+  return response;
 }
 
 function typeNoteFor(questionType) {
@@ -79,7 +91,7 @@ function parseJsonLoose(text, errorMessage) {
  * PHASE 1 (Luna): extract & structure questions from one document.
  * Returns questions with any answer explicitly marked in the document, and the marker kind.
  */
-async function extractQuestionsPhase1(text, questionType = 'single', docMode = 'with_answers') {
+async function extractQuestionsPhase1(text, questionType = 'single', docMode = 'with_answers', meter = null) {
   const client = getClient();
   const truncatedText = text.length > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
   const typeNote = typeNoteFor(questionType);
@@ -119,14 +131,14 @@ Return ONLY a valid JSON object:
   }
 ]}`;
 
-  const phase1Response = await client.chat.completions.create({
+  const phase1Response = await complete(client, {
     model: MODEL_LUNA,
     messages: [
       { role: 'system', content: phase1System },
       { role: 'user', content: `Extract ALL questions from the document:\n\n${truncatedText}` },
     ],
     response_format: { type: 'json_object' },
-  });
+  }, meter);
 
   const parsed = parseJsonLoose(
     phase1Response.choices[0].message.content || '',
@@ -177,7 +189,7 @@ Return ONLY a valid JSON object:
  * Mutates each question's correct_answers / confidence. A failed batch leaves confidence 0
  * (the question goes to pending review). onProgress(doneCount, totalCount) after each batch.
  */
-async function findAnswersPhase2(questions, questionType = 'single', onProgress) {
+async function findAnswersPhase2(questions, questionType = 'single', onProgress, meter = null) {
   const usage = createUsageBucket();
   if (questions.length === 0) return { usage };
 
@@ -214,14 +226,14 @@ Return ONLY a valid JSON object:
       .join('\n\n');
 
     try {
-      const batchResponse = await client.chat.completions.create({
+      const batchResponse = await complete(client, {
         model: MODEL_SOL,
         messages: [
           { role: 'system', content: phase2System },
           { role: 'user', content: questionsText },
         ],
         response_format: { type: 'json_object' },
-      });
+      }, meter);
       addUsage(usage, batchResponse.usage);
 
       const batchParsed = parseJsonLoose(batchResponse.choices[0].message.content || '', 'bad json');
@@ -268,8 +280,8 @@ Return ONLY a valid JSON object:
  *                       Phase 1 (Luna): extracts questions
  *                       Phase 2 (Sol): finds answers in batches of 10
  */
-async function extractQuestionsFromText(text, questionType = 'single', docMode = 'with_answers') {
-  const { questions, usage: lunaUsage } = await extractQuestionsPhase1(text, questionType, docMode);
+async function extractQuestionsFromText(text, questionType = 'single', docMode = 'with_answers', meter = null) {
+  const { questions, usage: lunaUsage } = await extractQuestionsPhase1(text, questionType, docMode, meter);
 
   const needAnswers = questions.filter((q) =>
     docMode === 'without_answers' ||
@@ -277,7 +289,7 @@ async function extractQuestionsFromText(text, questionType = 'single', docMode =
     q.correct_answers.length === 0 ||
     q.confidence < CONFIDENCE_THRESHOLD
   );
-  const { usage: solUsage } = await findAnswersPhase2(needAnswers, questionType);
+  const { usage: solUsage } = await findAnswersPhase2(needAnswers, questionType, null, meter);
 
   const confirmed = questions.filter(
     (q) => q.confidence >= CONFIDENCE_THRESHOLD && q.correct_answers.length > 0
@@ -307,14 +319,14 @@ const FORMAT_RULES =
   'For calculations write formulas in LaTeX inside \\( ... \\) (inline) or \\[ ... \\] (on its own line); never use $ as a math delimiter. ' +
   'Do not use headings, tables or HTML.';
 
-async function explainQuestion(text, options, correctAnswers) {
+async function explainQuestion(text, options, correctAnswers, meter = null) {
   if (!process.env.OPENAI_API_KEY) {
     throw new Error('OPENAI_API_KEY is not configured');
   }
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const correct = correctAnswers.map((i) => `"${options[i]}"`).join(', ');
 
-  const response = await client.chat.completions.create({
+  const response = await complete(client, {
     model: MODEL_LUNA,
     messages: [
       {
@@ -332,7 +344,7 @@ async function explainQuestion(text, options, correctAnswers) {
     ],
     
     max_completion_tokens: 400,
-  });
+  }, meter);
 
   return response.choices[0].message.content.trim();
 }
@@ -344,7 +356,7 @@ async function explainQuestion(text, options, correctAnswers) {
 const ASK_HISTORY_MESSAGES = 18;   // последние 9 пар вопрос-ответ
 const ASK_HISTORY_CHARS = 2000;    // каждое сообщение истории обрезается до этой длины
 
-async function askAboutQuestion(questionText, options, correctAnswers, userQuestion, history = []) {
+async function askAboutQuestion(questionText, options, correctAnswers, userQuestion, history = [], meter = null) {
   if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY not configured');
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const correct = Array.isArray(correctAnswers) && correctAnswers.length
@@ -358,7 +370,7 @@ async function askAboutQuestion(questionText, options, correctAnswers, userQuest
     .slice(-ASK_HISTORY_MESSAGES)
     .map((m) => ({ role: m.role, content: String(m.content).slice(0, ASK_HISTORY_CHARS) }));
 
-  const response = await client.chat.completions.create({
+  const response = await complete(client, {
     model: MODEL_LUNA,
     messages: [
       {
@@ -376,19 +388,19 @@ async function askAboutQuestion(questionText, options, correctAnswers, userQuest
       { role: 'user', content: userQuestion },
     ],
     max_completion_tokens: 500,
-  });
+  }, meter);
 
   return response.choices[0].message.content.trim();
 }
 
-async function translateText(text, targetLang) {
+async function translateText(text, targetLang, meter = null) {
   if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY not configured');
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
   const langNames = { RU: 'Russian', KZ: 'Kazakh', EN: 'English' };
   const targetName = langNames[targetLang] || targetLang;
 
-  const response = await client.chat.completions.create({
+  const response = await complete(client, {
     model: MODEL_LUNA,
     messages: [
       {
@@ -399,7 +411,7 @@ async function translateText(text, targetLang) {
     ],
    
     max_completion_tokens: 600,
-  });
+  }, meter);
 
   return response.choices[0].message.content.trim();
 }
@@ -411,7 +423,7 @@ async function translateText(text, targetLang) {
  * Tests come first, so a file question that repeats a test question counts as a duplicate
  * and `new_count` says how many file questions the selected tests don't have yet.
  */
-async function extractUniqueQuestions(files, tests = []) {
+async function extractUniqueQuestions(files, tests = [], meter = null) {
   const sources = tests.map((t) => ({
     kind: 'test',
     id: t.id,
@@ -419,7 +431,7 @@ async function extractUniqueQuestions(files, tests = []) {
     questions: t.questions,
   }));
   for (const file of files) {
-    const extracted = await extractQuestionsFromText(file.text, 'single', 'with_answers');
+    const extracted = await extractQuestionsFromText(file.text, 'single', 'with_answers', meter);
     const all = [...extracted.confirmed, ...extracted.pending];
     sources.push({ kind: 'file', name: file.name, questions: all });
   }
