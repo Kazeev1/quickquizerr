@@ -168,7 +168,7 @@ export default function Compare() {
       <div className="mb-8">
         <div className="flex items-center gap-3 mb-2">
           <GitCompare size={28} className="text-atlas-accent" />
-          <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Сравнение файлов</h1>
+          <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Сравнить файлы или тесты</h1>
         </div>
         <p className="text-atlas-ink-3 text-sm">
           Добавьте файлы (PDF, DOC, DOCX, TXT) и/или тесты из каталога — ИИ извлечёт вопросы из файлов, найдёт
