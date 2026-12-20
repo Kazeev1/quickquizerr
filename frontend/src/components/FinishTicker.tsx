@@ -88,24 +88,16 @@ export default function FinishTicker() {
 
   return (
     <div className="finish-ticker border-b border-atlas-border" role="region" aria-label="Только что завершили тесты">
-      <div className="container-atlas flex items-center h-9 sm:h-10 gap-3">
-        <button
-          type="button"
-          onClick={() => setPaused((p) => !p)}
-          className="finish-ticker-label shrink-0"
-          aria-pressed={paused}
-          title={paused ? 'Продолжить' : 'Пауза'}
-        >
-          <span className={`finish-ticker-dot ${paused ? 'is-paused' : ''}`} />
-          <span className="hidden sm:inline">Только что</span>
-        </button>
-        <Marquee items={items} now={now} paused={paused} reduced={reduced} />
+      <div className="container-atlas flex items-center h-9 sm:h-10">
+        <Marquee items={items} now={now} paused={paused} reduced={reduced} onToggle={() => setPaused((p) => !p)} />
       </div>
     </div>
   );
 }
 
-function Marquee({ items, now, paused, reduced }: { items: FinishItem[]; now: number; paused: boolean; reduced: boolean }) {
+function Marquee({ items, now, paused, reduced, onToggle }: {
+  items: FinishItem[]; now: number; paused: boolean; reduced: boolean; onToggle: () => void;
+}) {
   const viewport = useRef<HTMLDivElement>(null);
   const unit = useRef<HTMLDivElement>(null);
   const [repeat, setRepeat] = useState(1);
@@ -144,7 +136,11 @@ function Marquee({ items, now, paused, reduced }: { items: FinishItem[]; now: nu
 
   const unitRow = Array.from({ length: repeat }, (_, r) => row(r));
   return (
-    <div className="finish-ticker-viewport" ref={viewport}>
+    <div
+      className="finish-ticker-viewport"
+      ref={viewport}
+      onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) onToggle(); }}
+    >
       <div
         key={items.map((i) => i.id).join(',')}
         className={`finish-ticker-track is-moving ${paused ? 'is-paused' : ''}`}
