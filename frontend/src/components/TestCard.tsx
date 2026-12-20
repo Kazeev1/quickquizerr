@@ -18,18 +18,6 @@ export default function TestCard({ test, featured = false, onToggleFavorite }: P
   const fav = !!test.is_favorite;
   return (
     <div className="relative h-full">
-      {onToggleFavorite && (
-        <button
-          type="button"
-          onClick={() => onToggleFavorite(test)}
-          className={`fav-btn absolute top-3 left-3 z-10 ${fav ? 'is-on' : ''}`}
-          aria-pressed={fav}
-          aria-label={fav ? 'Убрать из избранного' : 'Добавить в избранное'}
-          title={fav ? 'Убрать из избранного' : 'В избранное'}
-        >
-          <Star key={fav ? 'on' : 'off'} size={15} fill={fav ? 'currentColor' : 'none'} className={fav ? 'fav-pop' : ''} />
-        </button>
-      )}
       <Link to={`/tests/${test.id}`} className="row-link relative h-full overflow-hidden p-[18px] flex flex-col min-h-[200px] group">
         {featured && (
           <div
@@ -78,6 +66,18 @@ export default function TestCard({ test, featured = false, onToggleFavorite }: P
           </div>
         </div>
       </Link>
+      {onToggleFavorite && (
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(test)}
+          className={`fav-btn absolute bottom-3.5 right-3.5 z-10 ${fav ? 'is-on' : ''}`}
+          aria-pressed={fav}
+          aria-label={fav ? 'Убрать из избранного' : 'Добавить в избранное'}
+          title={fav ? 'Убрать из избранного' : 'В избранное'}
+        >
+          <Star key={fav ? 'on' : 'off'} size={15} fill={fav ? 'currentColor' : 'none'} className={fav ? 'fav-pop' : ''} />
+        </button>
+      )}
     </div>
   );
 }

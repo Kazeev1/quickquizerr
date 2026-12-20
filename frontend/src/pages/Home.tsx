@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, Plus, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw } from 'lucide-react';
 import api from '../api/client';
 import type { Test } from '../types';
 import TestCard from '../components/TestCard';
@@ -123,6 +123,16 @@ export default function Home() {
   const [university, setUniversity] = useState('');
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
+  const navigate = useNavigate();
+  // «Все / Избранные» switch; kept in the URL (?view=fav) so Back and reload keep it.
+  const [params, setParams] = useSearchParams();
+  const onlyFav = !!user && params.get('view') === 'fav';
+  const setOnlyFav = (v: boolean) => {
+    if (v && !user) { navigate('/login'); return; }
+    const next = new URLSearchParams(params);
+    if (v) next.set('view', 'fav'); else next.delete('view');
+    setParams(next, { replace: true });
+  };
   const limit = 20;
 
   const fetchTests = useCallback(async () => {
@@ -131,6 +141,7 @@ export default function Home() {
       const params: Record<string, string> = { sort, page: String(page), limit: String(limit) };
       if (search) params.search = search;
       if (university) params.university = university;
+      if (onlyFav) params.favorites = '1';
       const { data } = await api.get('/tests', { params });
       setTests(data.tests);
       setTotal(data.total);
@@ -140,11 +151,11 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, [search, university, sort, page]);
+  }, [search, university, sort, page, onlyFav]);
 
   useEffect(() => {
     setPage(1);
-  }, [search, university, sort]);
+  }, [search, university, sort, onlyFav]);
 
   useEffect(() => {
     fetchTests();
@@ -170,13 +181,35 @@ export default function Home() {
           <div>
             <div className="eyebrow mb-1.5">Каталог</div>
             <h2 className="text-[28px] leading-[1.16] text-atlas-ink m-0">Тесты</h2>
-            <div className="mt-1 text-[13px] text-atlas-ink-3">{total} тестов в базе</div>
+            <div className="mt-1 text-[13px] text-atlas-ink-3">
+              {onlyFav ? `${total} в избранном` : `${total} тестов в базе`}
+            </div>
           </div>
-          {filtersActive && (
-            <button className="btn-ghost btn-sm text-[11.5px]" onClick={resetFilters}>
-              <RotateCcw size={12} /> Сбросить
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {filtersActive && (
+              <button className="btn-ghost btn-sm text-[11.5px]" onClick={resetFilters}>
+                <RotateCcw size={12} /> Сбросить
+              </button>
+            )}
+            <div className="seg" role="tablist" aria-label="Показать тесты">
+              <button
+                role="tab"
+                aria-selected={!onlyFav}
+                className={`seg-btn ${!onlyFav ? 'is-active' : ''}`}
+                onClick={() => setOnlyFav(false)}
+              >
+                Все
+              </button>
+              <button
+                role="tab"
+                aria-selected={onlyFav}
+                className={`seg-btn ${onlyFav ? 'is-active' : ''}`}
+                onClick={() => setOnlyFav(true)}
+              >
+                <Star size={12} fill={onlyFav ? 'currentColor' : 'none'} /> Избранные
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Filters */}
@@ -218,13 +251,22 @@ export default function Home() {
             <div className="w-10 h-10 mx-auto mb-3.5 rounded-lg inline-flex items-center justify-center bg-atlas-surface-2 border border-atlas-border text-atlas-ink-3">
               <Search size={18} />
             </div>
-            <div className="text-[17px] font-medium text-atlas-ink">Ничего не найдено</div>
+            <div className="text-[17px] font-medium text-atlas-ink">
+              {onlyFav && !filtersActive ? 'В избранном пока пусто' : 'Ничего не найдено'}
+            </div>
             <p className="text-[13px] text-atlas-ink-3 mt-1.5">
-              {filtersActive ? 'Попробуйте изменить запрос или сбросить фильтры.' : 'В каталоге пока нет тестов.'}
+              {filtersActive
+                ? 'Попробуйте изменить запрос или сбросить фильтры.'
+                : onlyFav
+                  ? 'Нажмите на звёздочку на карточке теста, и он появится здесь.'
+                  : 'В каталоге пока нет тестов.'}
             </p>
             <div className="mt-4 flex justify-center gap-2">
               {filtersActive && <button className="btn-secondary btn-sm" onClick={resetFilters}>Сбросить фильтры</button>}
-              {user && (
+              {onlyFav && !filtersActive && (
+                <button className="btn-secondary btn-sm" onClick={() => setOnlyFav(false)}>Все тесты</button>
+              )}
+              {user && !onlyFav && (
                 <Link to="/create" className="btn-primary btn-sm">
                   <Plus size={14} /> Создать тест
                 </Link>
@@ -235,12 +277,13 @@ export default function Home() {
           <>
             <div className="grid gap-3.5 mt-[18px] grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
               {tests.map((t, i) => (
-                <TestCard
-                  key={t.id}
-                  test={t}
-                  featured={i === 0 && page === 1 && sort === 'newest' && !search}
-                  onToggleFavorite={toggleFavorite}
-                />
+                <div key={t.id} className={`h-full transition-opacity ${onlyFav && !t.is_favorite ? 'opacity-50' : ''}`}>
+                  <TestCard
+                    test={t}
+                    featured={!onlyFav && i === 0 && page === 1 && sort === 'newest' && !search}
+                    onToggleFavorite={toggleFavorite}
+                  />
+                </div>
               ))}
             </div>
 

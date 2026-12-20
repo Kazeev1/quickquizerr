@@ -238,14 +238,30 @@
 /* ── Favorite star on test cards ───────────────────────── */
 .fav-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; border-radius: 8px;
+  width: 34px; height: 34px; border-radius: 9999px;
   color: var(--ink-3);
-  border: 1px solid transparent;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   transition: color .15s, background-color .15s, border-color .15s;
 }
 .fav-btn:hover { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
 .fav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.fav-btn.is-on { color: var(--accent); }
+.fav-btn.is-on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+
+/* Segmented switch (catalog: Все / Избранные) */
+.seg {
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: 9999px;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.seg-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 9999px;
+  font-size: 12.5px; font-weight: 500; color: var(--ink-2);
+  transition: color .15s, background-color .15s;
+}
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.is-active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fav-pop { animation: up-pop .35s ease-out; }
 
 @keyframes screen-in {
