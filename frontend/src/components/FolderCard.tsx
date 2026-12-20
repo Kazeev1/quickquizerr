@@ -25,7 +25,7 @@ export default function FolderCard({ folder, onOpen }: Props) {
       className="row-link folder-card relative w-full h-full overflow-hidden p-[18px] flex flex-col min-h-[200px] text-left group"
       aria-label={`${folder.is_public ? 'Публичная папка' : 'Папка'} «${folder.name}», ${folder.test_count} ${testsWord(folder.test_count)}`}
     >
-      <div className={`flex items-start justify-between gap-3 mb-3 ${folder.is_own ? 'pr-9' : ''}`}>
+      <div className={`flex items-start justify-between gap-3 mb-3 ${folder.can_rename ? 'pr-9' : ''}`}>
         <div className="min-w-0">
           <h3 className="font-display font-normal text-[19.5px] leading-[1.22] tracking-[-0.012em] text-atlas-ink truncate group-hover:text-atlas-accent-2 transition-colors">
             {folder.name}

@@ -21,7 +21,7 @@ const EVENT_GROUPS = {
     'translate.request', 'anon_translate', 'ai.error',
   ],
   personal: [
-    'favorite.add', 'favorite.remove', 'folder.create', 'folder.public', 'folder.private',
+    'favorite.add', 'favorite.remove', 'folder.create', 'folder.rename', 'folder.public', 'folder.private',
     'practice.check', 'practice.complete',
   ],
 };

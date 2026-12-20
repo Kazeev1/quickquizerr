@@ -135,6 +135,7 @@ export const ACTIONS: Record<string, ActionMeta> = {
   'favorite.add':        { label: 'В избранное', group: 'personal', Icon: Star },
   'favorite.remove':     { label: 'Убрал из избранного', group: 'personal', Icon: StarOff },
   'folder.create':       { label: 'Создал папку', group: 'personal', Icon: Folder },
+  'folder.rename':       { label: 'Переименовал папку', group: 'personal', Icon: Pencil },
   'folder.public':       { label: 'Открыл папку всем', group: 'personal', Icon: FolderOpen },
   'folder.private':      { label: 'Сделал папку личной', group: 'personal', Icon: Folder },
   'practice.check':      { label: 'Проверил код', group: 'personal', Icon: Code2 },

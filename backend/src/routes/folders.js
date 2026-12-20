@@ -4,8 +4,9 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 
 // Folders of tests in the catalog. A folder belongs to one user and only groups
 // tests: the tests themselves are not changed. The owner can make a folder public;
-// then everyone (guests too) sees it read-only, and anyone signed in can hide it
-// from their own catalog.
+// then everyone (guests too) sees it read-only, its tests leave everyone's catalog
+// grid and are shown only inside it, and anyone signed in can hide it from their
+// own catalog. An admin can rename any folder.
 const { logRequest } = require('../services/eventLog');
 
 const router = express.Router();
@@ -29,6 +30,8 @@ function findAllowedTest(db, userId, testId) {
     .get(testId, userId, userId);
 }
 
+const isAdmin = (user) => !!user && user.role === 'admin';
+
 function getOwnFolder(db, userId, folderId) {
   return db.prepare('SELECT * FROM test_folders WHERE id = ? AND user_id = ?').get(folderId, userId);
 }
@@ -50,7 +53,8 @@ function visibleItemsSql(folder, viewerId) {
   return { sql: `t.is_blocked = 0 AND (t.access_type = 'public' OR t.author_id = ?)`, params: [viewerId ?? -1] };
 }
 
-function folderView(db, folder, viewerId) {
+function folderView(db, folder, viewer) {
+  const viewerId = viewer ? viewer.id : null;
   const vis = visibleItemsSql(folder, viewerId);
   const preview = db
     .prepare(
@@ -71,15 +75,16 @@ function folderView(db, folder, viewerId) {
     created_at: folder.created_at,
     is_public: !!folder.is_public,
     is_own: isOwn,
+    can_rename: isOwn || isAdmin(viewer),
     owner_name: folder.owner_name ?? null,
     test_count: cnt,
     preview,
   };
 }
 
-function ownFolderView(db, userId, folderId) {
-  const folder = getVisibleFolder(db, userId, folderId);
-  return folder ? folderView(db, folder, userId) : null;
+function ownFolderView(db, user, folderId) {
+  const folder = getVisibleFolder(db, user.id, folderId);
+  return folder ? folderView(db, folder, user) : null;
 }
 
 // Moves a test into a folder (out of any other folder of this user). Folders left
@@ -113,7 +118,7 @@ router.get('/', optionalAuth, (req, res) => {
        ORDER BY (f.user_id = ?) DESC, f.created_at, f.id`
     )
     .all(uid ?? -1, uid ?? -1, uid ?? -1);
-  const folders = rows.map((f) => folderView(db, f, uid)).filter((f) => f.test_count > 0);
+  const folders = rows.map((f) => folderView(db, f, req.user)).filter((f) => f.test_count > 0);
   const hidden = uid
     ? db
         .prepare(
@@ -135,7 +140,7 @@ router.get('/hidden', authenticateToken, (req, res) => {
        WHERE h.user_id = ? AND f.is_public = 1 AND f.user_id != ? ORDER BY h.created_at DESC`
     )
     .all(req.user.id, req.user.id);
-  res.json({ folders: rows.map((f) => folderView(db, f, req.user.id)) });
+  res.json({ folders: rows.map((f) => folderView(db, f, req.user)) });
 });
 
 // POST /api/folders — create a folder from tests: { name?, test_ids: [a, b] }
@@ -158,7 +163,7 @@ router.post('/', authenticateToken, (req, res) => {
     for (const id of testIds) removed.push(...placeTest(db, req.user.id, id, folderId));
     db.exec('COMMIT');
     logRequest(req, 'folder.create', { folder_id: folderId, name, tests: testIds.length });
-    res.status(201).json({ folder: ownFolderView(db, req.user.id, folderId), removed_folders: removed });
+    res.status(201).json({ folder: ownFolderView(db, req.user, folderId), removed_folders: removed });
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
@@ -188,19 +193,27 @@ router.get('/:id', optionalAuth, (req, res) => {
   const isHidden = uid
     ? !!db.prepare('SELECT 1 FROM test_folder_hidden WHERE user_id = ? AND folder_id = ?').get(uid, folder.id)
     : false;
-  const { preview, ...view } = folderView(db, folder, uid);
+  const { preview, ...view } = folderView(db, folder, req.user);
   res.json({ folder: { ...view, is_hidden: isHidden }, tests });
 });
 
-// PATCH /api/folders/:id — rename and/or make public: { name?, is_public? }
+// PATCH /api/folders/:id — rename and/or make public: { name?, is_public? }.
+// An admin may rename anyone's folder; only the owner makes it public or private.
 router.patch('/:id', authenticateToken, (req, res) => {
   const db = getDB();
-  const folder = getOwnFolder(db, req.user.id, req.params.id);
-  if (!folder) return res.status(404).json({ error: 'Папка не найдена' });
+  const folder = db.prepare('SELECT * FROM test_folders WHERE id = ?').get(req.params.id);
+  const isOwn = !!folder && folder.user_id === req.user.id;
+  if (!folder || (!isOwn && !isAdmin(req.user))) return res.status(404).json({ error: 'Папка не найдена' });
+  if (!isOwn && req.body.is_public !== undefined) {
+    return res.status(403).json({ error: 'Открыть или закрыть папку может только её владелец' });
+  }
   if (req.body.name !== undefined) {
     const name = cleanName(req.body.name);
     if (!name) return res.status(400).json({ error: 'Введите название папки' });
     db.prepare('UPDATE test_folders SET name = ? WHERE id = ?').run(name, folder.id);
+    if (name !== folder.name) {
+      logRequest(req, 'folder.rename', { folder_id: folder.id, from: folder.name, name, ...(isOwn ? {} : { by_admin: true }) });
+    }
   }
   if (req.body.is_public !== undefined) {
     db.prepare('UPDATE test_folders SET is_public = ? WHERE id = ?').run(req.body.is_public ? 1 : 0, folder.id);
@@ -208,7 +221,10 @@ router.patch('/:id', authenticateToken, (req, res) => {
       logRequest(req, req.body.is_public ? 'folder.public' : 'folder.private', { folder_id: folder.id, name: folder.name });
     }
   }
-  res.json({ folder: ownFolderView(db, req.user.id, folder.id) });
+  const fresh = db
+    .prepare('SELECT f.*, u.username AS owner_name FROM test_folders f LEFT JOIN users u ON u.id = f.user_id WHERE f.id = ?')
+    .get(folder.id);
+  res.json({ folder: folderView(db, fresh, req.user) });
 });
 
 // DELETE /api/folders/:id — remove the folder; its tests go back to the catalog
@@ -246,7 +262,7 @@ router.post('/:id/tests', authenticateToken, (req, res) => {
   const test = findAllowedTest(db, req.user.id, Number(req.body.test_id));
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
   const removed = placeTest(db, req.user.id, test.id, folder.id);
-  res.json({ folder: ownFolderView(db, req.user.id, folder.id), removed_folders: removed });
+  res.json({ folder: ownFolderView(db, req.user, folder.id), removed_folders: removed });
 });
 
 // DELETE /api/folders/:id/tests/:testId — take a test out; an emptied folder is removed
@@ -256,7 +272,7 @@ router.delete('/:id/tests/:testId', authenticateToken, (req, res) => {
   if (!folder) return res.status(404).json({ error: 'Папка не найдена' });
   db.prepare('DELETE FROM test_folder_items WHERE folder_id = ? AND test_id = ?').run(folder.id, req.params.testId);
   const removed = dropIfEmpty(db, folder.id);
-  res.json({ folder: removed.length ? null : ownFolderView(db, req.user.id, folder.id), removed_folders: removed });
+  res.json({ folder: removed.length ? null : ownFolderView(db, req.user, folder.id), removed_folders: removed });
 });
 
 module.exports = router;

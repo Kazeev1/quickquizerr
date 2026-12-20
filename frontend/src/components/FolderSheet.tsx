@@ -76,6 +76,8 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
   const { user } = useAuth();
   // Someone else's public folder: look, open tests, hide it from your catalog.
   const readOnly = !folder?.is_own;
+  // The owner renames; an admin can rename any folder too.
+  const canRename = !!folder?.can_rename;
 
   const load = useCallback(async () => {
     try {
@@ -248,12 +250,12 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
                   <button
                     type="button"
                     className="group flex items-center gap-2 max-w-full text-left"
-                    onClick={() => folder && !readOnly && setRenaming(true)}
-                    title={readOnly ? undefined : 'Переименовать'}
-                    disabled={readOnly}
+                    onClick={() => folder && canRename && setRenaming(true)}
+                    title={canRename ? 'Переименовать' : undefined}
+                    disabled={!canRename}
                   >
                     <h2 className="text-[24px] sm:text-[26px] leading-[1.15] text-atlas-ink truncate m-0">{folder?.name ?? ' '}</h2>
-                    {folder && !readOnly && <Pencil size={14} className="shrink-0 text-atlas-ink-3 group-hover:text-atlas-accent transition-colors" />}
+                    {folder && canRename && <Pencil size={14} className="shrink-0 text-atlas-ink-3 group-hover:text-atlas-accent transition-colors" />}
                   </button>
                 )}
                 {renaming && folder && (
@@ -303,7 +305,7 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
                       <span className="flex flex-col">
                         <span className="text-[13.5px] font-medium text-atlas-ink">Публичная папка</span>
                         <span className="text-[12px] text-atlas-ink-3">
-                          {folder.is_public ? 'Её видят все в каталоге' : 'Видна только вам'}
+                          {folder.is_public ? 'Её видят все, а её тесты в каталоге видны только в ней' : 'Видна только вам'}
                         </span>
                       </span>
                     </label>
@@ -328,7 +330,7 @@ export default function FolderSheet({ folderId, startRenaming = false, onClose, 
                   </>
                 ) : (
                   <>
-                    <span className="text-[12.5px] text-atlas-ink-3">Скрытая папка пропадёт только у вас.</span>
+                    <span className="text-[12.5px] text-atlas-ink-3">Папка и её тесты пропадут только у вас, поиск их по-прежнему найдёт.</span>
                     <button className="btn-secondary btn-sm ml-auto" onClick={() => setHidden(true)}>
                       <EyeOff size={14} /> Скрыть из каталога
                     </button>
