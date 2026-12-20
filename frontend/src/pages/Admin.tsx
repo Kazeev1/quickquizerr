@@ -1,43 +1,62 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Users, BookOpen, BarChart3, Shield, Ban, Trash2, RefreshCw,
-  CheckCircle, XCircle, AlertTriangle, Clock, UserX, ShieldAlert,
-  Megaphone, Plus, Edit2, Eye, EyeOff,
+  Users, BookOpen, BarChart3, Shield, Ban, Trash2, CheckCircle, XCircle, AlertTriangle, ScrollText,
+  Megaphone, Plus, Edit2, Eye, EyeOff, ArrowRight,
 } from 'lucide-react';
 import api from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
+import Overview from './admin/Overview';
+import EventLog, { type LogFilters } from './admin/EventLog';
+import { relTime, shortDate } from './admin/shared';
 
-type Tab = 'stats' | 'users' | 'tests' | 'ai-logs' | 'user-logs' | 'patch-notes';
+type Tab = 'overview' | 'events' | 'users' | 'tests' | 'ai-logs' | 'patch-notes';
+const TABS: [Tab, string, typeof Users][] = [
+  ['overview', 'Обзор', BarChart3],
+  ['events', 'Журнал', ScrollText],
+  ['users', 'Пользователи', Users],
+  ['tests', 'Тесты', BookOpen],
+  ['ai-logs', 'Логи ИИ', AlertTriangle],
+  ['patch-notes', 'Патч-ноты', Megaphone],
+];
+const LOG_KEYS = ['group', 'action', 'user_id', 'user', 'anon', 'test_id', 'test', 'from', 'to', 'page'];
 
 export default function Admin() {
-  const [tab, setTab] = useState<Tab>('stats');
+  const [params, setParams] = useSearchParams();
+  const tab = (TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'overview') as Tab;
+
+  const logFilters: LogFilters = {};
+  for (const k of LOG_KEYS) {
+    const v = params.get(k);
+    if (v) logFilters[k] = v;
+  }
+
+  const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t });
+  const openLogs = (f: LogFilters) => {
+    setParams({ tab: 'events', ...f });
+    window.scrollTo({ top: 0 });
+  };
 
   return (
     <div className="screen-in container-atlas pt-9 pb-14">
       <div className="flex justify-between items-end mb-6 flex-wrap gap-3.5">
         <div>
           <div className="eyebrow mb-2 flex items-center gap-1.5"><Shield size={12} /> Админ-панель</div>
-          <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0">Управление</h1>
+          <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0">
+            {TABS.find(([k]) => k === tab)![1]}
+          </h1>
         </div>
       </div>
 
-      <div className="flex gap-0.5 mb-6 flex-wrap border-b border-atlas-border">
-        {([
-          ['stats', 'Статистика', BarChart3],
-          ['users', 'Пользователи', Users],
-          ['tests', 'Тесты', BookOpen],
-          ['ai-logs', 'Логи ИИ', AlertTriangle],
-          ['user-logs', 'Действия', Clock],
-          ['patch-notes', 'Патч-ноты', Megaphone],
-        ] as const).map(([key, label, Icon]) => (
+      <div className="flex gap-0.5 mb-6 border-b border-atlas-border overflow-x-auto -mx-[18px] px-[18px] sm:mx-0 sm:px-0" style={{ scrollbarWidth: 'none' }}>
+        {TABS.map(([key, label, Icon]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
-            className={`flex items-center gap-2 px-3 py-2.5 -mb-px text-[13px] font-medium border-b transition-colors ${
+            className={`flex items-center gap-2 px-3 py-2.5 -mb-px text-[13px] font-medium border-b whitespace-nowrap transition-colors ${
               tab === key
                 ? 'border-atlas-accent text-atlas-ink'
-                : 'border-transparent text-atlas-ink-3 hover:text-atlas-ink'
+                : 'border-transparent text-atlas-ink-2 hover:text-atlas-ink'
             }`}
           >
             <Icon size={14} />
@@ -46,159 +65,40 @@ export default function Admin() {
         ))}
       </div>
 
-      {tab === 'stats' && <StatsTab />}
-      {tab === 'users' && <UsersTab />}
-      {tab === 'tests' && <TestsTab />}
+      {tab === 'overview' && <Overview onOpenLogs={openLogs} />}
+      {tab === 'events' && <EventLog filters={logFilters} onChange={(f) => setParams({ tab: 'events', ...f })} />}
+      {tab === 'users' && <UsersTab onOpenLogs={openLogs} />}
+      {tab === 'tests' && <TestsTab onOpenLogs={openLogs} />}
       {tab === 'ai-logs' && <AILogsTab />}
-      {tab === 'user-logs' && <UserLogsTab />}
       {tab === 'patch-notes' && <PatchNotesTab />}
     </div>
   );
 }
 
-const ACTION_STYLES: Record<string, string> = {
-  login:              'bg-atlas-info-soft text-atlas-info',
-  register:           'bg-atlas-success-soft text-atlas-success',
-  create_test:        'bg-atlas-accent-soft text-atlas-accent',
-  upload_test:        'bg-atlas-info-soft text-atlas-info',
-  admin_block_user:   'bg-atlas-danger-soft text-atlas-danger',
-  admin_delete_user:  'bg-atlas-danger-soft text-atlas-danger',
-  login_failed:       'bg-rose-100 text-rose-700',
-  login_blocked:      'bg-rose-200 text-rose-800',
-  anon_take_test:     'bg-atlas-accent-soft text-atlas-accent',
-  anon_export:        'bg-atlas-accent-soft text-atlas-accent',
-  'explain.request':  'bg-atlas-info-soft text-atlas-info',
-  anon_explain_ai:    'bg-atlas-accent-soft text-atlas-accent',
-  'test.start':       'bg-sky-100 text-sky-700',
-  'test.finish':      'bg-teal-100 text-teal-700',
-  'question.ask':     'bg-fuchsia-100 text-fuchsia-700',
-  anon_question_ask:  'bg-atlas-accent-soft text-atlas-accent',
-  'translate.request':'bg-cyan-100 text-cyan-700',
-  anon_translate:     'bg-atlas-accent-soft text-atlas-accent',
-};
-
-const ACTION_LABELS: Record<string, string> = {
-  login:              'Вход',
-  register:           'Регистрация',
-  create_test:        'Создал тест',
-  upload_test:        'Загрузил файл',
-  admin_block_user:   'Заблок. пользователя',
-  admin_delete_user:  'Удалил пользователя',
-  login_failed:       'Неудачный вход',
-  login_blocked:      'Вход заблокирован',
-  anon_take_test:     'Прошёл тест (аноним)',
-  anon_export:        'Скачал базу (аноним)',
-  'explain.request':  'Объяснение ИИ',
-  anon_explain_ai:    'Объяснение ИИ (аноним)',
-  'test.start':       'Начало теста',
-  'test.finish':      'Завершение теста',
-  'question.ask':     'Задал вопрос ИИ',
-  anon_question_ask:  'Вопрос ИИ (аноним)',
-  'translate.request':'Перевод',
-  anon_translate:     'Перевод (аноним)',
-};
-
-const ALL_ACTIONS = Object.keys(ACTION_LABELS);
-
-function ActionBadge({ action }: { action: string }) {
-  const style = ACTION_STYLES[action] || 'bg-atlas-surface-2 text-atlas-ink-2';
-  const label = ACTION_LABELS[action] || action;
-  return <span className={`badge ${style}`}>{label}</span>;
+interface AdminUser {
+  id: number; email: string; username: string; is_blocked: number; email_verified: number;
+  created_at: string; last_seen_at: string | null; last_event_at: string | null;
+  attempts: number; avg_pct: number | null; tests_created: number;
 }
 
-function StatsTab() {
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api.get('/admin/stats').then(({ data }) => setStats(data)).finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <LoadingSpinner />;
-  if (!stats) return null;
-
-  return (
-    <div>
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-        {[
-          { label: 'Пользователей', value: stats.users, color: 'text-atlas-info', bg: 'bg-atlas-info-soft', Icon: Users },
-          { label: 'Тестов', value: stats.tests, color: 'text-atlas-accent', bg: 'bg-atlas-accent-soft', Icon: BookOpen },
-          { label: 'Прохождений', value: stats.results, color: 'text-atlas-success', bg: 'bg-atlas-success-soft', Icon: CheckCircle },
-        ].map(({ label, value, color, bg, Icon }) => (
-          <div key={label} className="card p-5">
-            <div className="flex items-center gap-1.5 text-atlas-ink-3">
-              <Icon size={13} className={color} />
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.08em]">{label}</span>
-            </div>
-            <div className={`metric text-[30px] mt-2 leading-none ${color}`}>{value}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-        {[
-          { label: 'Ошибок ИИ', value: stats.aiErrors, color: 'text-atlas-danger', bg: 'bg-atlas-danger-soft', Icon: XCircle },
-          { label: 'Действий анонимов', value: stats.anonActions ?? 0, color: 'text-atlas-accent', bg: 'bg-atlas-accent-soft', Icon: UserX },
-          { label: 'Неудачных входов', value: stats.loginFailed ?? 0, color: 'text-atlas-danger', bg: '', Icon: ShieldAlert },
-        ].map(({ label, value, color, bg, Icon }) => (
-          <div key={label} className="card p-5">
-            <div className="flex items-center gap-1.5 text-atlas-ink-3">
-              <Icon size={13} className={color} />
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.08em]">{label}</span>
-            </div>
-            <div className={`metric text-[30px] mt-2 leading-none ${color}`}>{value}</div>
-          </div>
-        ))}
-      </div>
-
-      {stats.pending > 0 && (
-        <div className="bg-atlas-accent-soft border border-atlas-accent-line rounded-xl p-4 mb-6">
-          <div className="flex items-center gap-2">
-            <AlertTriangle size={16} className="text-atlas-accent" />
-            <span className="text-atlas-accent font-medium">
-              {stats.pending} вопросов ожидают проверки пользователями
-            </span>
-          </div>
-        </div>
-      )}
-
-      <div className="card p-5">
-        <h2 className="font-semibold mb-4">Последние действия</h2>
-        <div className="space-y-2">
-          {stats.recentActivity.map((log: any) => (
-            <div key={log.id} className="flex items-center justify-between text-sm py-1.5 border-b border-atlas-border last:border-0">
-              <div className="flex items-center gap-3">
-                <ActionBadge action={log.action} />
-                {log.user_id == null
-                  ? <span className="text-atlas-accent font-medium flex items-center gap-1"><UserX size={13} /> Аноним</span>
-                  : <span className="text-atlas-ink-2">{log.username || `#${log.user_id}`}</span>
-                }
-                {log.ip && <span className="text-atlas-ink-3 text-xs font-mono hidden sm:inline">{log.ip}</span>}
-              </div>
-              <span className="text-atlas-ink-3 text-xs shrink-0">{new Date(log.created_at).toLocaleString('ru-RU')}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function UsersTab() {
-  const [users, setUsers] = useState<any[]>([]);
+function UsersTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
+  const [users, setUsers] = useState<AdminUser[]>([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const LIMIT = 30;
 
   const fetchUsers = async () => {
     setLoading(true);
-    const { data } = await api.get('/admin/users', { params: { search } });
+    const { data } = await api.get('/admin/users', { params: { search, page, limit: LIMIT } });
     setUsers(data.users);
     setTotal(data.total);
     setLoading(false);
   };
 
-  useEffect(() => { fetchUsers(); }, [search]);
+  useEffect(() => { setPage(1); }, [search]);
+  useEffect(() => { fetchUsers(); }, [search, page]);
 
   const toggleBlock = async (id: number) => {
     await api.put(`/admin/users/${id}/block`);
@@ -211,30 +111,48 @@ function UsersTab() {
     fetchUsers();
   };
 
+  const pages = Math.max(1, Math.ceil(total / LIMIT));
+  const lastSeen = (u: AdminUser) => {
+    const a = u.last_seen_at, b = u.last_event_at;
+    return !a ? b : !b ? a : a > b ? a : b;
+  };
+
   return (
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <h2 className="font-semibold">Пользователи ({total})</h2>
-        <input className="input sm:max-w-xs" placeholder="Поиск..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input className="input sm:max-w-xs" placeholder="Поиск по имени или email" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
-      {loading ? <LoadingSpinner /> : (
-        <div className="card overflow-hidden overflow-x-auto">
-          <table className="w-full text-sm min-w-[540px]">
+      {loading && users.length === 0 ? <LoadingSpinner /> : (
+        <div className={`card overflow-hidden overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
+          <table className="w-full text-sm min-w-[860px]">
             <thead className="bg-atlas-bg-elev border-b">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Пользователь</th>
-                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Email</th>
-                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Дата</th>
-                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Статус</th>
+              <tr className="text-left text-atlas-ink-2">
+                <th className="px-4 py-3 font-medium">Пользователь</th>
+                <th className="px-4 py-3 font-medium">Регистрация</th>
+                <th className="px-4 py-3 font-medium">Был в сети</th>
+                <th className="px-4 py-3 font-medium text-right">Прохожд.</th>
+                <th className="px-4 py-3 font-medium text-right">Ср. балл</th>
+                <th className="px-4 py-3 font-medium text-right">Создал тестов</th>
+                <th className="px-4 py-3 font-medium">Статус</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id} className="border-b border-atlas-border last:border-0 hover:bg-atlas-bg-elev">
-                  <td className="px-4 py-3 font-medium">{u.username}</td>
-                  <td className="px-4 py-3 text-atlas-ink-3">{u.email}</td>
-                  <td className="px-4 py-3 text-atlas-ink-3">{new Date(u.created_at).toLocaleDateString('ru-RU')}</td>
+                  <td className="px-4 py-3 min-w-0">
+                    <div className="font-medium text-atlas-ink">{u.username}</div>
+                    <div className="text-xs text-atlas-ink-2 flex items-center gap-1.5">
+                      {u.email}
+                      {!u.email_verified && <span className="chip">не подтв.</span>}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-atlas-ink-2 whitespace-nowrap">{shortDate(u.created_at)}</td>
+                  <td className="px-4 py-3 text-atlas-ink-2 whitespace-nowrap">{lastSeen(u) ? relTime(lastSeen(u)) : '—'}</td>
+                  <td className="px-4 py-3 text-right metric text-atlas-ink">{u.attempts}</td>
+                  <td className="px-4 py-3 text-right metric text-atlas-ink-2">{u.avg_pct != null ? `${u.avg_pct}%` : '—'}</td>
+                  <td className="px-4 py-3 text-right metric text-atlas-ink-2">{u.tests_created}</td>
                   <td className="px-4 py-3">
                     <span className={`badge ${u.is_blocked ? 'bg-atlas-danger-soft text-atlas-danger' : 'bg-atlas-success-soft text-atlas-success'}`}>
                       {u.is_blocked ? 'Заблокирован' : 'Активен'}
@@ -242,11 +160,13 @@ function UsersTab() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2 justify-end">
-                      <button onClick={() => toggleBlock(u.id)} className="btn-secondary btn-sm text-xs">
-                        <Ban size={12} />
-                        {u.is_blocked ? 'Разблокировать' : 'Заблокировать'}
+                      <button onClick={() => onOpenLogs({ user_id: String(u.id) })} className="btn-secondary btn-sm text-xs" title="Журнал действий">
+                        Журнал <ArrowRight size={12} />
                       </button>
-                      <button onClick={() => deleteUser(u.id, u.email)} className="btn-danger btn-sm text-xs">
+                      <button onClick={() => toggleBlock(u.id)} className="btn-secondary btn-sm text-xs" title={u.is_blocked ? 'Разблокировать' : 'Заблокировать'}>
+                        <Ban size={12} />
+                      </button>
+                      <button onClick={() => deleteUser(u.id, u.email)} className="btn-danger btn-sm text-xs" title="Удалить">
                         <Trash2 size={12} />
                       </button>
                     </div>
@@ -257,11 +177,18 @@ function UsersTab() {
           </table>
         </div>
       )}
+      {pages > 1 && (
+        <div className="flex items-center justify-center gap-2 mt-4">
+          <button className="log-page" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</button>
+          <span className="text-[12.5px] text-atlas-ink-2 metric">{page} / {pages}</span>
+          <button className="log-page" disabled={page >= pages} onClick={() => setPage(page + 1)}>›</button>
+        </div>
+      )}
     </div>
   );
 }
 
-function TestsTab() {
+function TestsTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
   const [tests, setTests] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -296,7 +223,7 @@ function TestsTab() {
       </div>
       {loading ? <LoadingSpinner /> : (
         <div className="card overflow-hidden overflow-x-auto">
-          <table className="w-full text-sm min-w-[500px]">
+          <table className="w-full text-sm min-w-[640px]">
             <thead className="bg-atlas-bg-elev border-b">
               <tr>
                 <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Название</th>
@@ -322,6 +249,9 @@ function TestsTab() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2 justify-end">
+                      <button onClick={() => onOpenLogs({ test_id: String(t.id) })} className="btn-secondary btn-sm text-xs" title="Журнал по тесту">
+                        Журнал <ArrowRight size={12} />
+                      </button>
                       <button onClick={() => toggleBlock(t.id)} className="btn-secondary btn-sm text-xs">
                         <Ban size={12} />
                         {t.is_blocked ? 'Разблокировать' : 'Заблокировать'}
@@ -414,113 +344,6 @@ function AILogsTab() {
           );
         })}
       </div>
-    </div>
-  );
-}
-
-function UserLogsTab() {
-  const [logs, setLogs] = useState<any[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [filterUserId, setFilterUserId] = useState('');
-  const [filterAction, setFilterAction] = useState('');
-  const [filterDateFrom, setFilterDateFrom] = useState('');
-  const [filterDateTo, setFilterDateTo] = useState('');
-
-  const fetchLogs = async () => {
-    setLoading(true);
-    const params: Record<string, string> = { limit: '100' };
-    if (filterUserId) params.user_id = filterUserId;
-    if (filterAction) params.action = filterAction;
-    if (filterDateFrom) params.date_from = filterDateFrom;
-    if (filterDateTo) params.date_to = filterDateTo;
-    const { data } = await api.get('/admin/user-logs', { params });
-    setLogs(data.logs);
-    setTotal(data.total);
-    setLoading(false);
-  };
-
-  useEffect(() => { fetchLogs(); }, [filterUserId, filterAction, filterDateFrom, filterDateTo]);
-
-  return (
-    <div>
-      <div className="card p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <input
-          className="input text-sm"
-          placeholder="ID пользователя"
-          value={filterUserId}
-          onChange={(e) => setFilterUserId(e.target.value)}
-        />
-        <select
-          className="input text-sm"
-          value={filterAction}
-          onChange={(e) => setFilterAction(e.target.value)}
-        >
-          <option value="">Все действия</option>
-          {ALL_ACTIONS.map((a) => (
-            <option key={a} value={a}>{ACTION_LABELS[a] || a}</option>
-          ))}
-        </select>
-        <input
-          type="date"
-          className="input text-sm"
-          value={filterDateFrom}
-          onChange={(e) => setFilterDateFrom(e.target.value)}
-          title="Дата с"
-        />
-        <input
-          type="date"
-          className="input text-sm"
-          value={filterDateTo}
-          onChange={(e) => setFilterDateTo(e.target.value)}
-          title="Дата по"
-        />
-      </div>
-
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="font-semibold">Журнал действий ({total})</h2>
-        <button onClick={fetchLogs} className="btn-secondary btn-sm">
-          <RefreshCw size={13} />
-          Обновить
-        </button>
-      </div>
-
-      {loading ? <LoadingSpinner /> : (
-        <div className="card overflow-hidden overflow-x-auto">
-          <table className="w-full text-sm min-w-[480px]">
-            <thead className="bg-atlas-bg-elev border-b">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Пользователь</th>
-                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Действие</th>
-                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">IP</th>
-                <th className="text-left px-4 py-3 font-medium text-atlas-ink-2">Дата</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logs.map((log) => (
-                <tr
-                  key={log.id}
-                  className={`border-b border-atlas-border last:border-0 hover:bg-atlas-bg-elev ${
-                    log.user_id == null ? 'bg-atlas-accent-soft' : ''
-                  }`}
-                >
-                  <td className="px-4 py-2">
-                    {log.user_id == null
-                      ? <span className="flex items-center gap-1 text-atlas-accent font-medium"><UserX size={13} /> Аноним</span>
-                      : <span className="">{log.username || `#${log.user_id}`}</span>
-                    }
-                  </td>
-                  <td className="px-4 py-2">
-                    <ActionBadge action={log.action} />
-                  </td>
-                  <td className="px-4 py-2 text-atlas-ink-3 font-mono text-xs">{log.ip || '—'}</td>
-                  <td className="px-4 py-2 text-atlas-ink-3 text-xs">{new Date(log.created_at).toLocaleString('ru-RU')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   );
 }

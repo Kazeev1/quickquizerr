@@ -132,6 +132,7 @@ export default function TakeTest() {
             setElapsed(saved!.elapsed);
             setResumedAt(restored.current);
             setSaveState('saved');
+            api.post(`/tests/${id}/start`, { mode, resume: true }).catch(() => { /* journal only */ });
             return;
           }
           // Nothing to resume (finished on another device or the test changed): start a new attempt.
@@ -181,7 +182,14 @@ export default function TakeTest() {
         });
         setQuestions(qs);
 
-        try { await api.post(`/tests/${id}/start`, mode === 'exam' ? { mode, count: allQs.length } : { mode }); } catch { /* ignore */ }
+        try {
+          await api.post(`/tests/${id}/start`, {
+            mode,
+            questions: qs.length,
+            ...(mode === 'exam' ? { count: allQs.length } : {}),
+            ...(mode === 'normal' ? { shuffle: !keepOrder } : {}),
+          });
+        } catch { /* ignore */ }
       } catch (err: any) {
         setError(err.response?.data?.error || 'Не удалось загрузить тест');
       } finally {
@@ -469,6 +477,7 @@ export default function TakeTest() {
         text: question.text,
         options: question.options,
         correct_answers: question.correct_answers,
+        test_id: Number(id), question_id: question.id,
       });
       setExplanations((e) => ({ ...e, [idx]: data.explanation }));
     } catch {
@@ -493,7 +502,9 @@ export default function TakeTest() {
 
     setTransLoading((t) => ({ ...t, [idx]: lang }));
     try {
-      const { data } = await api.post('/ai/translate', { text: sourceText, lang });
+      const { data } = await api.post('/ai/translate', {
+        text: sourceText, lang, test_id: Number(id), question_id: questions[idx]?.id,
+      });
       setTranslations((t) => ({ ...t, [idx]: { ...(t[idx] || {}), [lang]: data.translated } }));
       setActiveLang((a) => ({ ...a, [idx]: lang }));
     } catch {

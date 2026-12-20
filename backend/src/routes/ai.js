@@ -2,6 +2,23 @@ const express = require('express');
 const { explainQuestion, askAboutQuestion, translateText } = require('../services/aiService');
 const { optionalAuth, authenticateToken } = require('../middleware/auth');
 const { getDB } = require('../db/init');
+const { logRequest } = require('../services/eventLog');
+
+// Which question an AI request was about (optional, sent by the client) — for the admin journal
+function aiContext(body) {
+  const ctx = {};
+  const qid = Number(body.question_id);
+  if (Number.isInteger(qid) && qid > 0) ctx.question_id = qid;
+  return ctx;
+}
+
+// Its test: the client's test_id, else the test of the question
+function aiTestId(body) {
+  if (body.test_id) return body.test_id;
+  const qid = Number(body.question_id);
+  if (!Number.isInteger(qid) || qid <= 0) return null;
+  return getDB().prepare('SELECT test_id FROM questions WHERE id = ?').get(qid)?.test_id ?? null;
+}
 
 const router = express.Router();
 
@@ -16,22 +33,15 @@ router.post('/explain', optionalAuth, async (req, res) => {
   try {
     const explanation = await explainQuestion(text, options, correct_answers);
 
-    try {
-      const db = getDB();
-      const action = req.user ? 'explain.request' : 'anon_explain_ai';
-      db.prepare(
-        `INSERT INTO user_logs (user_id, action, details, ip) VALUES (?, ?, ?, ?)`
-      ).run(
-        req.user ? req.user.id : null,
-        action,
-        JSON.stringify({ question: String(text).substring(0, 120) }),
-        req.ip
-      );
-    } catch { /* logging failure must not break the response */ }
+    logRequest(req, req.user ? 'explain.request' : 'anon_explain_ai', {
+      ...aiContext(req.body),
+      question: String(text).substring(0, 120),
+    }, aiTestId(req.body));
 
     res.json({ explanation });
   } catch (err) {
     console.error('Explain error:', err.message);
+    logRequest(req, 'ai.error', { kind: 'explain', ...aiContext(req.body), error: err.message }, aiTestId(req.body));
     res.status(500).json({ error: 'Не удалось получить объяснение от ИИ' });
   }
 });
@@ -156,24 +166,17 @@ router.post('/ask', optionalAuth, async (req, res) => {
       );
     }
 
-    try {
-      db.prepare(
-        `INSERT INTO user_logs (user_id, action, details, ip) VALUES (?, ?, ?, ?)`
-      ).run(
-        req.user ? req.user.id : null,
-        req.user ? 'question.ask' : 'anon_question_ask',
-        JSON.stringify({
-          question: String(text).substring(0, 120),
-          user_question: question.substring(0, 120),
-          n: userCount,
-        }),
-        req.ip
-      );
-    } catch { /* logging failure must not break the response */ }
+    logRequest(req, req.user ? 'question.ask' : 'anon_question_ask', {
+      ...aiContext(req.body),
+      question: String(text).substring(0, 120),
+      user_question: question.substring(0, 120),
+      n: userCount,
+    }, aiTestId(req.body));
 
     res.json({ answer, user_count: userCount, saved: !!expiresAt, expires_at: expiresAt });
   } catch (err) {
     console.error('Ask error:', err.message);
+    logRequest(req, 'ai.error', { kind: 'ask', ...aiContext(req.body), error: err.message }, aiTestId(req.body));
     res.status(500).json({ error: 'Не удалось получить ответ от ИИ' });
   }
 });
@@ -194,21 +197,12 @@ router.post('/translate', optionalAuth, async (req, res) => {
   try {
     const translated = await translateText(text, lang);
 
-    try {
-      const db = getDB();
-      db.prepare(
-        `INSERT INTO user_logs (user_id, action, details, ip) VALUES (?, ?, ?, ?)`
-      ).run(
-        req.user ? req.user.id : null,
-        req.user ? 'translate.request' : 'anon_translate',
-        JSON.stringify({ lang }),
-        req.ip
-      );
-    } catch { /* logging failure must not break the response */ }
+    logRequest(req, req.user ? 'translate.request' : 'anon_translate', { ...aiContext(req.body), lang }, aiTestId(req.body));
 
     res.json({ translated });
   } catch (err) {
     console.error('Translate error:', err.message);
+    logRequest(req, 'ai.error', { kind: 'translate', ...aiContext(req.body), error: err.message }, aiTestId(req.body));
     res.status(500).json({ error: 'Не удалось выполнить перевод' });
   }
 });

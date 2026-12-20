@@ -1,30 +1,21 @@
 const express = require('express');
 const { getDB } = require('../db/init');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
+const { overview, listEvents, parseTz } = require('../services/adminStats');
+const { logRequest } = require('../services/eventLog');
 
 const router = express.Router();
 router.use(authenticateToken, requireAdmin);
 
-// GET /api/admin/stats
-router.get('/stats', (req, res) => {
-  const db = getDB();
-  const users = db.prepare('SELECT COUNT(*) as cnt FROM users WHERE role != ?').get('admin').cnt;
-  const tests = db.prepare('SELECT COUNT(*) as cnt FROM tests').get().cnt;
-  const results = db.prepare('SELECT COUNT(*) as cnt FROM test_results').get().cnt;
-  const aiErrors = db.prepare(`SELECT COUNT(*) as cnt FROM ai_logs WHERE status = 'error'`).get().cnt;
-  const pending = db.prepare('SELECT COUNT(*) as cnt FROM pending_questions').get().cnt;
-  const anonActions = db.prepare(`SELECT COUNT(*) as cnt FROM user_logs WHERE user_id IS NULL`).get().cnt;
-  const loginFailed = db.prepare(`SELECT COUNT(*) as cnt FROM user_logs WHERE action IN ('login_failed', 'login_blocked')`).get().cnt;
+// GET /api/admin/overview?days=30&tz=300 — numbers for «Обзор» (tz: minutes to add to UTC)
+router.get('/overview', (req, res) => {
+  const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  res.json(overview(getDB(), { days, tz: parseTz(req.query.tz) }));
+});
 
-  const recentActivity = db
-    .prepare(
-      `SELECT ul.*, u.username, u.email
-       FROM user_logs ul LEFT JOIN users u ON ul.user_id = u.id
-       ORDER BY ul.created_at DESC LIMIT 20`
-    )
-    .all();
-
-  res.json({ users, tests, results, aiErrors, pending, anonActions, loginFailed, recentActivity });
+// GET /api/admin/events — event journal with filters and pagination (see services/adminStats.js)
+router.get('/events', (req, res) => {
+  res.json(listEvents(getDB(), req.query, parseTz(req.query.tz)));
 });
 
 // GET /api/admin/users
@@ -43,8 +34,13 @@ router.get('/users', (req, res) => {
   const offset = (parseInt(page) - 1) * parseInt(limit);
   const users = db
     .prepare(
-      `SELECT id, email, username, role, is_blocked, created_at FROM users ${where}
-       ORDER BY created_at DESC LIMIT ? OFFSET ?`
+      `SELECT id, email, username, role, is_blocked, email_verified, created_at, last_seen_at,
+         (SELECT COUNT(*) FROM test_results r WHERE r.user_id = users.id) AS attempts,
+         (SELECT ROUND(AVG(CASE WHEN r.total > 0 THEN r.score * 100.0 / r.total END)) FROM test_results r WHERE r.user_id = users.id) AS avg_pct,
+         (SELECT COUNT(*) FROM tests t WHERE t.author_id = users.id) AS tests_created,
+         (SELECT MAX(created_at) FROM user_logs l WHERE l.user_id = users.id AND l.action NOT IN ('login_failed', 'login_blocked')) AS last_event_at
+       FROM users ${where}
+       ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`
     )
     .all(...params, parseInt(limit), offset);
 
@@ -59,9 +55,7 @@ router.put('/users/:id/block', (req, res) => {
   if (user.role === 'admin') return res.status(403).json({ error: 'Нельзя заблокировать администратора' });
 
   db.prepare('UPDATE users SET is_blocked = ? WHERE id = ?').run(user.is_blocked ? 0 : 1, user.id);
-  db.prepare(
-    `INSERT INTO user_logs (user_id, action, details) VALUES (?, 'admin_block_user', ?)`
-  ).run(req.user.id, JSON.stringify({ target_id: user.id, blocked: !user.is_blocked }));
+  logRequest(req, 'admin_block_user', { target_id: user.id, target_name: user.username, blocked: !user.is_blocked });
 
   res.json({ is_blocked: !user.is_blocked });
 });
@@ -74,9 +68,7 @@ router.delete('/users/:id', (req, res) => {
   if (user.role === 'admin') return res.status(403).json({ error: 'Нельзя удалить администратора' });
 
   db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
-  db.prepare(
-    `INSERT INTO user_logs (user_id, action, details) VALUES (?, 'admin_delete_user', ?)`
-  ).run(req.user.id, JSON.stringify({ target_email: user.email }));
+  logRequest(req, 'admin_delete_user', { target_id: user.id, target_name: user.username, target_email: user.email });
 
   res.json({ message: 'Пользователь удалён' });
 });
@@ -116,13 +108,17 @@ router.put('/tests/:id/block', (req, res) => {
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
 
   db.prepare('UPDATE tests SET is_blocked = ? WHERE id = ?').run(test.is_blocked ? 0 : 1, test.id);
+  logRequest(req, 'admin_block_test', { title: test.title, blocked: !test.is_blocked }, test.id);
   res.json({ is_blocked: !test.is_blocked });
 });
 
 // DELETE /api/admin/tests/:id
 router.delete('/tests/:id', (req, res) => {
   const db = getDB();
-  db.prepare('DELETE FROM tests WHERE id = ?').run(req.params.id);
+  const test = db.prepare('SELECT id, title FROM tests WHERE id = ?').get(req.params.id);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+  db.prepare('DELETE FROM tests WHERE id = ?').run(test.id);
+  logRequest(req, 'admin_delete_test', { title: test.title }, test.id);
   res.json({ message: 'Тест удалён' });
 });
 
@@ -141,44 +137,6 @@ router.get('/ai-logs', (req, res) => {
        ORDER BY al.created_at DESC LIMIT ? OFFSET ?`
     )
     .all(parseInt(limit), offset);
-
-  res.json({ logs, total });
-});
-
-// GET /api/admin/user-logs
-router.get('/user-logs', (req, res) => {
-  const { page = 1, limit = 50, user_id, action, date_from, date_to } = req.query;
-  const db = getDB();
-
-  let where = 'WHERE 1=1';
-  const params = [];
-
-  if (user_id) {
-    where += ' AND ul.user_id = ?';
-    params.push(parseInt(user_id));
-  }
-  if (action) {
-    where += ' AND ul.action = ?';
-    params.push(action);
-  }
-  if (date_from) {
-    where += ' AND ul.created_at >= ?';
-    params.push(date_from);
-  }
-  if (date_to) {
-    where += ' AND ul.created_at <= ?';
-    params.push(date_to + ' 23:59:59');
-  }
-
-  const total = db.prepare(`SELECT COUNT(*) as cnt FROM user_logs ul ${where}`).get(...params).cnt;
-  const offset = (parseInt(page) - 1) * parseInt(limit);
-  const logs = db
-    .prepare(
-      `SELECT ul.*, u.username, u.email
-       FROM user_logs ul LEFT JOIN users u ON ul.user_id = u.id
-       ${where} ORDER BY ul.created_at DESC LIMIT ? OFFSET ?`
-    )
-    .all(...params, parseInt(limit), offset);
 
   res.json({ logs, total });
 });

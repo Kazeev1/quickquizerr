@@ -5,6 +5,8 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 const { checkCode } = require('../services/practiceChecker');
 const practiceData = require('../data/practiceData');
 
+const { logRequest } = require('../services/eventLog');
+
 const router = express.Router();
 
 const MAX_CODE_LENGTH = 100_000;
@@ -182,6 +184,7 @@ router.post('/tasks/:id/check', authenticateToken, (req, res) => {
   if (code === null) return;
   const result = checkCode({ checks: parse(task.checks, []), warnings: parse(task.warnings, []) }, code);
   const p = saveProgress(req.user.id, task.id, { draft: code, last_check: JSON.stringify(result) });
+  logRequest(req, 'practice.check', { task: task.code, title: task.title, passed: result.passed, total: result.total });
   res.json({ result, progress: publicProgress(p) });
 });
 
@@ -208,6 +211,7 @@ router.post('/tasks/:id/complete', authenticateToken, (req, res) => {
   const task = loadTaskOr404(req, res);
   if (!task) return;
   const p = saveProgress(req.user.id, task.id, { completed: req.body?.completed ? 1 : 0 });
+  if (req.body?.completed) logRequest(req, 'practice.complete', { task: task.code, title: task.title });
   res.json({ progress: publicProgress(p) });
 });
 

@@ -6,6 +6,8 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 // tests: the tests themselves are not changed. The owner can make a folder public;
 // then everyone (guests too) sees it read-only, and anyone signed in can hide it
 // from their own catalog.
+const { logRequest } = require('../services/eventLog');
+
 const router = express.Router();
 
 const NAME_MAX = 60;
@@ -155,6 +157,7 @@ router.post('/', authenticateToken, (req, res) => {
     const removed = [];
     for (const id of testIds) removed.push(...placeTest(db, req.user.id, id, folderId));
     db.exec('COMMIT');
+    logRequest(req, 'folder.create', { folder_id: folderId, name, tests: testIds.length });
     res.status(201).json({ folder: ownFolderView(db, req.user.id, folderId), removed_folders: removed });
   } catch (err) {
     db.exec('ROLLBACK');
@@ -201,6 +204,9 @@ router.patch('/:id', authenticateToken, (req, res) => {
   }
   if (req.body.is_public !== undefined) {
     db.prepare('UPDATE test_folders SET is_public = ? WHERE id = ?').run(req.body.is_public ? 1 : 0, folder.id);
+    if (!!req.body.is_public !== !!folder.is_public) {
+      logRequest(req, req.body.is_public ? 'folder.public' : 'folder.private', { folder_id: folder.id, name: folder.name });
+    }
   }
   res.json({ folder: ownFolderView(db, req.user.id, folder.id) });
 });
