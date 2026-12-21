@@ -65,7 +65,8 @@ router.get('/', optionalAuth, (req, res) => {
     params.push(`%${search}%`, `%${search}%`);
   }
   if (university) {
-    where += ` AND t.university = ?`;
+    // Case-insensitive, so the «IITU» chip also finds tests saved as «iitu».
+    where += ` AND LOWER(TRIM(t.university)) = LOWER(TRIM(?))`;
     params.push(university);
   }
 
@@ -128,7 +129,17 @@ router.get('/', optionalAuth, (req, res) => {
     .all()
     .map((r) => r.university);
 
-  res.json({ tests, total: countRow.cnt, in_folders: inFolders, universities });
+  // Universities with the most public tests, for the home page chips.
+  const popularUniversities = db
+    .prepare(
+      `SELECT MIN(TRIM(university)) AS name, COUNT(*) AS cnt FROM tests
+       WHERE is_blocked = 0 AND access_type = 'public' AND TRIM(university) != ''
+       GROUP BY LOWER(TRIM(university)) ORDER BY cnt DESC, name LIMIT 8`
+    )
+    .all()
+    .map((r) => r.name);
+
+  res.json({ tests, total: countRow.cnt, in_folders: inFolders, universities, popular_universities: popularUniversities });
 });
 
 function progressSummary(r) {

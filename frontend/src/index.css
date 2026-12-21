@@ -945,3 +945,46 @@ a.log-status-ok:hover { border-color: var(--success); }
 .catalog-sort { width: auto; min-height: 40px; padding-right: 34px; }
 .catalog-seg .seg-btn { min-height: 34px; font-size: 13px; }
 @media (max-width: 639px) { .catalog-seg { display: flex; } .catalog-seg .seg-btn { flex: 1; justify-content: center; padding-inline: 10px; } }
+
+/* Home hero layout: intro, upload tile and search. Phone: stacked, upload right
+   under the intro. Desktop: upload tile in its own column on the right. */
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "upload" "find"; row-gap: 18px; }
+.hero-intro { grid-area: intro; }
+.hero-upload { grid-area: upload; }
+.hero-find { grid-area: find; }
+@media (min-width: 1024px) {
+  .hero-grid { grid-template-columns: minmax(0, 1fr) 360px; grid-template-areas: "intro upload" "find upload"; column-gap: 40px; row-gap: 26px; }
+}
+
+.upload-tile {
+  display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 16px; border-radius: 16px;
+  background: var(--surface); border: 1.5px dashed var(--accent); cursor: pointer;
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.upload-tile:hover { background: var(--surface-2); }
+.upload-tile:active { transform: scale(.99); }
+.upload-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.upload-tile-icon {
+  width: 48px; height: 48px; flex-shrink: 0; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line);
+}
+.upload-tile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.upload-tile-title { @apply font-display; font-size: 19px; line-height: 1.2; color: var(--ink); }
+.upload-tile-sub { font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.upload-tile-btn { flex-shrink: 0; width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 12px; }
+.upload-tile-btn-label { display: none; }
+@media (min-width: 640px) {
+  .upload-tile-btn { width: auto; padding: 0 16px; }
+  .upload-tile-btn-label { display: inline; }
+}
+@media (min-width: 1024px) {
+  .upload-tile { height: 100%; flex-direction: column; justify-content: center; text-align: center; gap: 12px; padding: 28px 24px; }
+  .upload-tile-icon { width: 56px; height: 56px; border-radius: 14px; }
+  .upload-tile-title { font-size: 24px; }
+  .upload-tile-text { flex: none; align-items: center; gap: 6px; }
+  .upload-tile-btn { margin-top: 6px; height: 46px; padding: 0 20px; }
+}
+
+.hero-chip-select { position: relative; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.hero-chip-select select { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; font-size: 16px; }
+.hero-chip-select:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

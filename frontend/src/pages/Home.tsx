@@ -82,94 +82,131 @@ function PatchNotesRail() {
   );
 }
 
-function Hero({ loggedIn, testCount, search, onSearch, universities, university, onUniversity }: {
+/** Always offered first among the university chips (Danil's pick), then the most popular ones. */
+const PINNED_UNIVERSITIES = ['IITU', 'UIB'];
+const UNIVERSITY_CHIPS = 5;
+
+function universityChips(popular: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const u of [...PINNED_UNIVERSITIES, ...popular]) {
+    const k = u.trim().toLowerCase();
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(u.trim());
+    if (out.length === UNIVERSITY_CHIPS) break;
+  }
+  return out;
+}
+
+const sameUni = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function UploadTile({ loggedIn }: { loggedIn: boolean }) {
+  const navigate = useNavigate();
+  const go = () => navigate(loggedIn ? '/create' : '/login');
+  return (
+    <div
+      className="upload-tile"
+      role="button"
+      tabIndex={0}
+      onClick={go}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => { e.preventDefault(); go(); }}
+      aria-label="Создать тест из файла"
+    >
+      <span className="upload-tile-icon"><Upload size={22} /></span>
+      <span className="upload-tile-text">
+        <span className="upload-tile-title">Создать тест из файла</span>
+        <span className="upload-tile-sub">PDF, DOC, DOCX или TXT. ИИ сам найдёт вопросы и ответы</span>
+      </span>
+      <span className="btn-primary upload-tile-btn">
+        <Plus size={16} /> <span className="upload-tile-btn-label">{loggedIn ? 'Загрузить файл' : 'Войти и загрузить'}</span>
+      </span>
+    </div>
+  );
+}
+
+function Hero({ loggedIn, testCount, search, onSearch, universities, popular, university, onUniversity }: {
   loggedIn: boolean;
   testCount: number | null;
   search: string;
   onSearch: (q: string) => void;
   universities: string[];
+  popular: string[];
   university: string;
   onUniversity: (u: string) => void;
 }) {
+  const chips = universityChips(popular);
+  const others = universities.filter((u) => !chips.some((c) => sameUni(c, u)));
+  const otherActive = !!university && !chips.some((c) => sameUni(c, university));
   return (
-    <section className="container-atlas pt-8 sm:pt-14">
-      <div className="eyebrow flex items-center gap-2 mb-4 sm:mb-5">
-        <span className="w-1.5 h-1.5 rounded-full bg-atlas-accent" />
-        {testCount ? `${testCount} ${testsWord(testCount)} от студентов` : 'ИИ-платформа для подготовки к экзаменам'}
-      </div>
-      <h1 className="h-display text-atlas-ink max-w-[900px] m-0">
-        Готовые тесты <em className="text-atlas-ink-2">к&nbsp;вашим экзаменам</em>
-      </h1>
-      <p className="mt-4 sm:mt-5 max-w-[640px] text-[15px] leading-[1.6] text-atlas-ink-2">
-        Найдите свой предмет и начните решать.
-        Нужного нет? <Link to={loggedIn ? '/create' : '/login'} className="hero-link">Создайте тест из&nbsp;конспекта</Link>,
-        ИИ соберёт вопросы с ответами.
-      </p>
-
-      <div className="mt-6 max-w-[640px] relative">
-        <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-atlas-ink-3 pointer-events-none" />
-        <input
-          type="search"
-          className="hero-search"
-          placeholder="Предмет, тема или университет"
-          aria-label="Поиск тестов"
-          value={search}
-          onChange={(e) => onSearch(e.target.value)}
-          enterKeyHint="search"
-        />
-        {search && (
-          <button type="button" className="hero-search-clear" onClick={() => onSearch('')} aria-label="Очистить поиск">
-            <X size={16} />
-          </button>
-        )}
+    <section className="container-atlas pt-6 sm:pt-12 hero-grid">
+      <div className="hero-intro">
+        <div className="eyebrow flex items-center gap-2 mb-3 sm:mb-5">
+          <span className="w-1.5 h-1.5 rounded-full bg-atlas-accent" />
+          {testCount ? `${testCount} ${testsWord(testCount)} от студентов` : 'ИИ-платформа для подготовки к экзаменам'}
+        </div>
+        <h1 className="h-display text-atlas-ink m-0">
+          Готовые тесты <em className="text-atlas-ink-2">к&nbsp;вашим экзаменам</em>
+        </h1>
+        <p className="mt-3 sm:mt-5 max-w-[560px] text-[15px] leading-[1.55] text-atlas-ink-2">
+          Решайте тесты, которые уже собрали студенты, или сделайте свой из конспекта.
+        </p>
       </div>
 
-      {universities.length > 1 && (
-        <div className="hero-chips" role="group" aria-label="Университет">
-          {['', ...universities].map((u) => (
-            <button
-              key={u || 'all'}
-              type="button"
-              aria-pressed={university === u}
-              className={`hero-chip ${university === u ? 'is-active' : ''}`}
-              onClick={() => onUniversity(u)}
-            >
-              {u || 'Все вузы'}
+      <div className="hero-upload"><UploadTile loggedIn={loggedIn} /></div>
+
+      <div className="hero-find">
+        <div className="relative">
+          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-atlas-ink-3 pointer-events-none" />
+          <input
+            type="search"
+            className="hero-search"
+            placeholder="Найти тест: предмет или тема"
+            aria-label="Поиск тестов"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            enterKeyHint="search"
+          />
+          {search && (
+            <button type="button" className="hero-search-clear" onClick={() => onSearch('')} aria-label="Очистить поиск">
+              <X size={16} />
             </button>
-          ))}
+          )}
         </div>
-      )}
-    </section>
-  );
-}
 
-/** Compact «create from a file» card under the catalog, for people who did not find their subject. */
-function CreateCard({ loggedIn }: { loggedIn: boolean }) {
-  const navigate = useNavigate();
-  const go = () => navigate(loggedIn ? '/create' : '/login');
-  return (
-    <section className="container-atlas mt-12">
-      <div
-        className="flex flex-col sm:flex-row sm:items-center gap-4 px-5 py-5 rounded-xl bg-atlas-surface border border-dashed border-atlas-accent cursor-pointer hover:bg-atlas-bg-elev transition-colors"
-        role="button"
-        tabIndex={0}
-        onClick={go}
-        onKeyDown={(e) => { if (e.key === 'Enter') go(); }}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => { e.preventDefault(); go(); }}
-      >
-        <div className="flex items-center gap-4 flex-1">
-          <span className="w-11 h-11 shrink-0 rounded-lg inline-flex items-center justify-center bg-atlas-bg-elev border border-atlas-border text-atlas-accent">
-            <Upload size={20} />
-          </span>
-          <div>
-            <div className="font-display text-[21px] leading-tight text-atlas-ink">Не нашли свой предмет?</div>
-            <div className="mt-1 text-[13.5px] text-atlas-ink-2">Создайте тест из файла: PDF, DOC, DOCX или TXT</div>
-          </div>
+        <div className="hero-chips" role="radiogroup" aria-label="Университет">
+          {['', ...chips].map((u) => {
+            const on = u ? sameUni(u, university) : !university;
+            return (
+              <button
+                key={u || 'all'}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={`hero-chip ${on ? 'is-active' : ''}`}
+                onClick={() => onUniversity(u)}
+              >
+                {u || 'Все вузы'}
+              </button>
+            );
+          })}
+          {others.length > 0 && (
+            <label className={`hero-chip hero-chip-select ${otherActive ? 'is-active' : ''}`}>
+              <span>{otherActive ? university : 'Другой'}</span>
+              <ChevronDown size={14} />
+              <select
+                aria-label="Другой университет"
+                value={otherActive ? university : ''}
+                onChange={(e) => onUniversity(e.target.value)}
+              >
+                <option value="">Другой вуз…</option>
+                {others.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </label>
+          )}
         </div>
-        <span className="btn-primary justify-center">
-          {loggedIn ? <><Plus size={15} /> Создать тест</> : 'Войдите, чтобы создать тест'}
-        </span>
       </div>
     </section>
   );
@@ -179,6 +216,7 @@ export default function Home() {
   const { user } = useAuth();
   const [tests, setTests] = useState<Test[]>([]);
   const [universities, setUniversities] = useState<string[]>([]);
+  const [popularUnis, setPopularUnis] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [inFolders, setInFolders] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -257,6 +295,7 @@ export default function Home() {
       setInFolders(data.in_folders ?? 0);
       setFolders(fs);
       if (data.universities?.length) setUniversities(data.universities);
+      if (data.popular_universities) setPopularUnis(data.popular_universities);
     } catch {
       // ignore
     } finally {
@@ -340,6 +379,7 @@ export default function Home() {
         search={search}
         onSearch={setSearch}
         universities={universities}
+        popular={popularUnis}
         university={university}
         onUniversity={setUniversity}
       />
@@ -487,8 +527,7 @@ export default function Home() {
         )}
       </section>
 
-      <CreateCard loggedIn={!!user} />
-      <div className="mt-6" />
+      <div className="mt-12" />
       <PatchNotesRail />
 
       {openFolderId && (
