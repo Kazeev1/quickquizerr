@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff, ArrowDown, BookOpen } from 'lucide-react';
+import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff, X } from 'lucide-react';
 import api from '../api/client';
 import type { Test, TestFolder } from '../types';
 import CatalogGrid from '../components/CatalogGrid';
@@ -82,65 +82,63 @@ function PatchNotesRail() {
   );
 }
 
-function Hero({ loggedIn, testCount, onBrowse, onSearch }: {
+function Hero({ loggedIn, testCount, search, onSearch, universities, university, onUniversity }: {
   loggedIn: boolean;
   testCount: number | null;
-  onBrowse: () => void;
+  search: string;
   onSearch: (q: string) => void;
+  universities: string[];
+  university: string;
+  onUniversity: (u: string) => void;
 }) {
-  const [q, setQ] = useState('');
   return (
-    <section className="container-atlas pt-10 sm:pt-14 pb-8">
-      <div className="eyebrow flex items-center gap-2 mb-5">
+    <section className="container-atlas pt-8 sm:pt-14">
+      <div className="eyebrow flex items-center gap-2 mb-4 sm:mb-5">
         <span className="w-1.5 h-1.5 rounded-full bg-atlas-accent" />
-        ИИ-платформа для подготовки к экзаменам
+        {testCount ? `${testCount} ${testsWord(testCount)} от студентов` : 'ИИ-платформа для подготовки к экзаменам'}
       </div>
-      <h1 className="h-display text-atlas-ink max-w-[760px] m-0">
-        Готовьтесь к экзаменам <em className="text-atlas-ink-2">с Atlas</em>
+      <h1 className="h-display text-atlas-ink max-w-[900px] m-0">
+        Готовые тесты <em className="text-atlas-ink-2">к&nbsp;вашим экзаменам</em>
       </h1>
-      <p className="mt-5 max-w-[580px] text-[15px] leading-[1.6] text-atlas-ink-2">
-        Проходите готовые тесты по своим предметам: их уже загрузили другие студенты.
-        Не нашли нужный? Создайте свой из конспекта или методички, ИИ соберёт вопросы с ответами.
+      <p className="mt-4 sm:mt-5 max-w-[640px] text-[15px] leading-[1.6] text-atlas-ink-2">
+        Найдите свой предмет и начните решать.
+        Нужного нет? <Link to={loggedIn ? '/create' : '/login'} className="hero-link">Создайте тест из&nbsp;конспекта</Link>,
+        ИИ соберёт вопросы с ответами.
       </p>
 
-      {testCount !== null && testCount > 0 && (
-        <button
-          type="button"
-          onClick={onBrowse}
-          className="mt-6 inline-flex items-center gap-2.5 rounded-full border border-atlas-border bg-atlas-surface px-3.5 py-1.5 text-[13px] text-atlas-ink hover:border-atlas-accent transition-colors"
-        >
-          <BookOpen size={14} className="text-atlas-accent" />
-          <span>В каталоге уже <b className="font-semibold">{testCount}</b> {testsWord(testCount)}</span>
-          <ArrowDown size={13} className="text-atlas-ink-3" />
-        </button>
-      )}
-
-      <form
-        className="mt-5 max-w-[620px] flex gap-2"
-        role="search"
-        onSubmit={(e) => { e.preventDefault(); onSearch(q.trim()); }}
-      >
-        <div className="relative flex-1">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-atlas-muted" />
-          <input
-            className="input pl-10 h-12 text-[15px]"
-            placeholder="Найти тест по предмету"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            enterKeyHint="search"
-          />
-        </div>
-        <button type="submit" className="btn-secondary h-12 px-4">Найти</button>
-      </form>
-
-      <div className="mt-4 flex flex-col sm:flex-row gap-2.5 max-w-[620px]">
-        <button type="button" className="btn-primary btn-lg justify-center sm:flex-1" onClick={onBrowse}>
-          <ArrowDown size={16} /> Выбрать готовый тест
-        </button>
-        <Link to={loggedIn ? '/create' : '/login'} className="btn-secondary btn-lg justify-center sm:flex-1">
-          <Plus size={16} /> Создать свой тест
-        </Link>
+      <div className="mt-6 max-w-[640px] relative">
+        <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-atlas-ink-3 pointer-events-none" />
+        <input
+          type="search"
+          className="hero-search"
+          placeholder="Предмет, тема или университет"
+          aria-label="Поиск тестов"
+          value={search}
+          onChange={(e) => onSearch(e.target.value)}
+          enterKeyHint="search"
+        />
+        {search && (
+          <button type="button" className="hero-search-clear" onClick={() => onSearch('')} aria-label="Очистить поиск">
+            <X size={16} />
+          </button>
+        )}
       </div>
+
+      {universities.length > 1 && (
+        <div className="hero-chips" role="group" aria-label="Университет">
+          {['', ...universities].map((u) => (
+            <button
+              key={u || 'all'}
+              type="button"
+              aria-pressed={university === u}
+              className={`hero-chip ${university === u ? 'is-active' : ''}`}
+              onClick={() => onUniversity(u)}
+            >
+              {u || 'Все вузы'}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -206,20 +204,13 @@ export default function Home() {
   const setOnlyFav = (v: boolean) => setView(v ? 'fav' : 'all');
   const limit = 20;
 
-  // The hero's count and buttons lead newcomers to the catalog below.
-  const catalogRef = useRef<HTMLElement>(null);
+  // Catalog size for the hero line, fetched once without filters.
   const [testCount, setTestCount] = useState<number | null>(null);
   useEffect(() => {
     api.get('/tests', { params: { limit: '1' } })
       .then(({ data }) => setTestCount(data.total ?? 0))
-      .catch(() => { /* the count just stays hidden */ });
+      .catch(() => { /* the hero falls back to the tagline */ });
   }, []);
-  const scrollToCatalog = () => catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  const searchFromHero = (q: string) => {
-    if (view !== 'all') setView('all');
-    setSearch(q);
-    scrollToCatalog();
-  };
 
   // Folders (your own, then other people's public ones) show in the plain catalog
   // only, and the tests in them are left out of the grid (they still count in the
@@ -343,27 +334,41 @@ export default function Home() {
 
   return (
     <div className="screen-in">
-      <Hero loggedIn={!!user} testCount={testCount} onBrowse={scrollToCatalog} onSearch={searchFromHero} />
+      <Hero
+        loggedIn={!!user}
+        testCount={testCount}
+        search={search}
+        onSearch={setSearch}
+        universities={universities}
+        university={university}
+        onUniversity={setUniversity}
+      />
       {user && <ContinueRail userId={user.id} />}
 
-      <section ref={catalogRef} id="tests" className="container-atlas mt-10 scroll-mt-20">
-        <div className="flex justify-between items-end mb-[18px] flex-wrap gap-2.5">
-          <div>
-            <div className="eyebrow mb-1.5">Каталог</div>
-            <h2 className="text-[28px] leading-[1.16] text-atlas-ink m-0">Тесты</h2>
-            <div className="mt-1 text-[13px] text-atlas-ink-3">
-              {onlyFav ? `${total} в избранном`
-                : onlyHidden ? `Скрыто: ${total} ${testsWord(total)}${folders.length ? `, папок: ${folders.length}` : ''}`
-                  : `${total + (folderMode ? inFolders : 0)} тестов в базе`}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {filtersActive && (
-              <button className="btn-ghost btn-sm text-[11.5px]" onClick={resetFilters}>
-                <RotateCcw size={12} /> Сбросить
+      <section id="tests" className="container-atlas mt-8 sm:mt-10 scroll-mt-20">
+        <div className="flex items-center gap-x-2 gap-y-2.5 flex-wrap">
+          <h2 className="m-0 flex-1 flex items-baseline gap-2.5 text-[22px] leading-tight text-atlas-ink">
+            {onlyFav ? 'Избранные' : onlyHidden ? 'Скрытые' : search || university ? 'Найдено' : 'Все тесты'}
+            <span className="metric text-[14px] text-atlas-ink-2">
+              {onlyHidden && folders.length ? `${total} + ${folders.length} ${folders.length === 1 ? 'папка' : 'папки'}` : total + (folderMode ? inFolders : 0)}
+            </span>
+          </h2>
+          {filtersActive && (
+              <button className="btn-ghost btn-sm min-h-[40px]" onClick={resetFilters}>
+                <RotateCcw size={13} /> Сбросить
               </button>
             )}
-            <div className="seg" role="tablist" aria-label="Показать тесты">
+            <select
+              className="input catalog-sort"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              aria-label="Сортировка"
+            >
+              <option value="newest">Сначала новые</option>
+              <option value="oldest">Сначала старые</option>
+              <option value="name">По названию</option>
+            </select>
+            {user && <div className="seg catalog-seg basis-full sm:basis-auto" role="tablist" aria-label="Показать тесты">
               <button
                 role="tab"
                 aria-selected={view === 'all'}
@@ -378,7 +383,7 @@ export default function Home() {
                 className={`seg-btn ${onlyFav ? 'is-active' : ''}`}
                 onClick={() => setOnlyFav(true)}
               >
-                <Star size={12} fill={onlyFav ? 'currentColor' : 'none'} /> Избранные
+                <Star size={13} fill={onlyFav ? 'currentColor' : 'none'} /> Избранные
               </button>
               <button
                 role="tab"
@@ -386,42 +391,9 @@ export default function Home() {
                 className={`seg-btn ${onlyHidden ? 'is-active' : ''}`}
                 onClick={() => setView('hidden')}
               >
-                <EyeOff size={12} /> Скрытые
+                <EyeOff size={13} /> Скрытые
               </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Filters */}
-        <div className="flex gap-2 flex-wrap">
-          <div className="relative flex-[1_1_280px]">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-atlas-muted" />
-            <input
-              className="input pl-9"
-              placeholder="Поиск по названию или университету"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <select
-            className="input w-full sm:w-[220px]"
-            value={university}
-            onChange={(e) => setUniversity(e.target.value)}
-          >
-            <option value="">Все университеты</option>
-            {universities.map((u) => (
-              <option key={u} value={u}>{u}</option>
-            ))}
-          </select>
-          <select
-            className="input w-full sm:w-[180px]"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-          >
-            <option value="newest">Сначала новые</option>
-            <option value="oldest">Сначала старые</option>
-            <option value="name">По названию</option>
-          </select>
+            </div>}
         </div>
 
         {loading ? (
