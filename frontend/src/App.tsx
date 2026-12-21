@@ -4,6 +4,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import Header from './components/Header';
 import FinishTicker from './components/FinishTicker';
 import Footer from './components/Footer';
+import AutoUpdate from './components/AutoUpdate';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -44,6 +45,7 @@ function TickerSlot() {
 function AppRoutes() {
   return (
     <div className="min-h-screen flex flex-col">
+      <AutoUpdate />
       <Header />
       <TickerSlot />
       <main className="flex-1 flex flex-col">
