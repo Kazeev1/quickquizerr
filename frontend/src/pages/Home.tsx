@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff } from 'lucide-react';
+import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff, ArrowDown, BookOpen } from 'lucide-react';
 import api from '../api/client';
 import type { Test, TestFolder } from '../types';
 import CatalogGrid from '../components/CatalogGrid';
@@ -82,10 +82,15 @@ function PatchNotesRail() {
   );
 }
 
-function Hero({ loggedIn }: { loggedIn: boolean }) {
-  const navigate = useNavigate();
+function Hero({ loggedIn, testCount, onBrowse, onSearch }: {
+  loggedIn: boolean;
+  testCount: number | null;
+  onBrowse: () => void;
+  onSearch: (q: string) => void;
+}) {
+  const [q, setQ] = useState('');
   return (
-    <section className="container-atlas pt-14 pb-9">
+    <section className="container-atlas pt-10 sm:pt-14 pb-8">
       <div className="eyebrow flex items-center gap-2 mb-5">
         <span className="w-1.5 h-1.5 rounded-full bg-atlas-accent" />
         ИИ-платформа для подготовки к экзаменам
@@ -93,24 +98,79 @@ function Hero({ loggedIn }: { loggedIn: boolean }) {
       <h1 className="h-display text-atlas-ink max-w-[760px] m-0">
         Готовьтесь к экзаменам <em className="text-atlas-ink-2">с Atlas</em>
       </h1>
-      <p className="mt-5 max-w-[560px] text-[15px] leading-[1.6] text-atlas-ink-2">
-        Загрузите конспект или методичку в PDF, DOC, DOCX или TXT и получите готовый тест с правильными ответами.
-        Спорные вопросы ИИ отправит вам на проверку. Тест можно составить и вручную.
+      <p className="mt-5 max-w-[580px] text-[15px] leading-[1.6] text-atlas-ink-2">
+        Проходите готовые тесты по своим предметам: их уже загрузили другие студенты.
+        Не нашли нужный? Создайте свой из конспекта или методички, ИИ соберёт вопросы с ответами.
       </p>
+
+      {testCount !== null && testCount > 0 && (
+        <button
+          type="button"
+          onClick={onBrowse}
+          className="mt-6 inline-flex items-center gap-2.5 rounded-full border border-atlas-border bg-atlas-surface px-3.5 py-1.5 text-[13px] text-atlas-ink hover:border-atlas-accent transition-colors"
+        >
+          <BookOpen size={14} className="text-atlas-accent" />
+          <span>В каталоге уже <b className="font-semibold">{testCount}</b> {testsWord(testCount)}</span>
+          <ArrowDown size={13} className="text-atlas-ink-3" />
+        </button>
+      )}
+
+      <form
+        className="mt-5 max-w-[620px] flex gap-2"
+        role="search"
+        onSubmit={(e) => { e.preventDefault(); onSearch(q.trim()); }}
+      >
+        <div className="relative flex-1">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-atlas-muted" />
+          <input
+            className="input pl-10 h-12 text-[15px]"
+            placeholder="Найти тест по предмету"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            enterKeyHint="search"
+          />
+        </div>
+        <button type="submit" className="btn-secondary h-12 px-4">Найти</button>
+      </form>
+
+      <div className="mt-4 flex flex-col sm:flex-row gap-2.5 max-w-[620px]">
+        <button type="button" className="btn-primary btn-lg justify-center sm:flex-1" onClick={onBrowse}>
+          <ArrowDown size={16} /> Выбрать готовый тест
+        </button>
+        <Link to={loggedIn ? '/create' : '/login'} className="btn-secondary btn-lg justify-center sm:flex-1">
+          <Plus size={16} /> Создать свой тест
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** Compact «create from a file» card under the catalog, for people who did not find their subject. */
+function CreateCard({ loggedIn }: { loggedIn: boolean }) {
+  const navigate = useNavigate();
+  const go = () => navigate(loggedIn ? '/create' : '/login');
+  return (
+    <section className="container-atlas mt-12">
       <div
-        className="mt-8 max-w-[720px] w-full flex flex-col items-center gap-3 text-center px-6 py-10 rounded-xl bg-atlas-surface border border-dashed border-atlas-accent cursor-pointer hover:bg-atlas-bg-elev transition-colors"
+        className="flex flex-col sm:flex-row sm:items-center gap-4 px-5 py-5 rounded-xl bg-atlas-surface border border-dashed border-atlas-accent cursor-pointer hover:bg-atlas-bg-elev transition-colors"
         role="button"
         tabIndex={0}
-        onClick={() => navigate('/create')}
-        onKeyDown={(e) => { if (e.key === 'Enter') navigate('/create'); }}
+        onClick={go}
+        onKeyDown={(e) => { if (e.key === 'Enter') go(); }}
         onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => { e.preventDefault(); navigate('/create'); }}
+        onDrop={(e) => { e.preventDefault(); go(); }}
       >
-        <Upload size={26} className="text-atlas-accent" />
-        <span className="font-display text-[26px] leading-tight text-atlas-ink">Создайте тест из файла</span>
-        <span className="text-[13.5px] text-atlas-ink-2">PDF, DOC, DOCX или TXT</span>
-        <span className="btn-primary btn-lg mt-2">
-          {loggedIn ? <><Plus size={16} /> Создать тест</> : 'Войдите, чтобы создать тест'}
+        <div className="flex items-center gap-4 flex-1">
+          <span className="w-11 h-11 shrink-0 rounded-lg inline-flex items-center justify-center bg-atlas-bg-elev border border-atlas-border text-atlas-accent">
+            <Upload size={20} />
+          </span>
+          <div>
+            <div className="font-display text-[21px] leading-tight text-atlas-ink">Не нашли свой предмет?</div>
+            <div className="mt-1 text-[13.5px] text-atlas-ink-2">Создайте тест из файла: PDF, DOC, DOCX или TXT</div>
+          </div>
+        </div>
+        <span className="btn-primary justify-center">
+          {loggedIn ? <><Plus size={15} /> Создать тест</> : 'Войдите, чтобы создать тест'}
         </span>
       </div>
     </section>
@@ -145,6 +205,21 @@ export default function Home() {
   };
   const setOnlyFav = (v: boolean) => setView(v ? 'fav' : 'all');
   const limit = 20;
+
+  // The hero's count and buttons lead newcomers to the catalog below.
+  const catalogRef = useRef<HTMLElement>(null);
+  const [testCount, setTestCount] = useState<number | null>(null);
+  useEffect(() => {
+    api.get('/tests', { params: { limit: '1' } })
+      .then(({ data }) => setTestCount(data.total ?? 0))
+      .catch(() => { /* the count just stays hidden */ });
+  }, []);
+  const scrollToCatalog = () => catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const searchFromHero = (q: string) => {
+    if (view !== 'all') setView('all');
+    setSearch(q);
+    scrollToCatalog();
+  };
 
   // Folders (your own, then other people's public ones) show in the plain catalog
   // only, and the tests in them are left out of the grid (they still count in the
@@ -268,11 +343,10 @@ export default function Home() {
 
   return (
     <div className="screen-in">
-      <Hero loggedIn={!!user} />
-      <PatchNotesRail />
+      <Hero loggedIn={!!user} testCount={testCount} onBrowse={scrollToCatalog} onSearch={searchFromHero} />
       {user && <ContinueRail userId={user.id} />}
 
-      <section className="container-atlas mt-14">
+      <section ref={catalogRef} id="tests" className="container-atlas mt-10 scroll-mt-20">
         <div className="flex justify-between items-end mb-[18px] flex-wrap gap-2.5">
           <div>
             <div className="eyebrow mb-1.5">Каталог</div>
@@ -440,6 +514,10 @@ export default function Home() {
           </>
         )}
       </section>
+
+      <CreateCard loggedIn={!!user} />
+      <div className="mt-6" />
+      <PatchNotesRail />
 
       {openFolderId && (
         <FolderSheet
