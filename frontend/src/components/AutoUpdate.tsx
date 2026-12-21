@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { isAttemptSafe, markQuietResume } from '../lib/testProgress';
 
 /**
  * Quietly moves open tabs to a new deploy. No banner, no toast (Danil's call): when the server
@@ -8,9 +9,9 @@ import { useLocation } from 'react-router-dom';
  * - Any page change inside the app reloads straight into the page that was opened.
  * - Ordinary pages: also when the tab goes to the background, when it comes back, or after a
  *   few minutes without input.
- * - Taking a test: never in the middle. Progress is saved on every answer and when the tab is
- *   hidden, so the reload happens on leaving the test, or on coming back after a long break,
- *   straight into the same attempt (resume=1).
+ * - Taking a test: as soon as the attempt is saved on the server and the person is on a fresh
+ *   question (TakeTest reports this), straight back into the same attempt (resume=1). Also on
+ *   leaving the test, or on coming back after a long break.
  * - Pages with unsaved work (creating, editing, appending, compare, practice task): only when
  *   the person leaves the page.
  */
@@ -44,7 +45,7 @@ export default function AutoUpdate() {
 
   const pending = () => latest.current !== null && latest.current !== __BUILD_ID__;
 
-  const reload = (url?: string) => {
+  const reload = (url?: string, quietResume = false) => {
     if (!navigator.onLine) return;
     // If a reload for this build already happened in this tab and we are still on the old one,
     // something in between serves stale files: stop instead of reloading in a loop.
@@ -52,6 +53,7 @@ export default function AutoUpdate() {
       if (sessionStorage.getItem(GUARD_KEY) === latest.current) return;
       sessionStorage.setItem(GUARD_KEY, latest.current!);
     } catch { /* private mode: no guard, still fine */ }
+    if (quietResume) markQuietResume();
     if (url) window.location.replace(url);
     else window.location.reload();
   };
@@ -66,11 +68,14 @@ export default function AutoUpdate() {
       if (moment === 'detected' && !hidden && Date.now() - lastInput.current < IDLE_MS) return;
       reload();
     } else if (kind === 'test') {
-      // Back after a long break: open the same attempt again on the new version.
-      if (moment === 'back' && hiddenAt.current !== null && Date.now() - hiddenAt.current >= TEST_BREAK_MS) {
+      const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+      const longBreak = moment === 'back' && hiddenAt.current !== null && Date.now() - hiddenAt.current >= TEST_BREAK_MS;
+      // Everything is saved and nothing is half-done on screen, or back after a long break
+      // (progress was saved when the tab was hidden): reopen the same attempt on the new version.
+      if ((isAttemptSafe() && !typing) || longBreak) {
         const url = new URL(window.location.href);
         url.searchParams.set('resume', '1');
-        reload(url.pathname + url.search);
+        reload(url.pathname + url.search, true);
       }
     }
     // 'busy' pages wait for the person to leave them (handled by the navigate effect).
@@ -115,12 +120,15 @@ export default function AutoUpdate() {
       e.preventDefault();
       check();
     };
+    const onAttemptSafe = () => tryReload('detected');
 
     const inputs = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
     inputs.forEach((t) => window.addEventListener(t, onInput, { passive: true }));
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('vite:preloadError', onPreloadError);
+    window.addEventListener('atlas:attempt-safe', onAttemptSafe);
     return () => {
+      window.removeEventListener('atlas:attempt-safe', onAttemptSafe);
       clearInterval(timer);
       clearInterval(idle);
       inputs.forEach((t) => window.removeEventListener(t, onInput));

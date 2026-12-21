@@ -114,3 +114,37 @@ export function dropAttempt(userId: number, testId: number | string) {
   clearLocal(userId, testId);
   return api.delete(`/tests/${testId}/progress`);
 }
+
+// ---- Safe moment for a quiet update ----------------------------------------
+// TakeTest says when reloading would lose nothing: the attempt is saved on the server and the
+// person is on a fresh question (no choice made yet, no answer editing, nothing being sent).
+// components/AutoUpdate.tsx reloads into the same attempt (resume=1) at that moment.
+
+let attemptSafe = false;
+
+export function setAttemptSafe(safe: boolean) {
+  if (safe === attemptSafe) return;
+  attemptSafe = safe;
+  if (safe) window.dispatchEvent(new Event('atlas:attempt-safe'));
+}
+
+export function isAttemptSafe() {
+  return attemptSafe;
+}
+
+const QUIET_RESUME_KEY = 'atlas:quietResume';
+
+/** Set right before a quiet update reload, so the test reopens without the «Продолжаем…» note. */
+export function markQuietResume() {
+  try { sessionStorage.setItem(QUIET_RESUME_KEY, '1'); } catch { /* ignore */ }
+}
+
+export function consumeQuietResume(): boolean {
+  try {
+    const quiet = sessionStorage.getItem(QUIET_RESUME_KEY) === '1';
+    sessionStorage.removeItem(QUIET_RESUME_KEY);
+    return quiet;
+  } catch {
+    return false;
+  }
+}
