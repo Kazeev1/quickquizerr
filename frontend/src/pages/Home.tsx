@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff } from 'lucide-react';
+import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff, X } from 'lucide-react';
 import api from '../api/client';
 import type { Test, TestFolder } from '../types';
 import CatalogGrid from '../components/CatalogGrid';
@@ -82,36 +82,131 @@ function PatchNotesRail() {
   );
 }
 
-function Hero({ loggedIn }: { loggedIn: boolean }) {
+/** Always offered first among the university chips (Danil's pick), then the most popular ones. */
+const PINNED_UNIVERSITIES = ['IITU', 'UIB'];
+const UNIVERSITY_CHIPS = 5;
+
+function universityChips(popular: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const u of [...PINNED_UNIVERSITIES, ...popular]) {
+    const k = u.trim().toLowerCase();
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(u.trim());
+    if (out.length === UNIVERSITY_CHIPS) break;
+  }
+  return out;
+}
+
+const sameUni = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function UploadTile({ loggedIn }: { loggedIn: boolean }) {
   const navigate = useNavigate();
+  const go = () => navigate(loggedIn ? '/create' : '/login');
   return (
-    <section className="container-atlas pt-14 pb-9">
-      <div className="eyebrow flex items-center gap-2 mb-5">
-        <span className="w-1.5 h-1.5 rounded-full bg-atlas-accent" />
-        ИИ-платформа для подготовки к экзаменам
+    <div
+      className="upload-tile"
+      role="button"
+      tabIndex={0}
+      onClick={go}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => { e.preventDefault(); go(); }}
+      aria-label="Создать тест из файла"
+    >
+      <span className="upload-tile-icon"><Upload size={22} /></span>
+      <span className="upload-tile-text">
+        <span className="upload-tile-title">Создать тест из файла</span>
+        <span className="upload-tile-sub">PDF, DOC, DOCX или TXT. ИИ сам найдёт вопросы и ответы</span>
+      </span>
+      <span className="btn-primary upload-tile-btn">
+        <Plus size={16} /> <span className="upload-tile-btn-label">{loggedIn ? 'Загрузить файл' : 'Войти и загрузить'}</span>
+      </span>
+    </div>
+  );
+}
+
+function Hero({ loggedIn, testCount, search, onSearch, universities, popular, university, onUniversity }: {
+  loggedIn: boolean;
+  testCount: number | null;
+  search: string;
+  onSearch: (q: string) => void;
+  universities: string[];
+  popular: string[];
+  university: string;
+  onUniversity: (u: string) => void;
+}) {
+  const chips = universityChips(popular);
+  const others = universities.filter((u) => !chips.some((c) => sameUni(c, u)));
+  const otherActive = !!university && !chips.some((c) => sameUni(c, university));
+  return (
+    <section className="container-atlas pt-6 sm:pt-12 hero-grid">
+      <div className="hero-intro">
+        <div className="eyebrow flex items-center gap-2 mb-3 sm:mb-5">
+          <span className="w-1.5 h-1.5 rounded-full bg-atlas-accent" />
+          {testCount ? `${testCount} ${testsWord(testCount)} от студентов` : 'ИИ-платформа для подготовки к экзаменам'}
+        </div>
+        <h1 className="h-display text-atlas-ink m-0">
+          Готовые тесты <em className="text-atlas-ink-2">к&nbsp;вашим экзаменам</em>
+        </h1>
+        <p className="mt-3 sm:mt-5 max-w-[560px] text-[15px] leading-[1.55] text-atlas-ink-2">
+          Решайте тесты, которые уже собрали студенты, или сделайте свой из конспекта.
+        </p>
       </div>
-      <h1 className="h-display text-atlas-ink max-w-[760px] m-0">
-        Готовьтесь к экзаменам <em className="text-atlas-ink-2">с Atlas</em>
-      </h1>
-      <p className="mt-5 max-w-[560px] text-[15px] leading-[1.6] text-atlas-ink-2">
-        Загрузите конспект или методичку в PDF, DOC, DOCX или TXT и получите готовый тест с правильными ответами.
-        Спорные вопросы ИИ отправит вам на проверку. Тест можно составить и вручную.
-      </p>
-      <div
-        className="mt-8 max-w-[720px] w-full flex flex-col items-center gap-3 text-center px-6 py-10 rounded-xl bg-atlas-surface border border-dashed border-atlas-accent cursor-pointer hover:bg-atlas-bg-elev transition-colors"
-        role="button"
-        tabIndex={0}
-        onClick={() => navigate('/create')}
-        onKeyDown={(e) => { if (e.key === 'Enter') navigate('/create'); }}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => { e.preventDefault(); navigate('/create'); }}
-      >
-        <Upload size={26} className="text-atlas-accent" />
-        <span className="font-display text-[26px] leading-tight text-atlas-ink">Создайте тест из файла</span>
-        <span className="text-[13.5px] text-atlas-ink-2">PDF, DOC, DOCX или TXT</span>
-        <span className="btn-primary btn-lg mt-2">
-          {loggedIn ? <><Plus size={16} /> Создать тест</> : 'Войдите, чтобы создать тест'}
-        </span>
+
+      <div className="hero-upload"><UploadTile loggedIn={loggedIn} /></div>
+
+      <div className="hero-find">
+        <div className="relative">
+          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-atlas-ink-3 pointer-events-none" />
+          <input
+            type="search"
+            className="hero-search"
+            placeholder="Найти тест: предмет или тема"
+            aria-label="Поиск тестов"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            enterKeyHint="search"
+          />
+          {search && (
+            <button type="button" className="hero-search-clear" onClick={() => onSearch('')} aria-label="Очистить поиск">
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <div className="hero-chips" role="radiogroup" aria-label="Университет">
+          {['', ...chips].map((u) => {
+            const on = u ? sameUni(u, university) : !university;
+            return (
+              <button
+                key={u || 'all'}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={`hero-chip ${on ? 'is-active' : ''}`}
+                onClick={() => onUniversity(u)}
+              >
+                {u || 'Все вузы'}
+              </button>
+            );
+          })}
+          {others.length > 0 && (
+            <label className={`hero-chip hero-chip-select ${otherActive ? 'is-active' : ''}`}>
+              <span>{otherActive ? university : 'Другой'}</span>
+              <ChevronDown size={14} />
+              <select
+                aria-label="Другой университет"
+                value={otherActive ? university : ''}
+                onChange={(e) => onUniversity(e.target.value)}
+              >
+                <option value="">Другой вуз…</option>
+                {others.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -121,6 +216,7 @@ export default function Home() {
   const { user } = useAuth();
   const [tests, setTests] = useState<Test[]>([]);
   const [universities, setUniversities] = useState<string[]>([]);
+  const [popularUnis, setPopularUnis] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [inFolders, setInFolders] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -145,6 +241,14 @@ export default function Home() {
   };
   const setOnlyFav = (v: boolean) => setView(v ? 'fav' : 'all');
   const limit = 20;
+
+  // Catalog size for the hero line, fetched once without filters.
+  const [testCount, setTestCount] = useState<number | null>(null);
+  useEffect(() => {
+    api.get('/tests', { params: { limit: '1' } })
+      .then(({ data }) => setTestCount(data.total ?? 0))
+      .catch(() => { /* the hero falls back to the tagline */ });
+  }, []);
 
   // Folders (your own, then other people's public ones) show in the plain catalog
   // only, and the tests in them are left out of the grid (they still count in the
@@ -191,6 +295,7 @@ export default function Home() {
       setInFolders(data.in_folders ?? 0);
       setFolders(fs);
       if (data.universities?.length) setUniversities(data.universities);
+      if (data.popular_universities) setPopularUnis(data.popular_universities);
     } catch {
       // ignore
     } finally {
@@ -268,28 +373,42 @@ export default function Home() {
 
   return (
     <div className="screen-in">
-      <Hero loggedIn={!!user} />
-      <PatchNotesRail />
+      <Hero
+        loggedIn={!!user}
+        testCount={testCount}
+        search={search}
+        onSearch={setSearch}
+        universities={universities}
+        popular={popularUnis}
+        university={university}
+        onUniversity={setUniversity}
+      />
       {user && <ContinueRail userId={user.id} />}
 
-      <section className="container-atlas mt-14">
-        <div className="flex justify-between items-end mb-[18px] flex-wrap gap-2.5">
-          <div>
-            <div className="eyebrow mb-1.5">Каталог</div>
-            <h2 className="text-[28px] leading-[1.16] text-atlas-ink m-0">Тесты</h2>
-            <div className="mt-1 text-[13px] text-atlas-ink-3">
-              {onlyFav ? `${total} в избранном`
-                : onlyHidden ? `Скрыто: ${total} ${testsWord(total)}${folders.length ? `, папок: ${folders.length}` : ''}`
-                  : `${total + (folderMode ? inFolders : 0)} тестов в базе`}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {filtersActive && (
-              <button className="btn-ghost btn-sm text-[11.5px]" onClick={resetFilters}>
-                <RotateCcw size={12} /> Сбросить
+      <section id="tests" className="container-atlas mt-8 sm:mt-10 scroll-mt-20">
+        <div className="flex items-center gap-x-2 gap-y-2.5 flex-wrap">
+          <h2 className="m-0 flex-1 flex items-baseline gap-2.5 text-[22px] leading-tight text-atlas-ink">
+            {onlyFav ? 'Избранные' : onlyHidden ? 'Скрытые' : search || university ? 'Найдено' : 'Все тесты'}
+            <span className="metric text-[14px] text-atlas-ink-2">
+              {onlyHidden && folders.length ? `${total} + ${folders.length} ${folders.length === 1 ? 'папка' : 'папки'}` : total + (folderMode ? inFolders : 0)}
+            </span>
+          </h2>
+          {filtersActive && (
+              <button className="btn-ghost btn-sm min-h-[40px]" onClick={resetFilters}>
+                <RotateCcw size={13} /> Сбросить
               </button>
             )}
-            <div className="seg" role="tablist" aria-label="Показать тесты">
+            <select
+              className="input catalog-sort"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              aria-label="Сортировка"
+            >
+              <option value="newest">Сначала новые</option>
+              <option value="oldest">Сначала старые</option>
+              <option value="name">По названию</option>
+            </select>
+            {user && <div className="seg catalog-seg basis-full sm:basis-auto" role="tablist" aria-label="Показать тесты">
               <button
                 role="tab"
                 aria-selected={view === 'all'}
@@ -304,7 +423,7 @@ export default function Home() {
                 className={`seg-btn ${onlyFav ? 'is-active' : ''}`}
                 onClick={() => setOnlyFav(true)}
               >
-                <Star size={12} fill={onlyFav ? 'currentColor' : 'none'} /> Избранные
+                <Star size={13} fill={onlyFav ? 'currentColor' : 'none'} /> Избранные
               </button>
               <button
                 role="tab"
@@ -312,42 +431,9 @@ export default function Home() {
                 className={`seg-btn ${onlyHidden ? 'is-active' : ''}`}
                 onClick={() => setView('hidden')}
               >
-                <EyeOff size={12} /> Скрытые
+                <EyeOff size={13} /> Скрытые
               </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Filters */}
-        <div className="flex gap-2 flex-wrap">
-          <div className="relative flex-[1_1_280px]">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-atlas-muted" />
-            <input
-              className="input pl-9"
-              placeholder="Поиск по названию или университету"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <select
-            className="input w-full sm:w-[220px]"
-            value={university}
-            onChange={(e) => setUniversity(e.target.value)}
-          >
-            <option value="">Все университеты</option>
-            {universities.map((u) => (
-              <option key={u} value={u}>{u}</option>
-            ))}
-          </select>
-          <select
-            className="input w-full sm:w-[180px]"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-          >
-            <option value="newest">Сначала новые</option>
-            <option value="oldest">Сначала старые</option>
-            <option value="name">По названию</option>
-          </select>
+            </div>}
         </div>
 
         {loading ? (
@@ -440,6 +526,9 @@ export default function Home() {
           </>
         )}
       </section>
+
+      <div className="mt-12" />
+      <PatchNotesRail />
 
       {openFolderId && (
         <FolderSheet
