@@ -57,18 +57,34 @@ export interface CompareJob {
   created_pending: number;
 }
 
-/** A test being made from the report: the AI finds answers that no source has. */
+/** Questions of the report being saved: the AI finds answers that no source has. */
 export interface TestCreation {
-  status: 'running' | 'error';
+  /** A new test, or missing questions added to a compared one. */
+  kind: 'create' | 'append';
+  status: 'running' | 'done' | 'error';
+  test_id: number | null;
+  /** Title of the test being added to. */
+  title: string | null;
   done: number;
   total: number;
+  /** After adding: how many questions, and how many of them wait for review. */
+  added: number;
+  pending: number;
   error: string | null;
+}
+
+/** A compared test the user may edit, and how many questions of the report it lacks. */
+export interface AppendTarget {
+  id: number;
+  title: string;
+  missing: number;
 }
 
 /** GET /compare/:id */
 export interface OpenedCompareJob extends CompareJob {
   result: CompareResult | null;
   creating: TestCreation | null;
+  append_targets: AppendTarget[];
 }
 
 export interface CompareStatus {

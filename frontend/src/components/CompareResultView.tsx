@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle, Loader2, Plus } from 'lucide-react';
+import { AlertCircle, CheckCircle, ListPlus, Loader2, Plus } from 'lucide-react';
 import api from '../api/client';
 import type { CompareResult, OpenedCompareJob } from '../lib/compareJobs';
 import CompareReport, { SourceBadge } from './CompareReport';
@@ -50,6 +50,21 @@ export default function CompareResultView({ job, result, onCreating }: Props) {
     setSrcFilter({ index, exclusive });
     setOnlyNew(false);
     requestAnimationFrame(() => uniqueListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+
+  const targets = job.append_targets.filter((t) => t.missing > 0);
+  const [appending, setAppending] = useState(false);
+  const handleAppend = async (testId: number) => {
+    setAppending(true);
+    setError('');
+    try {
+      await api.post(`/compare/${job.id}/append`, { test_id: testId });
+      onCreating();
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Не удалось дополнить тест');
+    } finally {
+      setAppending(false);
+    }
   };
 
   const handleCreateTest = async () => {
@@ -195,20 +210,52 @@ export default function CompareResultView({ job, result, onCreating }: Props) {
         </div>
       )}
 
+      {creation?.kind === 'append' && creation.status === 'done' && (
+        <div className="card p-5 border-atlas-success-soft bg-atlas-success-soft text-center">
+          <CheckCircle size={32} className="mx-auto text-atlas-success mb-2" />
+          <p className="font-semibold text-atlas-success mb-3 break-words">
+            «{creation.title}» дополнен, добавлено вопросов: {creation.added}
+          </p>
+          <div className="flex gap-2 justify-center flex-wrap">
+            {creation.pending > 0 && (
+              <button onClick={() => navigate(`/tests/${creation.test_id}/edit`)} className="btn-secondary btn-sm">
+                Проверить вопросы: {creation.pending}
+              </button>
+            )}
+            <button onClick={() => navigate(`/tests/${creation.test_id}`)} className="btn-primary btn-sm">
+              Открыть тест
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Add what is missing to a compared test */}
+      {creation?.status !== 'running' && !showForm && targets.map((t) => (
+        <button
+          key={t.id}
+          onClick={() => handleAppend(t.id)}
+          disabled={appending}
+          className="btn-primary w-full min-h-[44px] whitespace-normal text-left"
+        >
+          {appending ? <Loader2 size={16} className="shrink-0 animate-spin" /> : <ListPlus size={16} className="shrink-0" />}
+          <span className="min-w-0 break-words">Дополнить «{t.title}», недостающих вопросов: {t.missing}</span>
+        </button>
+      ))}
+
       {/* Create test */}
       {creation?.status === 'running' ? (
         <div className="card p-5">
-          <h3 className="font-semibold mb-3">Создаю тест</h3>
+          <h3 className="font-semibold mb-3 break-words">{creation.kind === 'append' ? `Дополняю «${creation.title}»` : 'Создаю тест'}</h3>
           <WorkProgress
             label={creation.total ? `Ищу ответы: ${creation.done} из ${creation.total}` : 'Сохраняю вопросы'}
-            name="Ход создания теста"
+            name="Ход сохранения вопросов"
             percent={creation.total ? Math.min(99, Math.round((creation.done / creation.total) * 100)) : 99}
           />
-          <p className="text-xs text-atlas-ink-2 mt-3">Можно уйти со страницы, тест сохранится</p>
+          <p className="text-xs text-atlas-ink-2 mt-3">Можно уйти со страницы, вопросы сохранятся</p>
         </div>
       ) : !created ? (
         shownQuestions.length === 0 ? null : !showForm ? (
-          <button onClick={() => setShowForm(true)} className="btn-primary w-full whitespace-normal text-left">
+          <button onClick={() => setShowForm(true)} className={`${targets.length ? 'btn-secondary' : 'btn-primary'} w-full min-h-[44px] whitespace-normal text-left`}>
             <Plus size={16} /> Создать тест из {shownQuestions.length}{' '}
             {hasTests && onlyNew ? 'новых' : 'уникальных'} вопросов
           </button>
