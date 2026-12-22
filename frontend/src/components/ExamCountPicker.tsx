@@ -39,9 +39,9 @@ export function plural(n: number, one: string, few: string, many: string) {
 
 export function formatDuration(questions: number) {
   const min = Math.max(1, Math.round((questions * SECONDS_PER_QUESTION) / 60));
-  if (min < 60) return `≈ ${min} мин`;
+  if (min < 60) return `≈\u00a0${min}\u00a0мин`;
   const h = Math.floor(min / 60), m = min % 60;
-  return m ? `≈ ${h} ч ${m} мин` : `≈ ${h} ч`;
+  return m ? `≈\u00a0${h}\u00a0ч\u00a0${m}\u00a0мин` : `≈\u00a0${h}\u00a0ч`;
 }
 
 export default function ExamCountPicker({ total, pick, onChange }: {
