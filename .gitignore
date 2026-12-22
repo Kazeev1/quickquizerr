@@ -2,5 +2,6 @@ node_modules/
 backend/data/
 .env
 frontend/.env
-.claude/
+.claude/*
+!.claude/settings.json
 frontend/dist/
