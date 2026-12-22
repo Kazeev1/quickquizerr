@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { ExperimentalProvider } from './contexts/ExperimentalContext';
 import Header from './components/Header';
 import FinishTicker from './components/FinishTicker';
 import Footer from './components/Footer';
@@ -112,7 +113,9 @@ export default function App() {
     <BrowserRouter>
       <ThemeProvider>
         <AuthProvider>
-          <AppRoutes />
+          <ExperimentalProvider>
+            <AppRoutes />
+          </ExperimentalProvider>
         </AuthProvider>
       </ThemeProvider>
     </BrowserRouter>

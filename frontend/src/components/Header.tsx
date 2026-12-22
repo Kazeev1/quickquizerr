@@ -4,6 +4,7 @@ import { LogOut, Plus, Sun, Moon, Menu, X, ChevronDown, Code2 } from 'lucide-rea
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import Logo from './Logo';
+import ExperimentalSwitch from './ExperimentalSwitch';
 
 const navCls = ({ isActive }: { isActive: boolean }) =>
   `relative whitespace-nowrap px-2.5 py-1.5 text-[12.5px] font-medium rounded-md transition-colors ${
@@ -105,6 +106,7 @@ export default function Header() {
             </div>
           )}
           {user && <FeedSwitch checked={!user.hide_from_feed} onChange={(v) => setFeedHidden(!v)} />}
+          {user && <ExperimentalSwitch />}
           <Link to="/" onClick={close} className={mobileLink}>Каталог тестов</Link>
           {user && <Link to="/favorites" onClick={close} className={mobileLink}>Избранные тесты</Link>}
           {user && <Link to="/progress" onClick={close} className={mobileLink}>Мой прогресс</Link>}
@@ -169,6 +171,7 @@ function UserMenu({ username, email, onLogout }: { username: string; email?: str
           </div>
           <div className="p-1">
             <FeedSwitch checked={showInFeed} onChange={(v) => setFeedHidden(!v)} />
+            <ExperimentalSwitch />
             <div className="divider my-1" />
             <button
               onClick={() => { setOpen(false); onLogout(); }}
