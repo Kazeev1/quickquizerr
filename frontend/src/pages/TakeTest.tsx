@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { Suspense, useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Clock, ChevronRight, AlertCircle, CheckCircle, XCircle,
@@ -12,6 +12,10 @@ import { FEED_REFRESH_EVENT } from '../components/FinishTicker';
 import type { Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
+import { useExperimental } from '../contexts/ExperimentalContext';
+import { useExamTheme } from '../examThemes/registry';
+import ExamThemePicker from '../examThemes/ExamThemePicker';
+import '../examThemes/picker.css';
 import { wrongIdsFromResult, frequentMistakeIds } from '../lib/mistakes';
 import {
   type SavedAttempt, loadAttempt, saveAttempt, saveAttemptOnExit, writeLocal, clearLocal,
@@ -69,6 +73,9 @@ export default function TakeTest() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  // Дизайн экзамена (Стандарт / Platonus / …) — пока только с «Экспериментальными функциями».
+  const { enabled: experimental } = useExperimental();
+  const { theme: examTheme, setTheme: setExamTheme } = useExamTheme();
   const rawMode = params.get('mode');
   const mode = rawMode === 'exam' ? 'exam' : rawMode === 'sprint' ? 'sprint' : rawMode === 'mistakes' ? 'mistakes' : 'normal';
   // Работа над ошибками: ?from=<id результата> — только неверные из той попытки,
@@ -340,17 +347,20 @@ export default function TakeTest() {
     }
   };
 
-  const toggle = (oi: number) => {
-    if (isEditing) { toggleDraft(oi); return; }
-    if (isConfirmed) return;
+  // idx — вопрос, в котором выбирают вариант (по умолчанию текущий; другие — в виде «все вопросы» дизайнов экзамена).
+  const toggle = (oi: number, idx: number = current) => {
+    if (idx === current) {
+      if (isEditing) { toggleDraft(oi); return; }
+      if (isConfirmed) return;
+    }
     setAnswers((a) => {
-      const cur = a[current] || [];
+      const cur = a[idx] || [];
       if (isMultiple) {
-        return { ...a, [current]: cur.includes(oi) ? cur.filter((x) => x !== oi) : [...cur, oi] };
+        return { ...a, [idx]: cur.includes(oi) ? cur.filter((x) => x !== oi) : [...cur, oi] };
       }
-      const next = { ...a, [current]: [oi] };
+      const next = { ...a, [idx]: [oi] };
       if (mode !== 'exam') {
-        setConfirmed((c) => ({ ...c, [current]: true }));
+        setConfirmed((c) => ({ ...c, [idx]: true }));
       }
       return next;
     });
@@ -600,6 +610,33 @@ export default function TakeTest() {
   const currentTransLoading = transLoading[current];
   const showConfirm = mode !== 'exam' && isMultiple && !isConfirmed && selected.length > 0;
 
+  const themeChoice = mode === 'exam' && experimental;
+  const ThemeView = themeChoice ? examTheme.view : null;
+  if (ThemeView) {
+    return (
+      <Suspense fallback={<LoadingSpinner label="Загрузка теста..." />}>
+        <ThemeView
+          test={test}
+          questions={questions}
+          current={current}
+          onGo={(i) => setCurrent(Math.max(0, Math.min(questions.length - 1, i)))}
+          answers={answers}
+          onAnswer={(idx, oi) => toggle(oi, idx)}
+          isMultiple={isMultiple}
+          elapsed={elapsed}
+          onSubmit={handleSubmit}
+          submitting={submitting}
+          username={user?.username || ''}
+          registerOption={(oi, el) => { optionRefs.current[oi] = el; }}
+          saveIndicator={<SaveIndicator state={saveState} onRetry={flushSave} />}
+          resumedAt={resumedAt}
+          onDismissResumed={() => setResumedAt(null)}
+          themePicker={<ExamThemePicker value={examTheme.id} onChange={setExamTheme} tone="light" />}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="screen-in max-w-[760px] mx-auto px-[18px] sm:px-8 py-6 sm:py-9">
       {/* Header */}
@@ -611,9 +648,12 @@ export default function TakeTest() {
           <h1 className="text-[20px] sm:text-[24px] leading-tight text-atlas-ink truncate">{test.title}</h1>
         </div>
         <div className="flex flex-col items-end gap-1 shrink-0">
-          <div className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 border border-atlas-border bg-atlas-surface metric text-[13px] text-atlas-ink-2">
-            <Clock size={13} className="text-atlas-accent" />
-            {formatTime(elapsed)}
+          <div className="flex items-center gap-1.5">
+            {themeChoice && <ExamThemePicker value={examTheme.id} onChange={setExamTheme} />}
+            <div className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 border border-atlas-border bg-atlas-surface metric text-[13px] text-atlas-ink-2">
+              <Clock size={13} className="text-atlas-accent" />
+              {formatTime(elapsed)}
+            </div>
           </div>
           <SaveIndicator state={saveState} onRetry={flushSave} />
         </div>

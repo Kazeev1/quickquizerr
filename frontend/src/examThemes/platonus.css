@@ -1,0 +1,189 @@
+/* Дизайн экзамена «Platonus».
+   Размеры сняты со снимка экрана Platonus (≈2 пикселя снимка на 1 CSS-пиксель).
+   Шрифт — Source Sans (как Source Sans Pro в оригинале: двухэтажная «g», узкие буквы);
+   файлы лежат у нас (@fontsource/source-sans-3), внешних запросов нет. */
+
+.pl-root {
+  --pl-bg: #e8ebee;
+  --pl-card: #fdfdfd;
+  --pl-text: #333;
+  --pl-label: #666;
+  --pl-line: #dee2e6;
+  --pl-blue: #2175b0;
+  --pl-btn: #23538f;
+  --pl-btn-hover: #1c4679;
+  --pl-green: #39a392;
+  --pl-red: #dc3545;
+  --pl-timer: #36597a;
+
+  flex: 1;
+  width: 100%;
+  background: var(--pl-bg);
+  color: var(--pl-text);
+  font-family: 'Source Sans 3', 'Source Sans Pro', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  font-feature-settings: normal;
+}
+.pl-wrap { padding: 32px 15px 12px; }
+
+.pl-card {
+  position: relative;
+  background: var(--pl-card);
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .1), 0 1px 1px rgba(0, 0, 0, .04);
+}
+
+/* ── Шапка ─────────────────────────────── */
+.pl-head { min-height: 236px; padding: 12px 22px 22px 12px; margin-bottom: 24px; }
+.pl-picker { position: absolute; top: 8px; right: 8px; }
+.pl-name { font-size: 18px; line-height: 26px; color: #3a3a3a; padding-right: 40px; }
+.pl-head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-top: 40px; }
+.pl-person { display: flex; align-items: flex-start; gap: 17px; min-width: 0; padding-left: 8px; }
+.pl-avatar {
+  flex-shrink: 0; width: 92px; height: 92px; margin-top: 10px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(160deg, #c3cdd8, #93a4b6); color: #fff;
+  font-size: 36px; font-weight: 600;
+}
+.pl-meta { list-style: none; margin: 10px 0 0; padding: 0; font-size: 15px; color: var(--pl-label); }
+.pl-meta li { display: flex; align-items: baseline; gap: 6px; line-height: 23px; }
+.pl-meta b { font-weight: 700; color: #444; }
+.pl-ico { width: 14px; height: 14px; flex-shrink: 0; color: #555; position: relative; top: 1px; }
+
+.pl-timer { flex-shrink: 0; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+.pl-timer-label { font-size: 20px; line-height: 24px; color: #555; }
+.pl-timer-value {
+  margin-top: 3px; font-size: 31px; line-height: 34px; color: var(--pl-timer);
+  font-variant-numeric: tabular-nums;
+}
+.pl-timer-value.is-over { color: #c0392b; }
+.pl-timer-count { margin-top: 4px; font-size: 16px; line-height: 22px; color: #555; }
+.pl-timer .pl-btn { margin-top: 12px; }
+
+.pl-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 38px; padding: 0 12px; border-radius: 4px; border: 1px solid transparent;
+  font-family: inherit; font-size: 16px; line-height: 1; white-space: nowrap;
+  transition: background-color .15s, border-color .15s, box-shadow .15s;
+}
+.pl-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(35, 83, 143, .3); }
+.pl-btn:disabled { opacity: .65; }
+.pl-btn-primary { background: var(--pl-btn); border-color: var(--pl-btn); color: #fff; }
+.pl-btn-primary:hover { background: var(--pl-btn-hover); border-color: var(--pl-btn-hover); }
+.pl-btn-finish { background: transparent; border-color: var(--pl-btn); color: var(--pl-btn); }
+.pl-btn-finish:hover { background: var(--pl-btn); color: #fff; }
+
+.pl-alert {
+  display: flex; align-items: center; gap: 12px; margin: -8px 0 16px; padding: 10px 14px;
+  border-radius: 4px; background: #d1ecf1; border: 1px solid #bee5eb; color: #0c5460; font-size: 15px;
+}
+.pl-alert span { flex: 1; }
+.pl-alert button { color: inherit; opacity: .7; }
+
+/* ── Вопрос ────────────────────────────── */
+.pl-body { padding: 31px 16px 54px; }
+.pl-nav { display: flex; align-items: center; height: 36px; }
+.pl-arrow {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; margin-left: 4px; color: #666; border-radius: 4px;
+}
+.pl-arrow + .pl-select { margin-left: 6px; }
+.pl-select + .pl-arrow { margin-left: 10px; }
+.pl-arrow:hover:not(:disabled) { color: #222; background: #f0f2f4; }
+.pl-arrow:disabled { opacity: .45; }
+.pl-arrow .pl-chev { width: 13px; height: 13px; }
+.pl-select {
+  position: relative; display: inline-flex; align-items: center; gap: 8px;
+  height: 36px; min-width: 120px; padding: 0 12px 0 14px; border: 1px solid #e7e9ec; border-radius: 4px;
+  background: #fafafa; font-size: 15px; color: #555; cursor: pointer;
+}
+.pl-select:hover { border-color: #d6d9dc; }
+.pl-select:focus-within { box-shadow: 0 0 0 3px rgba(33, 117, 176, .22); }
+.pl-select .pl-chev { width: 12px; height: 12px; color: #777; }
+.pl-select select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.pl-chev { flex-shrink: 0; }
+
+.pl-question {
+  margin: 12px 0 0; font-size: 20px; line-height: 24px; font-weight: 700; color: #505050;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.pl-options { margin-top: 14px; }
+.pl-option {
+  display: flex; align-items: flex-start; gap: 25px; width: 100%; padding: 5px 0 20px 9px;
+  border-bottom: 1px solid var(--pl-line); text-align: left; background: transparent;
+  font-family: inherit; font-size: 20px; line-height: 24px; color: var(--pl-text); cursor: pointer;
+}
+.pl-option:hover .pl-option-text { color: #000; }
+.pl-option:focus-visible { outline: none; background: #f2f5f8; }
+.pl-option-text { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.pl-radio, .pl-check {
+  flex-shrink: 0; width: 18px; height: 18px; margin-top: 3px; border: 1px solid #e4e6e9; background: #fff;
+  transition: border-color .12s, background-color .12s;
+}
+.pl-radio { border-radius: 50%; }
+.pl-check { border-radius: 3px; position: relative; }
+.pl-option:hover .pl-radio, .pl-option:hover .pl-check { border-color: #c9cdd2; }
+.pl-option.is-on .pl-radio { border: 6px solid var(--pl-red); background: #fff; }
+.pl-option.is-on .pl-check { border-color: var(--pl-red); background: var(--pl-red); }
+.pl-option.is-on .pl-check::after {
+  content: ''; position: absolute; left: 5px; top: 1.5px; width: 5px; height: 10px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+
+.pl-block { scroll-margin-top: 80px; }
+.pl-block + .pl-block { margin-top: 28px; }
+.pl-block-num { font-size: 15px; color: #777; }
+.pl-block .pl-question { margin-top: 2px; }
+
+.pl-bottom { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-top: 17px; }
+.pl-squares { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 3px; }
+.pl-square {
+  width: 31.5px; height: 31px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid #d5d9dd; color: #555;
+  font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1;
+}
+.pl-square:hover { filter: brightness(.94); }
+.pl-square:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(33, 117, 176, .35); }
+.pl-square.is-done { background: var(--pl-green); border-color: var(--pl-green); color: #fff; }
+.pl-square.is-current { background: var(--pl-blue); border-color: var(--pl-blue); color: #fff; }
+.pl-bottom .pl-btn { height: 31px; font-size: 14px; padding: 0 10px; }
+
+.pl-footer { padding: 42px 0 4px; text-align: center; font-size: 12.8px; line-height: 18px; color: #868e96; }
+.pl-save { min-height: 18px; margin-top: 2px; }
+.pl-save :where(span, button) { font-size: 12px; color: inherit; }
+
+/* ── Телефон и узкие экраны: тот же стиль, крупнее для пальца ── */
+@media (max-width: 900px) {
+  .pl-head-row { flex-direction: column; align-items: stretch; gap: 14px; margin-top: 16px; }
+  .pl-timer { align-items: stretch; text-align: left; border-top: 1px solid var(--pl-line); padding-top: 12px; display: grid;
+    grid-template-columns: 1fr auto; column-gap: 12px; }
+  .pl-timer-label { grid-column: 1; font-size: 15px; }
+  .pl-timer-count { grid-column: 1; }
+  .pl-timer-value { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0; font-size: 26px; }
+  .pl-timer .pl-btn { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .pl-root { font-size: 14px; }
+  .pl-wrap { padding: 12px 8px 6px; }
+  .pl-head { min-height: 0; padding: 10px 12px 14px; margin-bottom: 12px; }
+  .pl-person { padding-left: 0; gap: 12px; }
+  .pl-avatar { width: 56px; height: 56px; font-size: 22px; margin-top: 2px; }
+  .pl-meta { margin-top: 0; font-size: 13.5px; }
+  .pl-meta li { line-height: 20px; margin-bottom: 2px; }
+  .pl-btn { height: 38px; font-size: 14px; }
+
+  .pl-body { padding: 14px 10px 20px; }
+  .pl-nav, .pl-arrow, .pl-select { height: 36px; }
+  .pl-arrow { width: 36px; }
+  .pl-question { font-size: 16px; line-height: 23px; margin-top: 10px; }
+  .pl-option { gap: 14px; padding: 9px 2px 10px 4px; font-size: 16px; line-height: 23px; }
+  .pl-option + .pl-option { padding-top: 9px; }
+  .pl-radio, .pl-check { width: 18px; height: 18px; margin-top: 2.5px; }
+  .pl-option.is-on .pl-check::after { left: 5.5px; top: 2.5px; }
+  .pl-bottom { flex-direction: column; align-items: stretch; gap: 14px; }
+  .pl-squares { gap: 5px; padding-left: 0; }
+  .pl-square { width: 34px; height: 34px; font-size: 13.5px; }
+  .pl-footer { padding-top: 22px; }
+}
