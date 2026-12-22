@@ -11,7 +11,22 @@ export const MAX_FILE_SIZE = 50 * 1024 * 1024;
 export const MAX_TOTAL_SIZE = 100 * 1024 * 1024;
 
 export const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(bytes < 1024 * 1024 ? 2 : 1);
-const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${mb(bytes)} MB`);
+export const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${mb(bytes)} MB`);
+
+/** Splits new files into the ones to add and messages about the ones that don't fit. */
+export function checkFiles(current: File[], incoming: Iterable<File>) {
+  const added: File[] = [];
+  const problems: string[] = [];
+  for (const f of incoming) {
+    const ext = f.name.toLowerCase().split('.').pop() || '';
+    if (!['pdf', 'doc', 'docx', 'txt'].includes(ext)) { problems.push(`«${f.name}»: нужен PDF, DOC, DOCX или TXT`); continue; }
+    if (f.size > MAX_FILE_SIZE) { problems.push(`«${f.name}» больше 50 MB`); continue; }
+    if ([...current, ...added].some((p) => p.name === f.name && p.size === f.size)) continue;
+    if (current.length + added.length >= MAX_FILES) { problems.push(`Можно загрузить не больше ${MAX_FILES} файлов`); break; }
+    added.push(f);
+  }
+  return { added, problems };
+}
 
 const modeButton = (mode: DocMode, active: boolean, onClick: () => void, label: string, small = false) => (
       <button
@@ -43,18 +58,8 @@ export default function UploadFilePicker({
   const setMode = (i: number, mode: DocMode) => onChange(picked.map((x, xi) => (xi === i ? { ...x, doc_mode: mode } : x)));
 
   const addFiles = (list: FileList | File[]) => {
-    const incoming = Array.from(list);
-    const problems: string[] = [];
-    const next = [...picked];
-    for (const f of incoming) {
-      const ext = f.name.toLowerCase().split('.').pop() || '';
-      if (!['pdf', 'doc', 'docx', 'txt'].includes(ext)) { problems.push(`«${f.name}»: нужен PDF, DOC, DOCX или TXT`); continue; }
-      if (f.size > MAX_FILE_SIZE) { problems.push(`«${f.name}» больше 50 MB`); continue; }
-      if (next.some((p) => p.file.name === f.name && p.file.size === f.size)) continue;
-      if (next.length >= MAX_FILES) { problems.push(`Можно загрузить не больше ${MAX_FILES} файлов`); break; }
-      next.push({ file: f, doc_mode: docMode });
-    }
-    onChange(next);
+    const { added, problems } = checkFiles(picked.map((p) => p.file), Array.from(list));
+    onChange([...picked, ...added.map((file) => ({ file, doc_mode: docMode }))]);
     onError(problems.join('. '));
   };
 

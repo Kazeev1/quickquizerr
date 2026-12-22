@@ -996,6 +996,8 @@ a.log-status-ok:hover { border-color: var(--success); }
   transition: background .15s, border-color .15s, transform .15s;
 }
 .upload-tile:hover { background: var(--surface-2); }
+.upload-tile.is-dragging { background: var(--accent-soft); }
+.upload-tile[aria-disabled="true"] { opacity: .6; cursor: default; }
 .upload-tile:active { transform: scale(.99); }
 .upload-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .upload-tile-icon {
