@@ -143,6 +143,8 @@ export const ACTIONS: Record<string, ActionMeta> = {
   admin_block_user:      { label: 'Блокировка пользователя', group: 'admin', Icon: Shield, tone: 'danger' },
   admin_delete_user:     { label: 'Удаление пользователя', group: 'admin', Icon: Shield, tone: 'danger' },
   admin_block_test:      { label: 'Блокировка теста', group: 'admin', Icon: Shield, tone: 'danger' },
+  admin_add_university:  { label: 'Добавил университет', group: 'admin', Icon: Plus },
+  admin_delete_university: { label: 'Удалил университет', group: 'admin', Icon: Trash2, tone: 'danger' },
   admin_delete_test:     { label: 'Удаление теста', group: 'admin', Icon: Shield, tone: 'danger' },
 };
 

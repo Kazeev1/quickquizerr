@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import api from '../api/client';
-import { sameUni, withPinned } from '../lib/universities';
+import { sameUni } from '../lib/universities';
 
 interface Props {
   id?: string;
@@ -11,7 +11,7 @@ interface Props {
   placeholder?: string;
 }
 
-/** University field: a tap opens the list, «Добавить свой» at its bottom takes a new name. */
+/** University field: a tap opens the default list (set in the admin panel), «Добавить свой» at its bottom takes any name. */
 export default function UniversityField({ id, value, onChange, placeholder = 'Университет' }: Props) {
   const [known, setKnown] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
@@ -26,14 +26,13 @@ export default function UniversityField({ id, value, onChange, placeholder = 'У
     api
       .get('/tests/universities')
       .then(({ data }) => { if (!cancelled) setKnown(data.universities || []); })
-      .catch(() => {/* the pinned ones and «Добавить свой» still work */});
+      .catch(() => {/* «Добавить свой» still works */});
     return () => { cancelled = true; };
   }, []);
 
-  const all = withPinned(known);
   const current = value.trim();
-  // A name that was just added is not in the database yet, so show it on top.
-  const options = current && !all.some((u) => sameUni(u, current)) ? [current, ...all] : all;
+  // The user's own name is kept on this test only, so it is listed just while it is chosen here.
+  const options = current && !known.some((u) => sameUni(u, current)) ? [current, ...known] : known;
 
   const close = () => {
     setOpen(false);

@@ -3,6 +3,7 @@ const { getDB } = require('../db/init');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const { overview, listEvents, parseTz } = require('../services/adminStats');
 const { logRequest } = require('../services/eventLog');
+const { listUniversities, addUniversity, removeUniversity } = require('../services/universities');
 
 const router = express.Router();
 router.use(authenticateToken, requireAdmin);
@@ -186,6 +187,27 @@ router.delete('/patch-notes/:id', (req, res) => {
   const db = getDB();
   db.prepare('DELETE FROM patch_notes WHERE id = ?').run(req.params.id);
   res.json({ message: 'Запись удалена' });
+});
+
+// GET /api/admin/universities — default universities (see services/universities.js)
+router.get('/universities', (req, res) => {
+  res.json({ universities: listUniversities() });
+});
+
+// POST /api/admin/universities
+router.post('/universities', (req, res) => {
+  const { university, error, status } = addUniversity(req.body.name);
+  if (error) return res.status(status).json({ error });
+  logRequest(req, 'admin_add_university', { name: university.name });
+  res.status(201).json({ university });
+});
+
+// DELETE /api/admin/universities/:id
+router.delete('/universities/:id', (req, res) => {
+  const removed = removeUniversity(req.params.id);
+  if (!removed) return res.status(404).json({ error: 'Университет не найден' });
+  logRequest(req, 'admin_delete_university', { name: removed.name });
+  res.json({ message: 'Университет удалён из списка' });
 });
 
 // GET /api/admin/pending

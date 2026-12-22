@@ -320,7 +320,7 @@ function EventRow({ ev, open, onToggle, onUser, onTest, onAction }: {
   if (d.lang) facts.push(d.lang);
   if (d.task) facts.push(d.title || d.task);
   if (ev.action === 'practice.check') facts.push(`${d.passed}/${d.total} проверок`);
-  if (d.name && ev.action.startsWith('folder.')) facts.push(d.name);
+  if (d.name && (ev.action.startsWith('folder.') || ev.action.endsWith('_university'))) facts.push(d.name);
   if (d.target_name) facts.push(d.target_name);
   if (d.reason) facts.push(REASONS[d.reason] || d.reason);
   if (ev.action === 'ai.error' && d.kind) facts.push(d.kind);
