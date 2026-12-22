@@ -267,7 +267,7 @@ export default function PracticeTask() {
                 </span>
               </div>
             </div>
-            <div className="flex bg-atlas-surface-2 font-mono text-[13px] leading-[1.6]">
+            <div className="code-editor flex bg-atlas-surface-2 font-mono text-[13px] leading-[1.6]">
               <pre
                 ref={gutterRef}
                 aria-hidden="true"
