@@ -83,7 +83,7 @@ function PatchNotesRail() {
   );
 }
 
-/** The rest of the default universities go under «Другой». */
+/** Default universities that have tests: the first ones are chips, the rest go under «Другой». */
 const UNIVERSITY_CHIPS = 5;
 
 function UploadTile({ loggedIn }: { loggedIn: boolean }) {
@@ -231,7 +231,7 @@ export default function Home() {
     api.get('/tests', { params: { limit: '1' } })
       .then(({ data }) => setTestCount(data.total ?? 0))
       .catch(() => { /* the hero falls back to the tagline */ });
-    api.get('/tests/universities')
+    api.get('/tests/universities', { params: { with_tests: 1 } })
       .then(({ data }) => setUniversities(data.universities || []))
       .catch(() => { /* only «Все вузы» is shown */ });
   }, []);

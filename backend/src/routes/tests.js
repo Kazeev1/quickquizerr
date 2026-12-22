@@ -126,9 +126,22 @@ router.get('/', optionalAuth, (req, res) => {
   res.json({ tests, total: countRow.cnt, in_folders: inFolders });
 });
 
-// GET /api/tests/universities — default universities for the university field and catalog filter
-router.get('/universities', (req, res) => {
-  res.json({ universities: listUniversities().map((u) => u.name) });
+// GET /api/tests/universities — default universities for the university field.
+// ?with_tests=1 leaves only those with tests the viewer can see (the catalog filter).
+router.get('/universities', optionalAuth, (req, res) => {
+  let universities = listUniversities().map((u) => u.name);
+  if (req.query.with_tests === '1') {
+    // Same visibility and name matching as GET /api/tests, so a shown name never opens an empty list.
+    const viewer = req.user ? req.user.id : null;
+    const hasTests = getDB().prepare(
+      `SELECT 1 FROM tests t
+       WHERE t.is_blocked = 0 AND (t.access_type = 'public' OR t.author_id = ?)
+         AND NOT EXISTS (SELECT 1 FROM test_hidden h WHERE h.test_id = t.id AND h.user_id = ?)
+         AND LOWER(TRIM(t.university)) = LOWER(TRIM(?)) LIMIT 1`
+    );
+    universities = universities.filter((name) => hasTests.get(viewer, viewer, name));
+  }
+  res.json({ universities });
 });
 
 function progressSummary(r) {
