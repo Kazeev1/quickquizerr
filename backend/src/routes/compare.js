@@ -4,7 +4,7 @@ const rateLimit = require('express-rate-limit');
 const { authenticateToken } = require('../middleware/auth');
 const { processFile } = require('../services/fileProcessor');
 const jobs = require('../services/compareJobs');
-const { startTestCreation, testCreation } = require('../services/compareTestJobs');
+const { startTestCreation, startTestAppend, testCreation, appendTargets } = require('../services/compareTestJobs');
 const { getDB } = require('../db/init');
 
 const router = express.Router();
@@ -66,7 +66,7 @@ router.get('/status', readLimiter, authenticateToken, (req, res) => {
 router.get('/:id', readLimiter, authenticateToken, (req, res) => {
   const job = jobs.openJob(req.params.id, req.user.id);
   if (!job) return res.status(404).json({ error: 'Сравнение не найдено' });
-  res.json({ job: { ...job, creating: testCreation(job.id) } });
+  res.json({ job: { ...job, creating: testCreation(job.id), append_targets: appendTargets(job.result, req.user) } });
 });
 
 // DELETE /api/compare/:id — also stops a running one
@@ -154,6 +154,17 @@ router.post('/:id/test', authenticateToken, (req, res) => {
     indexes: Array.isArray(questions) ? questions : [],
   });
   res.status(status).json(error ? { error } : { message: 'Тест создаётся' });
+});
+
+// POST /api/compare/:id/append — add the questions a compared test lacks to that test (author or admin).
+// Body: { test_id }. Progress and the result are `creating` in GET /api/compare/:id.
+router.post('/:id/append', authenticateToken, (req, res) => {
+  const { status, error } = startTestAppend({
+    user: req.user,
+    compareId: req.params.id,
+    testId: Number(req.body.test_id),
+  });
+  res.status(status).json(error ? { error } : { message: 'Вопросы добавляются' });
 });
 
 module.exports = router;

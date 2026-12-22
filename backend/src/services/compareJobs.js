@@ -120,6 +120,11 @@ async function runJob(id) {
   const sources = parse(job.sources, []);
   const meter = { userId: job.user_id, kind: 'compare' };
 
+  // Next to a test with several right answers, keep all the answers marked in the files
+  const questionType = sources.some(
+    (s) => s.kind === 'test' && db.prepare('SELECT question_type FROM tests WHERE id = ?').get(s.id)?.question_type === 'multiple'
+  ) ? 'multiple' : 'single';
+
   const saveSources = () => {
     const { changes } = db.prepare('UPDATE compare_jobs SET sources = ? WHERE id = ?').run(JSON.stringify(sources), id);
     if (!changes) throw new JobDeleted();
@@ -135,7 +140,7 @@ async function runJob(id) {
       saveSources();
       let questions, truncated;
       try {
-        ({ questions, truncated } = await extractQuestionsPhase1(row.text, 'single', 'with_answers', meter));
+        ({ questions, truncated } = await extractQuestionsPhase1(row.text, questionType, 'with_answers', meter));
       } catch (err) {
         console.error('[compareJobs] extraction failed:', err.message);
         src.status = 'error';
