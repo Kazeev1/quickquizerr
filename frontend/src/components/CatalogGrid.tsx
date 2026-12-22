@@ -20,9 +20,12 @@ import type { Test, TestFolder } from '../types';
 import TestCard from './TestCard';
 import FolderCard from './FolderCard';
 
+/** One card of the grid: a test or a folder. */
+export type CatalogItem = { test: Test; folder?: undefined } | { folder: TestFolder; test?: undefined };
+
 interface Props {
-  folders: TestFolder[];
-  tests: Test[];
+  /** Cards in the order they are shown. */
+  items: CatalogItem[];
   /** Drag and drop is on: logged-in user, plain catalog view. */
   dnd: boolean;
   featuredId?: number;
@@ -107,12 +110,12 @@ function DroppableFolder({
 }
 
 /**
- * Catalog grid: folders first, then tests. With `dnd`, a test card can be dragged
+ * Catalog grid: tests and folders in the given order. With `dnd`, a test card can be dragged
  * (mouse: press and move; touch: hold, then move) onto another test to make a
  * folder, or onto a folder to put it there.
  */
 export default function CatalogGrid({
-  folders, tests, dnd, featuredId, dimmed, bumpFolderId,
+  items, dnd, featuredId, dimmed, bumpFolderId,
   onToggleFavorite, onToggleHidden, onOpenFolder, onRenameFolder, onDropOnTest, onDropOnFolder,
 }: Props) {
   const sensors = useSensors(
@@ -151,29 +154,28 @@ export default function CatalogGrid({
       autoScroll={{ threshold: { x: 0, y: 0.12 } }}
     >
       <div className={`grid gap-3.5 mt-[18px] grid-cols-[repeat(auto-fill,minmax(300px,1fr))] ${active ? 'is-dragging' : ''}`}>
-        {folders.map((f) => (
+        {items.map(({ test, folder }) => (folder ? (
           <DroppableFolder
-            key={`f${f.id}`}
-            folder={f}
+            key={`f${folder.id}`}
+            folder={folder}
             dnd={dnd}
-            bump={bumpFolderId === f.id}
+            bump={bumpFolderId === folder.id}
             onOpen={onOpenFolder}
             onRename={onRenameFolder}
             swallowClick={swallowClick}
           />
-        ))}
-        {tests.map((t) => (
+        ) : (
           <DraggableTest
-            key={t.id}
-            test={t}
+            key={test.id}
+            test={test}
             dnd={dnd}
-            featured={t.id === featuredId}
-            dimmed={!!dimmed?.(t)}
+            featured={test.id === featuredId}
+            dimmed={!!dimmed?.(test)}
             onToggleFavorite={onToggleFavorite}
             onToggleHidden={onToggleHidden}
             swallowClick={swallowClick}
           />
-        ))}
+        )))}
       </div>
       {/* Portal: an ancestor with a transform would shift a fixed overlay. */}
       {createPortal(
