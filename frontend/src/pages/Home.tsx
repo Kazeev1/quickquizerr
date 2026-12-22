@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff, X } from 'lucide-react';
 import api from '../api/client';
 import type { Test, TestFolder } from '../types';
+import ActionTile from '../components/ActionTile';
 import CatalogGrid, { type CatalogItem } from '../components/CatalogGrid';
 import FolderSheet from '../components/FolderSheet';
 import { sameUni } from '../lib/universities';
@@ -93,25 +94,14 @@ function UploadTile({ loggedIn }: { loggedIn: boolean }) {
   const navigate = useNavigate();
   const go = () => navigate(loggedIn ? '/create' : authUrl('/create'));
   return (
-    <div
-      className="upload-tile"
-      role="button"
-      tabIndex={0}
+    <ActionTile
+      icon={<Upload size={22} />}
+      title="Создать тест из файла"
+      sub="PDF, DOC, DOCX или TXT. ИИ сам найдёт вопросы и ответы"
+      button={loggedIn ? 'Загрузить файл' : 'Войти и загрузить'}
       onClick={go}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}
-      onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); go(); }}
-      aria-label="Создать тест из файла"
-    >
-      <span className="upload-tile-icon"><Upload size={22} /></span>
-      <span className="upload-tile-text">
-        <span className="upload-tile-title">Создать тест из файла</span>
-        <span className="upload-tile-sub">PDF, DOC, DOCX или TXT. ИИ сам найдёт вопросы и ответы</span>
-      </span>
-      <span className="btn-primary upload-tile-btn">
-        <Plus size={16} /> <span className="upload-tile-btn-label">{loggedIn ? 'Загрузить файл' : 'Войти и загрузить'}</span>
-      </span>
-    </div>
+    />
   );
 }
 

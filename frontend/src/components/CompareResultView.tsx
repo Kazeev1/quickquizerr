@@ -2,19 +2,20 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle, Loader2, Plus } from 'lucide-react';
 import api from '../api/client';
-import type { CompareResult } from '../lib/compareJobs';
+import type { CompareResult, OpenedCompareJob } from '../lib/compareJobs';
 import CompareReport, { SourceBadge } from './CompareReport';
 import UniversityField from './UniversityField';
+import WorkProgress from './WorkProgress';
 
 interface Props {
-  jobId: string;
+  job: OpenedCompareJob;
   result: CompareResult;
-  /** Test already created from this comparison, if it still exists. */
-  createdTestId: number | null;
+  /** A test started being created: the page should follow job.creating. */
+  onCreating: () => void;
 }
 
 /** Finished comparison: numbers, overlap report, unique questions and «Создать тест» from them. */
-export default function CompareResultView({ jobId, result, createdTestId }: Props) {
+export default function CompareResultView({ job, result, onCreating }: Props) {
   const navigate = useNavigate();
   const [onlyNew, setOnlyNew] = useState(true);
   /** Unique list filter: questions of one source; `exclusive` = found in no other source. */
@@ -27,7 +28,10 @@ export default function CompareResultView({ jobId, result, createdTestId }: Prop
   const [testUniversity, setTestUniversity] = useState('');
   const [testAccess, setTestAccess] = useState('public');
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<number | null>(createdTestId);
+  /** «Создать ещё один» was pressed for this test: show the form button again. */
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const creation = job.creating;
+  const created = job.created_test_id !== dismissed ? job.created_test_id : null;
   const [error, setError] = useState('');
 
   const hasTests = result.new_count != null;
@@ -53,16 +57,13 @@ export default function CompareResultView({ jobId, result, createdTestId }: Prop
     setCreating(true);
     setError('');
     try {
-      const { data } = await api.post('/compare/create-test', {
+      await api.post(`/compare/${job.id}/test`, {
         title: testTitle.trim(),
         university: testUniversity.trim(),
         access_type: testAccess,
-        question_type: 'single',
-        questions: shownQuestions,
-        compare_id: jobId,
+        questions: shownQuestions.map((q) => result.unique_questions.indexOf(q)),
       });
-      setCreated(data.id);
-      setShowForm(false);
+      onCreating();
     } catch (err: any) {
       setError(err.response?.data?.error || 'Ошибка создания теста');
     } finally {
@@ -188,14 +189,24 @@ export default function CompareResultView({ jobId, result, createdTestId }: Prop
         </div>
       </div>
 
-      {error && (
+      {(error || creation?.error) && (
         <div className="alert-error flex items-center gap-2">
-          <AlertCircle size={16} className="shrink-0" /> {error}
+          <AlertCircle size={16} className="shrink-0" /> {error || creation?.error}
         </div>
       )}
 
       {/* Create test */}
-      {!created ? (
+      {creation?.status === 'running' ? (
+        <div className="card p-5">
+          <h3 className="font-semibold mb-3">Создаю тест</h3>
+          <WorkProgress
+            label={creation.total ? `Ищу ответы: ${creation.done} из ${creation.total}` : 'Сохраняю вопросы'}
+            name="Ход создания теста"
+            percent={creation.total ? Math.min(99, Math.round((creation.done / creation.total) * 100)) : 99}
+          />
+          <p className="text-xs text-atlas-ink-2 mt-3">Можно уйти со страницы, тест сохранится</p>
+        </div>
+      ) : !created ? (
         shownQuestions.length === 0 ? null : !showForm ? (
           <button onClick={() => setShowForm(true)} className="btn-primary w-full whitespace-normal text-left">
             <Plus size={16} /> Создать тест из {shownQuestions.length}{' '}
@@ -239,12 +250,12 @@ export default function CompareResultView({ jobId, result, createdTestId }: Prop
           <p className="font-semibold text-atlas-success mb-3">Тест создан</p>
           <div className="flex gap-2 justify-center flex-wrap">
             <button onClick={() => navigate(`/tests/${created}/edit`)} className="btn-secondary btn-sm">
-              Редактировать
+              {job.created_pending ? `Проверить вопросы: ${job.created_pending}` : 'Редактировать'}
             </button>
             <button onClick={() => navigate(`/tests/${created}`)} className="btn-primary btn-sm">
               Открыть тест
             </button>
-              <button onClick={() => { setTestTitle(''); setCreated(null); }} className="btn-ghost btn-sm">
+              <button onClick={() => { setTestTitle(''); setShowForm(false); setDismissed(created); }} className="btn-ghost btn-sm">
                 Создать ещё один
               </button>
           </div>

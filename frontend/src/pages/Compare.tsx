@@ -4,12 +4,13 @@ import { Upload, X, FileText, GitCompare, Loader2, AlertCircle, Library, BookOpe
 import api from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { authUrl } from '../lib/returnTo';
+import ActionTile from '../components/ActionTile';
+import { checkFiles, fileSize, MAX_FILES } from '../components/UploadFilePicker';
 import TestPicker from '../components/TestPicker';
 import CompareList from '../components/CompareList';
 import { compareChanged } from '../lib/compareJobs';
 import type { Test } from '../types';
 
-const MAX_FILES = 10;
 const MAX_TESTS = 5;
 
 export default function Compare() {
@@ -21,6 +22,7 @@ export default function Compare() {
   const [files, setFiles] = useState<File[]>([]);
   const [tests, setTests] = useState<Test[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
   /** Share of the files sent, 0–1; null when nothing is being sent. */
   const [uploaded, setUploaded] = useState<number | null>(null);
   const loading = uploaded !== null;
@@ -56,16 +58,9 @@ export default function Compare() {
 
   const addFiles = (newFiles: FileList | null) => {
     if (!newFiles) return;
-    const valid = Array.from(newFiles).filter((f) => {
-      const ext = f.name.toLowerCase().split('.').pop();
-      return ['pdf', 'doc', 'docx', 'txt'].includes(ext || '');
-    });
-    setFiles((prev) => {
-      const existing = new Set(prev.map((f) => f.name));
-      const toAdd = valid.filter((f) => !existing.has(f.name));
-      return [...prev, ...toAdd].slice(0, MAX_FILES);
-    });
-    setError('');
+    const { added, problems } = checkFiles(files, Array.from(newFiles));
+    setFiles([...files, ...added]);
+    setError(problems.join('. '));
   };
 
   const removeFile = (idx: number) => {
@@ -81,7 +76,8 @@ export default function Compare() {
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
-    addFiles(e.dataTransfer.files);
+    setDragging(false);
+    if (!loading) addFiles(e.dataTransfer.files);
   };
 
   const handleCompare = async () => {
@@ -119,37 +115,47 @@ export default function Compare() {
           <GitCompare size={28} className="text-atlas-accent" />
           <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Сравнить файлы или тесты</h1>
         </div>
-        <p className="text-atlas-ink-3 text-sm">
-          Добавьте файлы (PDF, DOC, DOCX, TXT) и/или тесты из каталога — ИИ извлечёт вопросы из файлов, найдёт
-          уникальные и предложит создать тест без повторений. С тестом из каталога сразу видно, каких вопросов в нём ещё нет.
-          Когда файлы отправлены, страницу можно закрыть: результат сохранится ниже.
+        <p className="text-atlas-ink-2 text-sm">
+          Добавьте от двух файлов или тестов в любом сочетании. ИИ найдёт совпадения и уникальные вопросы
+          и предложит собрать тест без повторений.
         </p>
       </div>
 
-      {/* Drop zone */}
+      {/* The two kinds of sources, side by side: files can be dropped on either */}
       <div
-        className="border-2 border-dashed border-atlas-accent-line rounded-xl p-6 sm:p-8 text-center cursor-pointer hover:border-atlas-accent hover:bg-atlas-accent-soft transition-colors mb-4"
+        className="grid gap-3 lg:grid-cols-2 mb-4"
         onDrop={handleDrop}
-        onDragOver={(e) => e.preventDefault()}
-        onClick={() => fileInputRef.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); if (!loading) setDragging(true); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
       >
-        <Upload size={32} className="mx-auto text-atlas-accent mb-3" />
-        <p className="font-medium text-atlas-ink-2">Перетащите файлы или нажмите для выбора</p>
-        <p className="text-sm text-atlas-ink-3 mt-1">PDF, DOC, DOCX, TXT · до 10 файлов · 50 MB каждый</p>
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept=".pdf,.doc,.docx,.txt"
-          className="hidden"
-          onChange={(e) => addFiles(e.target.files)}
+        <ActionTile
+          icon={<Upload size={22} />}
+          title={files.length ? 'Добавить ещё файлы' : 'Загрузить файлы'}
+          sub={files.length ? `Добавлено ${files.length} из ${MAX_FILES}` : `PDF, DOC, DOCX или TXT, до ${MAX_FILES} файлов по 50 MB`}
+          button="Загрузить файлы"
+          quiet={sourceCount >= 2}
+          dragging={dragging}
+          disabled={loading}
+          onClick={() => fileInputRef.current?.click()}
+        />
+        <ActionTile
+          icon={<Library size={22} />}
+          title={tests.length ? 'Изменить выбор тестов' : 'Выбрать тест из каталога'}
+          sub={tests.length ? `Выбрано ${tests.length} из ${MAX_TESTS}` : `Готовые тесты Atlas, до ${MAX_TESTS}`}
+          button="Выбрать тест"
+          quiet={sourceCount >= 2}
+          disabled={loading}
+          onClick={() => setPickerOpen(true)}
         />
       </div>
-
-      <button type="button" onClick={() => setPickerOpen(true)} className="btn-secondary w-full mb-4">
-        <Library size={16} /> {tests.length ? 'Изменить выбор тестов' : 'Добавить тест из каталога'}
-        <span className="text-atlas-ink-2 font-normal">· до {MAX_TESTS}</span>
-      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".pdf,.doc,.docx,.txt"
+        className="hidden"
+        onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }}
+      />
 
       <TestPicker
         open={pickerOpen}
@@ -170,8 +176,8 @@ export default function Compare() {
               <span className="text-xs text-atlas-ink-2 shrink-0 tabular-nums">{t.question_count} вопр.</span>
               <button
                 onClick={() => changeTests(tests.filter((x) => x.id !== t.id))}
-                className="text-atlas-ink-3 hover:text-atlas-danger shrink-0"
-                aria-label="Убрать тест"
+                className="p-3 -my-3 -mr-3 text-atlas-ink-3 hover:text-atlas-danger shrink-0"
+                aria-label={`Убрать тест ${t.title}`}
               >
                 <X size={16} />
               </button>
@@ -181,8 +187,12 @@ export default function Compare() {
             <div key={i} className="flex items-center gap-3 bg-atlas-surface border border-atlas-border rounded-lg px-4 py-2.5">
               <FileText size={16} className="text-atlas-accent shrink-0" />
               <span className="text-sm text-atlas-ink-2 flex-1 truncate">{f.name}</span>
-              <span className="text-xs text-atlas-ink-3 shrink-0">{(f.size / 1024).toFixed(0)} KB</span>
-              <button onClick={() => removeFile(i)} className="text-atlas-ink-3 hover:text-atlas-danger shrink-0">
+              <span className="text-xs text-atlas-ink-3 shrink-0">{fileSize(f.size)}</span>
+              <button
+                onClick={() => removeFile(i)}
+                className="p-3 -my-3 -mr-3 text-atlas-ink-3 hover:text-atlas-danger shrink-0"
+                aria-label={`Убрать файл ${f.name}`}
+              >
                 <X size={16} />
               </button>
             </div>

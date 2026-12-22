@@ -4,9 +4,8 @@ const rateLimit = require('express-rate-limit');
 const { authenticateToken } = require('../middleware/auth');
 const { processFile } = require('../services/fileProcessor');
 const jobs = require('../services/compareJobs');
+const { startTestCreation, testCreation } = require('../services/compareTestJobs');
 const { getDB } = require('../db/init');
-
-const { logRequest } = require('../services/eventLog');
 
 const router = express.Router();
 
@@ -67,7 +66,7 @@ router.get('/status', readLimiter, authenticateToken, (req, res) => {
 router.get('/:id', readLimiter, authenticateToken, (req, res) => {
   const job = jobs.openJob(req.params.id, req.user.id);
   if (!job) return res.status(404).json({ error: 'Сравнение не найдено' });
-  res.json({ job });
+  res.json({ job: { ...job, creating: testCreation(job.id) } });
 });
 
 // DELETE /api/compare/:id — also stops a running one
@@ -136,52 +135,25 @@ router.post('/', authenticateToken, upload.array('files', 10), async (req, res) 
   }
 });
 
-// POST /api/compare/create-test — create test from unique questions
-router.post('/create-test', authenticateToken, async (req, res) => {
-  const { title, university, access_type, question_type, questions, compare_id } = req.body;
-
-  if (!title || !title.trim()) {
+// POST /api/compare/:id/test — create a test from unique questions of the report, in the background.
+// Body: { title, university, access_type, questions: [index in unique_questions] }.
+// Progress is `creating` in GET /api/compare/:id, the finished test is its `created_test_id`.
+router.post('/:id/test', authenticateToken, (req, res) => {
+  const { title, university, access_type, questions } = req.body;
+  if (typeof title !== 'string' || !title.trim()) {
     return res.status(400).json({ error: 'Название теста обязательно' });
   }
-  if (!Array.isArray(questions) || questions.length === 0) {
-    return res.status(400).json({ error: 'Нет вопросов для создания теста' });
-  }
-
-  const db = getDB();
-  const result = db
-    .prepare(
-      `INSERT INTO tests (title, university, author_id, access_type, question_type)
-       VALUES (?, ?, ?, ?, ?)`
-    )
-    .run(
-      title.trim(),
-      (university || '').trim(),
-      req.user.id,
-      access_type === 'private' ? 'private' : 'public',
-      question_type === 'multiple' ? 'multiple' : 'single'
-    );
-
-  const testId = result.lastInsertRowid;
-
-  const insertQ = db.prepare(
-    `INSERT INTO questions (test_id, text, options, correct_answers, order_num)
-     VALUES (?, ?, ?, ?, ?)`
-  );
-  questions.forEach((q, i) => {
-    insertQ.run(
-      testId,
-      q.text.trim(),
-      JSON.stringify(q.options),
-      JSON.stringify(q.correct_answers || [0]),
-      i
-    );
+  const { status, error } = startTestCreation({
+    userId: req.user.id,
+    compareId: req.params.id,
+    meta: {
+      title: title.trim(),
+      university: String(university || '').trim(),
+      access_type: access_type === 'private' ? 'private' : 'public',
+    },
+    indexes: Array.isArray(questions) ? questions : [],
   });
-
-  logRequest(req, 'compare_create_test', { title, total: questions.length }, testId);
-
-  if (compare_id) jobs.setCreatedTest(String(compare_id), req.user.id, testId);
-
-  res.status(201).json({ id: testId, message: 'Тест создан' });
+  res.status(status).json(error ? { error } : { message: 'Тест создаётся' });
 });
 
 module.exports = router;
