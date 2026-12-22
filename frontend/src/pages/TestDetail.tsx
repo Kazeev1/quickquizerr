@@ -143,6 +143,37 @@ export default function TestDetail() {
   const hasStats = !!user && Object.keys(questionStats).length > 0;
   const isPrivate = test.access_type === 'private';
 
+  const actionsCard = (
+    <div className="card p-4">
+      <div className="eyebrow mb-3">Действия</div>
+      <div className="flex flex-col gap-1">
+        {canTake && (
+          <a href={`/api/tests/${id}/export`} download className="btn-ghost btn-sm justify-start w-full">
+            <Download size={13} /> Скачать базу
+          </a>
+        )}
+        {user && test.question_count > 0 && (
+          <Link to={`/compare?test=${id}`} className="btn-ghost btn-sm justify-start w-full">
+            <GitCompare size={13} /> Сравнить
+          </Link>
+        )}
+        {isOwner && (
+          <>
+            <Link to={`/tests/${id}/edit`} className="btn-ghost btn-sm justify-start w-full">
+              <Edit size={13} /> Редактировать
+            </Link>
+            <Link to={`/tests/${id}/append`} className="btn-ghost btn-sm justify-start w-full">
+              <FilePlus2 size={13} /> Дополнить из файла
+            </Link>
+            <button onClick={() => setDeleteModal(true)} className="btn-ghost btn-sm justify-start w-full text-atlas-danger hover:text-atlas-danger">
+              <Trash2 size={13} /> Удалить
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="screen-in container-atlas pt-9 pb-14">
       <Link to="/" className="btn-ghost btn-sm pl-0 mb-[18px]">
@@ -257,6 +288,9 @@ export default function TestDetail() {
             </div>
           )}
 
+          {/* On phones the actions go above the long question list */}
+          <div className="mt-9 lg:hidden">{actionsCard}</div>
+
           {/* Question list preview */}
           {questions.length > 0 && (
             <div className="mt-9">
@@ -289,34 +323,7 @@ export default function TestDetail() {
 
         {/* Sidebar */}
         <aside className="flex flex-col gap-3 lg:sticky lg:top-[84px] self-start w-full">
-          <div className="card p-4">
-            <div className="eyebrow mb-3">Действия</div>
-            <div className="flex flex-col gap-1">
-              {canTake && (
-                <a href={`/api/tests/${id}/export`} download className="btn-ghost btn-sm justify-start w-full">
-                  <Download size={13} /> Скачать базу
-                </a>
-              )}
-              {user && test.question_count > 0 && (
-                <Link to={`/compare?test=${id}`} className="btn-ghost btn-sm justify-start w-full">
-                  <GitCompare size={13} /> Сравнить
-                </Link>
-              )}
-              {isOwner && (
-                <>
-                  <Link to={`/tests/${id}/edit`} className="btn-ghost btn-sm justify-start w-full">
-                    <Edit size={13} /> Редактировать
-                  </Link>
-                  <Link to={`/tests/${id}/append`} className="btn-ghost btn-sm justify-start w-full">
-                    <FilePlus2 size={13} /> Дополнить из файла
-                  </Link>
-                  <button onClick={() => setDeleteModal(true)} className="btn-ghost btn-sm justify-start w-full text-atlas-danger hover:text-atlas-danger">
-                    <Trash2 size={13} /> Удалить
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
+          <div className="hidden lg:block">{actionsCard}</div>
           <div className="card p-4 text-[12.5px] text-atlas-ink-3 leading-relaxed">
             <div className="eyebrow mb-2">Как работает вес</div>
             В быстром тесте чаще попадаются вопросы, на которые вы ещё не отвечали или ответили неверно.
