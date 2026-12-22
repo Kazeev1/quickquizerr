@@ -261,6 +261,36 @@ function initDB() {
     CREATE INDEX IF NOT EXISTS idx_ai_chats_expires ON ai_chats(expires_at);
   `);
 
+  // «Сравнить»: comparisons run in the background (services/compareJobs.js), last 20 per user are kept.
+  // compare_sources holds file texts and extracted questions only while the comparison is running.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS compare_jobs (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      status TEXT NOT NULL, -- running / done / error
+      sources TEXT NOT NULL,
+      summary TEXT,
+      result TEXT,
+      error TEXT,
+      created_test_id INTEGER,
+      seen INTEGER NOT NULL DEFAULT 0,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      finished_at DATETIME,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_compare_jobs_user ON compare_jobs(user_id, created_at);
+    CREATE TABLE IF NOT EXISTS compare_sources (
+      job_id TEXT NOT NULL,
+      idx INTEGER NOT NULL,
+      text TEXT,
+      questions TEXT,
+      solved INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (job_id, idx),
+      FOREIGN KEY (job_id) REFERENCES compare_jobs(id) ON DELETE CASCADE
+    );
+  `);
+
   // Migrate existing DB: add email verification columns if not present
   try { db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_token TEXT'); } catch {}

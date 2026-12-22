@@ -119,6 +119,7 @@ export const ACTIONS: Record<string, ActionMeta> = {
   'upload.error':        { label: 'Ошибка загрузки', group: 'content', Icon: FileX2, tone: 'danger' },
   append_test:           { label: 'Дополнил тест из файла', group: 'content', Icon: Plus },
   'compare.run':         { label: 'Сравнил источники', group: 'content', Icon: GitCompare },
+  'compare.error':       { label: 'Ошибка сравнения', group: 'content', Icon: FileX2, tone: 'danger' },
   compare_create_test:   { label: 'Создал тест из сравнения', group: 'content', Icon: FilePlus2 },
   'test.update':         { label: 'Изменил тест', group: 'content', Icon: Pencil },
   'test.delete':         { label: 'Удалил тест', group: 'content', Icon: Trash2, tone: 'danger' },

@@ -16,6 +16,7 @@ const practiceRoutes = require('./routes/practice');
 const folderRoutes = require('./routes/folders');
 const progressRoutes = require('./routes/progress');
 const feedRoutes = require('./routes/feed');
+const { resumeCompareJobs } = require('./services/compareJobs');
 const { getOgData, injectOgTags, requestOrigin } = require('./services/ogMeta');
 
 const app = express();
@@ -40,6 +41,8 @@ const globalLimiter = rateLimit({
     (req.method === 'GET' && req.path.startsWith('/tests/upload-jobs/')) ||
     // The finished-tests ticker polls in the background and has its own limiter (routes/feed.js)
     (req.method === 'GET' && req.path === '/feed/finished') ||
+    // Progress of background comparisons, own limiter in routes/compare.js
+    (req.method === 'GET' && /^\/compare(\/|$)/.test(req.path)) ||
     (req.method === 'PUT' && /^\/practice\/tasks\/\d+\/draft$/.test(req.path)),
   message: { error: 'Слишком много запросов. Попробуйте позже.' },
 });
@@ -118,4 +121,5 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`\n✓ Atlas backend running on port ${PORT}`);
+  resumeCompareJobs();
 });
