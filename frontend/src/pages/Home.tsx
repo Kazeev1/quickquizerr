@@ -1,9 +1,9 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, Plus, Star, Megaphone, ChevronLeft, ChevronDown, ChevronRight as ChevronRightIcon, Upload, RotateCcw, FolderPlus, EyeOff, X } from 'lucide-react';
 import api from '../api/client';
 import type { Test, TestFolder } from '../types';
-import CatalogGrid from '../components/CatalogGrid';
+import CatalogGrid, { type CatalogItem } from '../components/CatalogGrid';
 import FolderSheet from '../components/FolderSheet';
 import { sameUni } from '../lib/universities';
 import { suggestFolderName } from '../lib/folderName';
@@ -236,14 +236,16 @@ export default function Home() {
       .catch(() => { /* only «Все вузы» is shown */ });
   }, []);
 
-  // Folders (your own, then other people's public ones) show in the plain catalog
-  // only, and the tests in them are left out of the grid (they still count in the
+  // Folders (your own and other people's public ones) show in the plain catalog only, and the tests in them are left out of the grid (they still count in the
   // total). With a search, a university filter or «Избранные» the list is flat and
   // includes the tests kept in folders. «Скрытые» lists hidden tests and folders.
   const folderMode = view === 'all' && !search && !university;
   const dnd = folderMode && !!user;
   const [folders, setFolders] = useState<TestFolder[]>([]);
-  const [showAllPublic, setShowAllPublic] = useState(false);
+  const [foldersTotal, setFoldersTotal] = useState(0);
+  const [hasOwnFolders, setHasOwnFolders] = useState(false);
+  /** Order of the cards when folders are mixed in with the tests; null: tests only. */
+  const [order, setOrder] = useState<{ type: 'test' | 'folder'; id: number }[] | null>(null);
   const [bumpFolderId, setBumpFolderId] = useState<number | null>(null);
   const [renameNew, setRenameNew] = useState(false);
   const openFolderId = folderMode || onlyHidden ? Number(params.get('folder')) || null : null;
@@ -270,16 +272,15 @@ export default function Home() {
       if (onlyFav) params.favorites = '1';
       if (onlyHidden) params.hidden = '1';
       if (folderMode) params.hide_foldered = '1';
-      const [{ data }, fs] = await Promise.all([
-        api.get('/tests', { params }),
-        folderMode ? api.get('/folders').then((r) => r.data.folders as TestFolder[])
-          : onlyHidden ? api.get('/folders/hidden').then((r) => (r.data.folders as TestFolder[]).map((f) => ({ ...f, is_hidden: true })))
-            : Promise.resolve([]),
-      ]);
+      if (folderMode || onlyHidden) params.with_folders = '1';
+      const { data } = await api.get('/tests', { params });
       setTests(data.tests);
       setTotal(data.total);
       setInFolders(data.in_folders ?? 0);
-      setFolders(fs);
+      setFolders(((data.folders ?? []) as TestFolder[]).map((f) => (onlyHidden ? { ...f, is_hidden: true } : f)));
+      setFoldersTotal(data.folders_total ?? 0);
+      setHasOwnFolders(!!data.has_own_folders);
+      setOrder(data.items ?? null);
     } catch {
       // ignore
     } finally {
@@ -341,16 +342,21 @@ export default function Home() {
     }
   }, [fetchTests]);
 
-  const totalPages = Math.ceil(total / limit);
-  // Other people's public folders: the first few, the rest behind «Показать все».
-  const PUBLIC_SHOWN = 6;
-  const ownFolders = folders.filter((f) => f.is_own);
-  const otherPublic = folderMode ? folders.filter((f) => !f.is_own) : [];
-  const shownFolders = page !== 1 ? []
-    : onlyHidden ? folders
-      : folderMode ? [...ownFolders, ...(showAllPublic ? otherPublic : otherPublic.slice(0, PUBLIC_SHOWN))]
-        : [];
-  const morePublic = folderMode && page === 1 && !showAllPublic ? otherPublic.length - PUBLIC_SHOWN : 0;
+  const totalPages = Math.ceil((total + foldersTotal) / limit);
+  // Folders stand among the tests, in the same sort order.
+  const items = useMemo<CatalogItem[]>(() => {
+    if (!order) return tests.map((test) => ({ test }));
+    const testById = new Map(tests.map((t) => [t.id, t]));
+    const folderById = new Map(folders.map((f) => [f.id, f]));
+    return order.flatMap(({ type, id }): CatalogItem[] => {
+      if (type === 'folder') {
+        const folder = folderById.get(id);
+        return folder ? [{ folder }] : [];
+      }
+      const test = testById.get(id);
+      return test ? [{ test }] : [];
+    });
+  }, [order, tests, folders]);
 
   const resetFilters = () => { setSearch(''); setUniversity(''); setSort('newest'); };
   const filtersActive = !!(search || university || sort !== 'newest');
@@ -373,7 +379,7 @@ export default function Home() {
           <h2 className="m-0 flex-1 flex items-baseline gap-2.5 text-[22px] leading-tight text-atlas-ink">
             {onlyFav ? 'Избранные' : onlyHidden ? 'Скрытые' : search || university ? 'Найдено' : 'Все тесты'}
             <span className="metric text-[14px] text-atlas-ink-2">
-              {onlyHidden && folders.length ? `${total} + ${folders.length} ${folders.length === 1 ? 'папка' : 'папки'}` : total + (folderMode ? inFolders : 0)}
+              {onlyHidden && foldersTotal ? `${total} + ${foldersTotal} ${foldersTotal === 1 ? 'папка' : 'папки'}` : total + (folderMode ? inFolders : 0)}
             </span>
           </h2>
           {filtersActive && (
@@ -421,7 +427,7 @@ export default function Home() {
 
         {loading ? (
           <LoadingSpinner label="Загрузка тестов..." />
-        ) : tests.length === 0 && shownFolders.length === 0 ? (
+        ) : items.length === 0 ? (
           <div className="mt-[18px] rounded-xl border border-dashed border-atlas-border-strong px-6 py-14 text-center">
             <div className="w-10 h-10 mx-auto mb-3.5 rounded-lg inline-flex items-center justify-center bg-atlas-surface-2 border border-atlas-border text-atlas-ink-3">
               <Search size={18} />
@@ -454,7 +460,7 @@ export default function Home() {
           </div>
         ) : (
           <>
-            {dnd && ownFolders.length === 0 && tests.length >= 2 && (
+            {dnd && !hasOwnFolders && tests.length >= 2 && (
               <p className="mt-3.5 mb-0 flex items-center gap-2 text-[12.5px] text-atlas-ink-3">
                 <FolderPlus size={14} className="shrink-0 text-atlas-accent" />
                 <span>
@@ -464,8 +470,7 @@ export default function Home() {
               </p>
             )}
             <CatalogGrid
-              folders={shownFolders}
-              tests={tests}
+              items={items}
               dnd={dnd}
               featuredId={view === 'all' && page === 1 && sort === 'newest' && !search ? tests[0]?.id : undefined}
               dimmed={(t) => onlyFav && !t.is_favorite}
@@ -477,14 +482,6 @@ export default function Home() {
               onDropOnTest={dropOnTest}
               onDropOnFolder={dropOnFolder}
             />
-            {morePublic > 0 && (
-              <div className="mt-3.5 flex justify-center">
-                <button className="btn-secondary btn-sm" onClick={() => setShowAllPublic(true)}>
-                  Показать ещё публичные папки: {morePublic}
-                </button>
-              </div>
-            )}
-
             {totalPages > 1 && (
               <div className="flex justify-center items-center gap-2 mt-8">
                 <button
