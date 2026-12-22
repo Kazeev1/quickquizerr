@@ -9,8 +9,11 @@ import { sameUni } from '../lib/universities';
 import { suggestFolderName } from '../lib/folderName';
 import { testsWord } from '../components/FolderCard';
 import LoadingSpinner from '../components/LoadingSpinner';
+import LoadError from '../components/LoadError';
 import { useAuth } from '../contexts/AuthContext';
 import { useFavoriteToggle } from '../hooks/useFavoriteToggle';
+import { useDebounced } from '../hooks/useDebounced';
+import { authUrl, currentPath } from '../lib/returnTo';
 import ContinueRail from '../components/ContinueRail';
 
 interface PatchNote {
@@ -88,7 +91,7 @@ const UNIVERSITY_CHIPS = 5;
 
 function UploadTile({ loggedIn }: { loggedIn: boolean }) {
   const navigate = useNavigate();
-  const go = () => navigate(loggedIn ? '/create' : '/login');
+  const go = () => navigate(loggedIn ? '/create' : authUrl('/create'));
   return (
     <div
       className="upload-tile"
@@ -203,23 +206,56 @@ export default function Home() {
   const [total, setTotal] = useState(0);
   const [inFolders, setInFolders] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [university, setUniversity] = useState('');
-  const [sort, setSort] = useState('newest');
-  const [page, setPage] = useState(1);
+  const [loadError, setLoadError] = useState('');
   const navigate = useNavigate();
-  // «Все / Избранные / Скрытые» switch; kept in the URL (?view=fav|hidden) so Back
-  // and reload keep it.
+  // The search, filters, page and the «Все / Избранные / Скрытые» switch live in the URL
+  // (?q=&uni=&sort=&page=&view=), so Back and reload keep them.
   const [params, setParams] = useSearchParams();
+  const search = params.get('q') || '';
+  const university = params.get('uni') || '';
+  const rawSort = params.get('sort') || '';
+  const sort = rawSort === 'oldest' || rawSort === 'name' ? rawSort : 'newest';
+  const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+  /** Changes a filter; the list starts again from the first page. */
+  const setFilters = useCallback((changes: { q?: string; uni?: string; sort?: string }) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v && v !== 'newest') next.set(k, v); else next.delete(k);
+    }
+    next.delete('page');
+    setParams(next, { replace: true });
+  }, [setParams]);
+  const setPage = (n: number, replace = false) => {
+    const next = new URLSearchParams(params);
+    if (n > 1) next.set('page', String(n)); else next.delete('page');
+    setParams(next, { replace });
+  };
+
+  // What is typed in the search field; it becomes the search after a short pause.
+  const [query, setQuery] = useState(search);
+  const settledQuery = useDebounced(query).trim();
+  const changeQuery = (q: string) => {
+    setQuery(q);
+    if (!q) setFilters({ q: '' });
+  };
+  useEffect(() => {
+    if (settledQuery !== (new URLSearchParams(window.location.search).get('q') || '')) setFilters({ q: settledQuery });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settledQuery]);
+  // The address changed by itself (Back, the logo): show its search in the field.
+  useEffect(() => {
+    setQuery((q) => (q.trim() === search ? q : search));
+  }, [search]);
   const rawView = params.get('view');
   const view: 'all' | 'fav' | 'hidden' = user && (rawView === 'fav' || rawView === 'hidden') ? rawView : 'all';
   const onlyFav = view === 'fav';
   const onlyHidden = view === 'hidden';
   const setView = (v: 'all' | 'fav' | 'hidden') => {
-    if (v !== 'all' && !user) { navigate('/login'); return; }
+    if (v !== 'all' && !user) { navigate(authUrl(currentPath())); return; }
     const next = new URLSearchParams(params);
     if (v !== 'all') next.set('view', v); else next.delete('view');
     next.delete('folder');
+    next.delete('page');
     setParams(next, { replace: true });
   };
   const setOnlyFav = (v: boolean) => setView(v ? 'fav' : 'all');
@@ -263,8 +299,10 @@ export default function Home() {
     setParams((p) => { const n = new URLSearchParams(p); n.delete('folder'); return n; }, { replace: true });
   }, [navigate, setParams]);
 
+  const lastFetch = useRef(0);
   const fetchTests = useCallback(async (quiet = false) => {
-    if (!quiet) setLoading(true);
+    const fetchId = ++lastFetch.current;
+    if (!quiet) { setLoading(true); setLoadError(''); }
     try {
       const params: Record<string, string> = { sort, page: String(page), limit: String(limit) };
       if (search) params.search = search;
@@ -274,6 +312,8 @@ export default function Home() {
       if (folderMode) params.hide_foldered = '1';
       if (folderMode || onlyHidden) params.with_folders = '1';
       const { data } = await api.get('/tests', { params });
+      if (fetchId !== lastFetch.current) return; // a newer search is already on its way
+      setLoadError('');
       setTests(data.tests);
       setTotal(data.total);
       setInFolders(data.in_folders ?? 0);
@@ -281,10 +321,14 @@ export default function Home() {
       setFoldersTotal(data.folders_total ?? 0);
       setHasOwnFolders(!!data.has_own_folders);
       setOrder(data.items ?? null);
-    } catch {
-      // ignore
+    } catch (err: any) {
+      // A failed quiet refresh leaves the list as it is.
+      if (fetchId !== lastFetch.current || quiet) return;
+      setLoadError(err.response?.status === 429 && err.response.data?.error
+        ? err.response.data.error
+        : 'Проверьте интернет и попробуйте ещё раз.');
     } finally {
-      if (!quiet) setLoading(false);
+      if (fetchId === lastFetch.current) setLoading(false);
     }
   }, [search, university, sort, page, onlyFav, onlyHidden, folderMode]);
   const refreshQuiet = useCallback(() => { fetchTests(true); }, [fetchTests]);
@@ -317,10 +361,6 @@ export default function Home() {
   };
 
   useEffect(() => {
-    setPage(1);
-  }, [search, university, sort, view]);
-
-  useEffect(() => {
     fetchTests();
   }, [fetchTests]);
 
@@ -343,6 +383,11 @@ export default function Home() {
   }, [fetchTests]);
 
   const totalPages = Math.ceil((total + foldersTotal) / limit);
+  // A page from an old link that no longer exists: show the last one.
+  useEffect(() => {
+    if (!loading && totalPages > 0 && page > totalPages) setPage(totalPages, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, page, totalPages]);
   // Folders stand among the tests, in the same sort order.
   const items = useMemo<CatalogItem[]>(() => {
     if (!order) return tests.map((test) => ({ test }));
@@ -358,7 +403,7 @@ export default function Home() {
     });
   }, [order, tests, folders]);
 
-  const resetFilters = () => { setSearch(''); setUniversity(''); setSort('newest'); };
+  const resetFilters = () => { setQuery(''); setFilters({ q: '', uni: '', sort: '' }); };
   const filtersActive = !!(search || university || sort !== 'newest');
 
   return (
@@ -366,11 +411,11 @@ export default function Home() {
       <Hero
         loggedIn={!!user}
         testCount={testCount}
-        search={search}
-        onSearch={setSearch}
+        search={query}
+        onSearch={changeQuery}
         universities={universities}
         university={university}
-        onUniversity={setUniversity}
+        onUniversity={(uni) => setFilters({ uni })}
       />
       {user && <ContinueRail userId={user.id} />}
 
@@ -379,7 +424,7 @@ export default function Home() {
           <h2 className="m-0 flex-1 flex items-baseline gap-2.5 text-[22px] leading-tight text-atlas-ink">
             {onlyFav ? 'Избранные' : onlyHidden ? 'Скрытые' : search || university ? 'Найдено' : 'Все тесты'}
             <span className="metric text-[14px] text-atlas-ink-2">
-              {onlyHidden && foldersTotal ? `${total} + ${foldersTotal} ${foldersTotal === 1 ? 'папка' : 'папки'}` : total + (folderMode ? inFolders : 0)}
+              {loadError ? '' : onlyHidden && foldersTotal ? `${total} + ${foldersTotal} ${foldersTotal === 1 ? 'папка' : 'папки'}` : total + (folderMode ? inFolders : 0)}
             </span>
           </h2>
           {filtersActive && (
@@ -390,7 +435,7 @@ export default function Home() {
             <select
               className="input catalog-sort"
               value={sort}
-              onChange={(e) => setSort(e.target.value)}
+              onChange={(e) => setFilters({ sort: e.target.value })}
               aria-label="Сортировка"
             >
               <option value="newest">Сначала новые</option>
@@ -427,6 +472,8 @@ export default function Home() {
 
         {loading ? (
           <LoadingSpinner label="Загрузка тестов..." />
+        ) : loadError ? (
+          <LoadError title="Не удалось загрузить тесты" text={loadError} onRetry={() => fetchTests()} />
         ) : items.length === 0 ? (
           <div className="mt-[18px] rounded-xl border border-dashed border-atlas-border-strong px-6 py-14 text-center">
             <div className="w-10 h-10 mx-auto mb-3.5 rounded-lg inline-flex items-center justify-center bg-atlas-surface-2 border border-atlas-border text-atlas-ink-3">
@@ -487,7 +534,7 @@ export default function Home() {
                 <button
                   className="btn-secondary btn-sm"
                   disabled={page === 1}
-                  onClick={() => setPage((p) => p - 1)}
+                  onClick={() => setPage(page - 1)}
                 >
                   <ChevronLeft size={14} /> Назад
                 </button>
@@ -497,7 +544,7 @@ export default function Home() {
                 <button
                   className="btn-secondary btn-sm"
                   disabled={page === totalPages}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => setPage(page + 1)}
                 >
                   Вперёд <ChevronRightIcon size={14} />
                 </button>

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Plus, Sun, Moon, Menu, X, ChevronDown, Code2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { authUrl, nextPath } from '../lib/returnTo';
 import Logo from './Logo';
 import ExperimentalSwitch from './ExperimentalSwitch';
 import CompareMark from './CompareMark';
@@ -23,6 +24,16 @@ export default function Header() {
   const { theme, toggle } = useTheme();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // «Войти» and «Создать аккаунт» bring the person back to the page they were opened from.
+  const { pathname, search } = useLocation();
+  const backTo = pathname === '/login' || pathname === '/register' ? nextPath(search) : pathname + search;
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
   const compare = useCompareStatus(user?.id);
 
   const handleLogout = () => {
@@ -88,8 +99,8 @@ export default function Header() {
           ) : (
             <>
               <Link to="/create" className="btn-ghost btn-sm">Создать тест</Link>
-              <Link to="/login" className="btn-ghost btn-sm">Войти</Link>
-              <Link to="/register" className="btn-primary btn-sm">Создать аккаунт</Link>
+              <Link to={authUrl(backTo)} className="btn-ghost btn-sm">Войти</Link>
+              <Link to={authUrl(backTo, 'register')} className="btn-primary btn-sm">Создать аккаунт</Link>
             </>
           )}
           {themeBtn}
@@ -115,8 +126,6 @@ export default function Header() {
               <span className="font-medium">{user.username}</span>
             </div>
           )}
-          {user && <FeedSwitch checked={!user.hide_from_feed} onChange={(v) => setFeedHidden(!v)} />}
-          {user && <ExperimentalSwitch />}
           <Link to="/" onClick={close} className={mobileLink}>Каталог тестов</Link>
           {user && <Link to="/favorites" onClick={close} className={mobileLink}>Избранные тесты</Link>}
           {user && <Link to="/progress" onClick={close} className={mobileLink}>Мой прогресс</Link>}
@@ -132,13 +141,19 @@ export default function Header() {
             <Plus size={14} /> Создать тест
           </Link>
           {user ? (
-            <button onClick={handleLogout} className="btn-secondary justify-center w-full">
-              <LogOut size={14} /> Выйти
-            </button>
+            <>
+              <div className="divider mt-3 mb-1" />
+              <div className="px-3 pt-1 text-[12.5px] font-medium text-atlas-ink-2">Настройки</div>
+              <FeedSwitch checked={!user.hide_from_feed} onChange={(v) => setFeedHidden(!v)} />
+              <ExperimentalSwitch labelled />
+              <button onClick={handleLogout} className="btn-secondary justify-center w-full mt-1.5">
+                <LogOut size={14} /> Выйти
+              </button>
+            </>
           ) : (
             <>
-              <Link to="/register" onClick={close} className="btn-secondary justify-center w-full">Создать аккаунт</Link>
-              <Link to="/login" onClick={close} className="btn-secondary justify-center w-full">Войти</Link>
+              <Link to={authUrl(backTo, 'register')} onClick={close} className="btn-secondary justify-center w-full">Создать аккаунт</Link>
+              <Link to={authUrl(backTo)} onClick={close} className="btn-secondary justify-center w-full">Войти</Link>
             </>
           )}
         </div>

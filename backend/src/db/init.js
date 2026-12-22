@@ -22,6 +22,9 @@ function initDB() {
   db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
+  // SQLite's LOWER() and LIKE ignore case for Latin letters only. FOLD() does it for Cyrillic
+  // too and treats «ё» as «е». Use it for every text search: INSTR(FOLD(column), FOLD(?)) > 0.
+  db.function('FOLD', { deterministic: true }, (v) => (v == null ? '' : String(v).trim().toLowerCase().replace(/ё/g, 'е')));
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (

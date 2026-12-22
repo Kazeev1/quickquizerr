@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
-  FileQuestion, Building2, Clock, Lock, Globe, User, Edit, Trash2,
-  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, GitCompare, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check,
-  History, RotateCcw, FilePlus2,
+  PlayCircle, Building2, Clock, Lock, User, Edit, Trash2, GraduationCap, AlertCircle, Zap, Download, GitCompare, ChevronDown, ArrowLeft, Shuffle, Check, RotateCcw, FilePlus2,
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
+import StartPanel, { type StartMode } from '../components/StartPanel';
+import ExamThemeSwitch from '../examThemes/ExamThemeSwitch';
+import { useExamTheme } from '../examThemes/registry';
+import { useExperimental } from '../contexts/ExperimentalContext';
 import Modal from '../components/Modal';
 import type { TestProgressSummary } from '../types';
-import { MODE_LABEL, dropAttempt, progressPercent, resumeUrl, timeAgo } from '../lib/testProgress';
 import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
 import { fetchMistakes, mistakesUrl, MISTAKES_LIMIT } from '../lib/mistakes';
 
@@ -22,26 +24,24 @@ interface QuestionStat {
   last_correct: number | null;
 }
 
-function calcWeight(stat: QuestionStat | undefined): number {
-  if (!stat || stat.total_answers === 0) return 15;
-  if (stat.last_correct === 0) return 20;
-  if (stat.correct_streak >= 3) return 2.5;
-  return 10;
+/** How well a question is known; the list goes from the ones to repeat to the learned ones. */
+type Known = 'mistake' | 'new' | 'answered' | 'learned';
+const KNOWN_ORDER: Known[] = ['mistake', 'new', 'answered', 'learned'];
+
+function knownState(stat: QuestionStat | undefined): Known {
+  if (!stat || stat.total_answers === 0) return 'new';
+  if (stat.last_correct === 0) return 'mistake';
+  return stat.correct_streak >= 3 ? 'learned' : 'answered';
 }
 
-function WeightBadge({ weight }: { weight: number }) {
-  let cls = 'bg-atlas-surface-2 text-atlas-ink-2';
-  let label = `${weight}`;
-  if (weight === 20) { cls = 'bg-atlas-danger-soft text-atlas-danger'; label = '20'; }
-  else if (weight === 15) { cls = 'bg-atlas-accent-soft text-atlas-accent'; label = '15'; }
-  else if (weight === 2.5) { cls = 'bg-atlas-success-soft text-atlas-success'; label = '2.5'; }
-  return (
-    <span className={`inline-flex items-center gap-0.5 font-mono text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0 ${cls}`} title="Вес вопроса (вероятность появления в быстром тесте)">
-      <TrendingUp size={10} />
-      {label}
-    </span>
-  );
-}
+const KNOWN_LABEL: Record<Known, { text: string; cls: string } | null> = {
+  mistake: { text: 'Ошибка', cls: 'text-atlas-danger' },
+  new: { text: 'Новый', cls: 'text-atlas-accent' },
+  answered: null,
+  learned: { text: 'Выучен', cls: 'text-atlas-success' },
+};
+
+const PREVIEW_COUNT = 5;
 
 const SHUFFLE_KEY = 'shuffleQuestions';
 
@@ -62,10 +62,14 @@ export default function TestDetail() {
   const [deleteModal, setDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [questionStats, setQuestionStats] = useState<Record<number, QuestionStat>>({});
+  const [showAll, setShowAll] = useState(false);
   const [mistakeCount, setMistakeCount] = useState(0);
+  usePageTitle(test?.title);
   const [progress, setProgress] = useState<TestProgressSummary | null>(null);
   const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
 
+  const { enabled: experimental } = useExperimental();
+  const { theme: examTheme, setTheme: setExamTheme } = useExamTheme();
   const [examPick, setExamPick] = useState<ExamPick>(loadExamPick);
 
   const changeExamPick = (pick: ExamPick) => {
@@ -143,30 +147,88 @@ export default function TestDetail() {
   const hasStats = !!user && Object.keys(questionStats).length > 0;
   const isPrivate = test.access_type === 'private';
 
-  const actionsCard = (
+  const countOf = (n: number) => `${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}`;
+  const mistakes = Math.min(mistakeCount, MISTAKES_LIMIT);
+  const modes: StartMode[] = [
+    ...(hasSprint ? [{
+      key: 'sprint',
+      to: `/tests/${id}/take?mode=sprint`,
+      title: 'Быстрый тест',
+      name: 'Быстрый',
+      note: countOf(30),
+      desc: hasStats ? '30 вопросов, чаще попадаются те, где вы ошибались.' : '30 случайных вопросов.',
+      cta: 'Начать быстрый тест',
+      icon: <Zap size={15} />,
+    }] : []),
+    {
+      key: 'normal',
+      to: `/tests/${id}/take?mode=normal${shuffleQuestions ? '' : '&shuffle=0'}`,
+      title: 'Полный тест',
+      name: 'Полный',
+      note: countOf(questions.length),
+      desc: `${countOf(questions.length)}. Ответ проверяется сразу, можно спросить ИИ.`,
+      cta: 'Начать полный тест',
+      icon: <PlayCircle size={15} />,
+      settings: <ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />,
+    },
+    ...(hasExam ? [{
+      key: 'exam',
+      to: `/tests/${id}/take?mode=exam&count=${examCount}`,
+      title: 'Экзамен',
+      name: 'Экзамен',
+      note: countOf(examCount),
+      desc: 'Без подсказок, результат в конце.',
+      cta: 'Начать экзамен',
+      icon: <GraduationCap size={15} />,
+      settings: (
+        <>
+          <ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />
+          {/* Exam designs are still an experiment, as in the exam itself. */}
+          {experimental && <ExamThemeSwitch value={examTheme.id} onChange={setExamTheme} />}
+        </>
+      ),
+    }] : []),
+    ...(mistakeCount > 0 ? [{
+      key: 'mistakes',
+      to: mistakesUrl(id!),
+      title: 'Частые ошибки',
+      name: 'Ошибки',
+      note: countOf(mistakes),
+      desc: `${countOf(mistakes)}, где вы ошибались. Три верных ответа подряд, и вопрос уходит из списка.`,
+      cta: 'Повторить ошибки',
+      icon: <RotateCcw size={15} />,
+    }] : []),
+  ];
+
+  const sorted = hasStats
+    ? [...questions].sort((a, b) =>
+        KNOWN_ORDER.indexOf(knownState(questionStats[a.id])) - KNOWN_ORDER.indexOf(knownState(questionStats[b.id])))
+    : questions;
+
+  const actions = (
     <div className="card p-4">
-      <div className="eyebrow mb-3">Действия</div>
-      <div className="flex flex-col gap-1">
+      <div className="eyebrow mb-2">Действия</div>
+      <div className="flex flex-col">
         {canTake && (
-          <a href={`/api/tests/${id}/export`} download className="btn-ghost btn-sm justify-start w-full">
-            <Download size={13} /> Скачать базу
+          <a href={`/api/tests/${id}/export`} download className="btn-ghost justify-start w-full min-h-[44px]">
+            <Download size={16} /> Скачать базу
           </a>
         )}
         {user && test.question_count > 0 && (
-          <Link to={`/compare?test=${id}`} className="btn-ghost btn-sm justify-start w-full">
-            <GitCompare size={13} /> Сравнить
+          <Link to={`/compare?test=${id}`} className="btn-ghost justify-start w-full min-h-[44px]">
+            <GitCompare size={16} /> Сравнить
           </Link>
         )}
         {isOwner && (
           <>
-            <Link to={`/tests/${id}/edit`} className="btn-ghost btn-sm justify-start w-full">
-              <Edit size={13} /> Редактировать
+            <Link to={`/tests/${id}/edit`} className="btn-ghost justify-start w-full min-h-[44px]">
+              <Edit size={16} /> Редактировать
             </Link>
-            <Link to={`/tests/${id}/append`} className="btn-ghost btn-sm justify-start w-full">
-              <FilePlus2 size={13} /> Дополнить из файла
+            <Link to={`/tests/${id}/append`} className="btn-ghost justify-start w-full min-h-[44px]">
+              <FilePlus2 size={16} /> Дополнить из файла
             </Link>
-            <button onClick={() => setDeleteModal(true)} className="btn-ghost btn-sm justify-start w-full text-atlas-danger hover:text-atlas-danger">
-              <Trash2 size={13} /> Удалить
+            <button onClick={() => setDeleteModal(true)} className="btn-ghost justify-start w-full min-h-[44px] text-atlas-danger hover:text-atlas-danger">
+              <Trash2 size={16} /> Удалить
             </button>
           </>
         )}
@@ -180,14 +242,11 @@ export default function TestDetail() {
         <ArrowLeft size={14} /> Каталог
       </Link>
 
-      <div className="grid gap-7 lg:grid-cols-[1fr_320px]">
-        {/* Main */}
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-3">
-            <span className={isPrivate ? 'chip' : 'chip-success'}>
-              {isPrivate ? <><Lock size={10} /> По ссылке</> : <><Globe size={10} /> Публичный</>}
-            </span>
-          </div>
+      <div className="grid gap-x-10 gap-y-7 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr]">
+        <div>
+          {isPrivate && (
+            <div className="mb-3"><span className="chip"><Lock size={10} /> По ссылке</span></div>
+          )}
           <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-3.5 max-w-[720px]">{test.title}</h1>
 
           <div className="flex items-center gap-3 flex-wrap text-[13px] text-atlas-ink-3">
@@ -198,83 +257,28 @@ export default function TestDetail() {
             <span className="inline-flex items-center gap-1.5"><Clock size={13} /> {formatDate(test.created_at)}</span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-7">
-            <StatTile label="вопросов" value={String(questions.length)} icon={<FileQuestion size={13} />} accent />
-            <StatTile label="тип ответа" value={test.question_type === 'multiple' ? 'Несколько' : 'Один'} icon={<ListChecks size={13} />} />
-            {pending.length > 0 && <StatTile label="на проверке" value={String(pending.length)} icon={<AlertCircle size={13} />} />}
-          </div>
+          <p className="mt-2 mb-0 text-[14px] text-atlas-ink-2">
+            {questions.length} {plural(questions.length, 'вопрос', 'вопроса', 'вопросов')}, {test.question_type === 'multiple' ? 'несколько ответов' : 'один ответ'}
+          </p>
+        </div>
 
-          {progress && canTake && user && (
-            <ResumeBanner
-              progress={progress}
-              testId={test.id}
-              onDrop={() => {
-                setProgress(null);
-                dropAttempt(user.id, test.id).catch(() => { /* ignore */ });
-              }}
-            />
+        {/* Phone: right under the title. Desktop: its own column. */}
+        <aside className="flex flex-col gap-3 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-[84px] self-start w-full">
+          {canTake ? (
+            <StartPanel testId={test.id} modes={modes} progress={user ? progress : null} />
+          ) : (
+            <p className="m-0 text-atlas-accent text-sm flex items-center gap-2">
+              <AlertCircle size={16} />
+              В тесте нет вопросов. Добавьте их в редакторе.
+            </p>
           )}
+          {actions}
+        </aside>
 
-          {/* Modes */}
-          <div className="mt-9">
-            <div className="eyebrow mb-3">{progress ? 'Или начать заново' : 'Режим прохождения'}</div>
-            {canTake ? (
-              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                {hasSprint && (
-                  <ModeCard
-                    to={`/tests/${id}/take?mode=sprint`}
-                    primary
-                    icon={<Zap size={13} />}
-                    title="Быстрый тест"
-                    desc="30 вопросов, подобранных по весу: чаще попадаются те, где вы ошибались."
-                    cta="Начать быстрый тест"
-                  />
-                )}
-                <ModeCard
-                  to={`/tests/${id}/take?mode=normal${shuffleQuestions ? '' : '&shuffle=0'}`}
-                  primary={!hasSprint}
-                  icon={<PlayCircle size={13} />}
-                  title="Полный тест"
-                  desc={`Все ${questions.length} вопросов. Ответ проверяется сразу, можно спросить ИИ.`}
-                  cta="Пройти полный тест"
-                  extra={<ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />}
-                />
-                {hasExam && (
-                  <ModeCard
-                    to={`/tests/${id}/take?mode=exam&count=${examCount}`}
-                    icon={<GraduationCap size={13} />}
-                    title="Режим экзамена"
-                    desc={examCount === questions.length
-                      ? `Все ${questions.length} ${plural(questions.length, 'вопрос', 'вопроса', 'вопросов')} в случайном порядке, без подсказок. Результат в конце.`
-                      : `${examCount} ${plural(examCount, 'случайный вопрос', 'случайных вопроса', 'случайных вопросов')} без подсказок. Результат в конце.`}
-                    cta="Запустить экзамен"
-                    extra={<ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />}
-                  />
-                )}
-                {mistakeCount > 0 && (
-                  <ModeCard
-                    to={mistakesUrl(id!)}
-                    icon={<RotateCcw size={13} />}
-                    title="Частые ошибки"
-                    desc={mistakeCount > MISTAKES_LIMIT
-                      ? `${MISTAKES_LIMIT} вопросов, где вы ошибаетесь чаще всего, по всем вашим попыткам.`
-                      : `${mistakeCount} ${plural(mistakeCount, 'вопрос', 'вопроса', 'вопросов')}, где вы ошибались, по всем вашим попыткам. Трижды подряд верно — вопрос уходит из списка.`}
-                    cta="Повторить ошибки"
-                    badge={Math.min(mistakeCount, MISTAKES_LIMIT)}
-                  />
-                )}
-              </div>
-            ) : (
-              <p className="text-atlas-accent text-sm flex items-center gap-2">
-                <AlertCircle size={16} />
-                В тесте нет вопросов. Добавьте их в редакторе.
-              </p>
-            )}
-          </div>
-
+        <div>
           {/* Pending questions review */}
           {pending.length > 0 && (
-            <div className="mt-6 rounded-xl border border-atlas-accent-line bg-atlas-accent-soft p-4">
+            <div className="mb-7 rounded-xl border border-atlas-accent-line bg-atlas-accent-soft p-4">
               <div className="flex items-center gap-2 mb-1.5">
                 <AlertCircle size={16} className="text-atlas-accent" />
                 <span className="font-medium text-atlas-ink">{pending.length} вопросов ожидают проверки</span>
@@ -288,48 +292,40 @@ export default function TestDetail() {
             </div>
           )}
 
-          {/* On phones the actions go above the long question list */}
-          <div className="mt-9 lg:hidden">{actionsCard}</div>
-
           {/* Question list preview */}
           {questions.length > 0 && (
-            <div className="mt-9">
-              <div className="flex justify-between items-baseline mb-3">
+            <div>
+              <div className="flex justify-between items-baseline gap-3 mb-3">
                 <div className="eyebrow">Вопросы · {questions.length}</div>
-                {hasStats && (
-                  <span className="text-xs text-atlas-ink-3 flex items-center gap-1">
-                    <TrendingUp size={12} /> Сортировка по весу
-                  </span>
-                )}
+                {hasStats && <span className="text-[13px] text-atlas-ink-2">Сначала то, где вы ошибались</span>}
               </div>
-              <div className="card divide-y divide-atlas-border">
-                {(hasStats
-                  ? [...questions].sort((a, b) => calcWeight(questionStats[b.id]) - calcWeight(questionStats[a.id]))
-                  : questions.slice(0, 5)
-                ).map((q, i) => (
-                  <div key={q.id} className="flex gap-3 text-sm items-start px-4 py-3">
-                    <span className="num-badge">{i + 1}</span>
-                    <p className="text-atlas-ink-2 line-clamp-2 flex-1 pt-0.5">{q.text}</p>
-                    {hasStats && <WeightBadge weight={calcWeight(questionStats[q.id])} />}
-                  </div>
-                ))}
-                {!hasStats && questions.length > 5 && (
-                  <p className="text-[13px] text-atlas-ink-3 px-4 py-3">... и ещё {questions.length - 5} вопросов</p>
+              <div className="card divide-y divide-atlas-border overflow-hidden">
+                {(showAll ? sorted : sorted.slice(0, PREVIEW_COUNT)).map((q, i) => {
+                  const known = hasStats ? KNOWN_LABEL[knownState(questionStats[q.id])] : null;
+                  return (
+                    <div key={q.id} className="flex gap-3 text-sm items-start px-4 py-3">
+                      <span className="num-badge">{i + 1}</span>
+                      <p className="text-atlas-ink-2 line-clamp-2 flex-1 pt-0.5">{q.text}</p>
+                      {known && <span className={`shrink-0 pt-0.5 text-[12.5px] font-medium ${known.cls}`}>{known.text}</span>}
+                    </div>
+                  );
+                })}
+                {questions.length > PREVIEW_COUNT && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((v) => !v)}
+                    aria-expanded={showAll}
+                    className="w-full min-h-[48px] flex items-center justify-center gap-1.5 text-[14px] font-medium text-atlas-accent hover:bg-atlas-bg-elev transition-colors"
+                  >
+                    {showAll ? 'Свернуть' : `Показать все ${questions.length}`}
+                    <ChevronDown size={15} className={showAll ? 'rotate-180' : ''} />
+                  </button>
                 )}
               </div>
             </div>
           )}
         </div>
 
-        {/* Sidebar */}
-        <aside className="flex flex-col gap-3 lg:sticky lg:top-[84px] self-start w-full">
-          <div className="hidden lg:block">{actionsCard}</div>
-          <div className="card p-4 text-[12.5px] text-atlas-ink-3 leading-relaxed">
-            <div className="eyebrow mb-2">Как работает вес</div>
-            В быстром тесте чаще попадаются вопросы, на которые вы ещё не отвечали или ответили неверно.
-            Вопросы, на которые вы трижды подряд ответили верно, встречаются реже.
-          </div>
-        </aside>
       </div>
 
       <Modal open={deleteModal} onClose={() => setDeleteModal(false)} title="Удалить тест">
@@ -345,52 +341,9 @@ export default function TestDetail() {
   );
 }
 
-function StatTile({ label, value, icon, accent }: { label: string; value: string; icon: React.ReactNode; accent?: boolean }) {
-  return (
-    <div className="card px-4 py-3.5">
-      <div className="flex items-center gap-1.5 text-atlas-ink-3">{icon}<span className="font-mono text-[10.5px] uppercase tracking-[0.08em]">{label}</span></div>
-      <div className={`metric text-[22px] mt-1.5 ${accent ? 'text-atlas-accent' : 'text-atlas-ink'}`}>{value}</div>
-    </div>
-  );
-}
-
-function ModeCard({ to, title, desc, cta, icon, primary, extra, badge }: {
-  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean; extra?: React.ReactNode; badge?: number;
-}) {
-  return (
-    <div
-      className={`flex flex-col rounded-xl border transition-colors ${
-        primary
-          ? 'border-atlas-accent-line bg-atlas-accent-soft hover:border-atlas-accent'
-          : 'border-atlas-border bg-atlas-surface hover:border-atlas-border-strong hover:bg-atlas-bg-elev'
-      }`}
-    >
-      <Link to={to} className="flex flex-col flex-1 p-[18px] group">
-        <div className={`flex items-center gap-2 text-[15px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink'}`}>
-          {icon} {title}
-          {badge != null && (
-            <span className="ml-auto inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full font-mono text-[11px] font-semibold bg-atlas-danger-soft text-atlas-danger">
-              {badge}
-            </span>
-          )}
-        </div>
-        <p className="text-[13px] text-atlas-ink-3 mt-1.5 mb-4 leading-relaxed">{desc}</p>
-        <span className={`mt-auto inline-flex items-center gap-1.5 text-[12.5px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink-2'}`}>
-          {cta} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
-        </span>
-      </Link>
-      {extra && (
-        <div className={`border-t px-[18px] py-2.5 ${primary ? 'border-atlas-accent-line' : 'border-atlas-border'}`}>
-          {extra}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function ShuffleToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center gap-2.5 cursor-pointer select-none text-[13px] text-atlas-ink-2 hover:text-atlas-ink">
+    <label className="flex items-center gap-2.5 min-h-[36px] cursor-pointer select-none text-[14px] text-atlas-ink-2 hover:text-atlas-ink">
       <input
         type="checkbox"
         checked={checked}
@@ -410,49 +363,5 @@ function ShuffleToggle({ checked, onChange }: { checked: boolean; onChange: (v: 
       <Shuffle size={13} className={checked ? 'text-atlas-accent' : 'text-atlas-ink-3'} />
       Перемешивать вопросы
     </label>
-  );
-}
-
-function ResumeBanner({ progress, testId, onDrop }: { progress: TestProgressSummary; testId: number; onDrop: () => void }) {
-  const pct = progressPercent(progress);
-  const [confirming, setConfirming] = useState(false);
-  return (
-    <div className="mt-7 rounded-xl border border-atlas-accent-line bg-atlas-accent-soft p-4 sm:p-[18px] resume-toast">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 text-[15px] font-medium text-atlas-ink">
-            <History size={15} className="text-atlas-accent" /> Вы не закончили тест
-          </div>
-          <div className="mt-1 text-[13px] text-atlas-ink-2">
-            {MODE_LABEL[progress.mode]} · отвечено <span className="metric text-atlas-ink">{progress.answered}</span> из{' '}
-            <span className="metric text-atlas-ink">{progress.total}</span> · {timeAgo(progress.updated_at)}
-          </div>
-          <div className="mt-3 h-1.5 rounded-full bg-atlas-surface-3 overflow-hidden" aria-hidden>
-            <div className="h-full rounded-full bg-atlas-accent transition-[width] duration-700" style={{ width: `${Math.max(pct, 2)}%` }} />
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {confirming ? (
-            <>
-              <span className="text-[12.5px] text-atlas-ink-2 mr-1">Удалить ответы?</span>
-              <button className="btn-danger btn-sm" onClick={onDrop}>Сбросить</button>
-              <button className="btn-secondary btn-sm" onClick={() => setConfirming(false)}>Нет</button>
-            </>
-          ) : (
-            <>
-              <button className="btn-ghost btn-sm text-atlas-ink-2" onClick={() => setConfirming(true)} title="Сбросить прогресс">
-                <RotateCcw size={13} /> Сбросить
-              </button>
-              <Link to={resumeUrl(testId, progress.mode)} className="btn-primary btn-sm flex-1 sm:flex-none justify-center">
-                Продолжить с вопроса {Math.min(progress.current + 1, progress.total)} <ArrowRight size={14} />
-              </Link>
-            </>
-          )}
-        </div>
-      </div>
-      <p className="mt-3 text-[12px] text-atlas-ink-3">
-        Если начать тест заново, сохранённый прогресс заменится после первого ответа.
-      </p>
-    </div>
   );
 }

@@ -6,6 +6,8 @@ import Header from './components/Header';
 import FinishTicker from './components/FinishTicker';
 import Footer from './components/Footer';
 import AutoUpdate from './components/AutoUpdate';
+import RouteTitle from './components/RouteTitle';
+import { authUrl } from './lib/returnTo';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -25,14 +27,20 @@ import Favorites from './pages/Favorites';
 import Progress from './pages/Progress';
 import NotFound from './pages/NotFound';
 
+/** To the login page, and back here after it. */
+function ToLogin() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={authUrl(pathname + search)} replace />;
+}
+
 function PrivateRoute({ children }: { children: JSX.Element }) {
   const { user } = useAuth();
-  return user ? children : <Navigate to="/login" replace />;
+  return user ? children : <ToLogin />;
 }
 
 function AdminRoute({ children }: { children: JSX.Element }) {
   const { user } = useAuth();
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <ToLogin />;
   if (user.role !== 'admin') return <Navigate to="/" replace />;
   return children;
 }
@@ -48,6 +56,7 @@ function AppRoutes() {
   return (
     <div className="min-h-screen flex flex-col">
       <AutoUpdate />
+      <RouteTitle />
       <Header />
       <TickerSlot />
       <main className="flex-1 flex flex-col">

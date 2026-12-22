@@ -1,12 +1,14 @@
 import { useState, FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import AuthLayout from '../components/AuthLayout';
+import { authUrl, nextPath } from '../lib/returnTo';
 
 export default function Register() {
   const { register, loading } = useAuth();
   const navigate = useNavigate();
+  const next = nextPath(useLocation().search);
   const [form, setForm] = useState({ email: '', password: '', confirm_password: '', username: '' });
   const [error, setError] = useState('');
 
@@ -18,7 +20,7 @@ export default function Register() {
     setError('');
     try {
       await register(form.email, form.password, form.confirm_password, form.username);
-      navigate('/');
+      navigate(next, { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.error || 'Ошибка регистрации');
     }
@@ -56,7 +58,7 @@ export default function Register() {
       </form>
 
       <p className="mt-6 text-[13px] text-atlas-ink-3 text-center">
-        Уже есть аккаунт? <Link to="/login" className="link">Войти</Link>
+        Уже есть аккаунт? <Link to={authUrl(next, 'login')} className="link">Войти</Link>
       </p>
     </AuthLayout>
   );

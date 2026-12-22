@@ -16,7 +16,7 @@
 
 | Путь | Что там |
 |---|---|
-| `index.js` | Middleware, лимиты запросов, подключение маршрутов, раздача фронтенда, `/api/version` |
+| `index.js` | Middleware, лимиты запросов (по адресу посетителя, `trust proxy` для Railway), подключение маршрутов, раздача фронтенда, `/api/version` |
 | `middleware/auth.js` | `authenticateToken`, `optionalAuth` (гость даёт `req.user = null`), `requireAdmin` |
 | `db/init.js` | Схема, миграции, начальные данные |
 | `routes/tests.js` | Каталог, тесты, вопросы, загрузка, экспорт, избранное, скрытие, прогресс попытки, результаты, частые ошибки |

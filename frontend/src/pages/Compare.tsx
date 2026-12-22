@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Upload, X, FileText, GitCompare, Loader2, AlertCircle, Library, BookOpen } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
+import { authUrl } from '../lib/returnTo';
 import TestPicker from '../components/TestPicker';
 import CompareList from '../components/CompareList';
 import { compareChanged } from '../lib/compareJobs';
@@ -48,7 +49,7 @@ export default function Compare() {
       <div className="screen-in max-w-xl mx-auto px-4 py-16 text-center">
         <AlertCircle size={48} className="mx-auto text-atlas-accent mb-4" />
         <p className="text-atlas-ink-2 mb-4">Войдите в аккаунт для использования сравнения файлов</p>
-        <button onClick={() => navigate('/login')} className="btn-primary">Войти</button>
+        <button onClick={() => navigate(authUrl('/compare'))} className="btn-primary">Войти</button>
       </div>
     );
   }

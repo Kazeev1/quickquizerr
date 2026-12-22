@@ -27,8 +27,8 @@ router.get('/users', (req, res) => {
   let where = `WHERE role != 'admin'`;
   const params = [];
   if (search) {
-    where += ' AND (email LIKE ? OR username LIKE ?)';
-    params.push(`%${search}%`, `%${search}%`);
+    where += ' AND (INSTR(FOLD(email), FOLD(?)) > 0 OR INSTR(FOLD(username), FOLD(?)) > 0)';
+    params.push(String(search), String(search));
   }
 
   const total = db.prepare(`SELECT COUNT(*) as cnt FROM users ${where}`).get(...params).cnt;
@@ -82,8 +82,8 @@ router.get('/tests', (req, res) => {
   let where = 'WHERE 1=1';
   const params = [];
   if (search) {
-    where += ' AND (t.title LIKE ? OR t.university LIKE ?)';
-    params.push(`%${search}%`, `%${search}%`);
+    where += ' AND (INSTR(FOLD(t.title), FOLD(?)) > 0 OR INSTR(FOLD(t.university), FOLD(?)) > 0)';
+    params.push(String(search), String(search));
   }
 
   const total = db

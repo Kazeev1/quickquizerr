@@ -76,19 +76,6 @@ export default function UploadFilePicker({
 
   return (
     <>
-      {/* Default doc mode for all files */}
-      <p className="eyebrow mb-2">{picked.length > 1 ? 'Режим для всех файлов' : 'Режим'}</p>
-      <div className="card p-1 flex mb-2 gap-1">
-        {modeButton('with_answers', picked.length ? picked.every((p) => p.doc_mode === 'with_answers') : docMode === 'with_answers', () => setAllModes('with_answers'), '✓ Документ с ответами')}
-        {modeButton('without_answers', picked.length ? picked.every((p) => p.doc_mode === 'without_answers') : docMode === 'without_answers', () => setAllModes('without_answers'), '? Только вопросы')}
-      </div>
-      <p className="text-xs text-atlas-ink-3 mb-5">
-        {docMode === 'with_answers'
-          ? 'GPT-6 Luna извлечёт вопросы и отмеченные ответы; для вопросов без ответа в файле ответы найдёт GPT-6.2 Sol, а спорные отправятся на вашу проверку.'
-          : 'GPT-6 Luna извлечёт вопросы и варианты, GPT-6.2 Sol подберёт ответы, а вопросы с низкой уверенностью отправятся на вашу проверку.'}
-        {picked.length > 1 && ' Режим можно поменять для каждого файла отдельно.'}
-      </p>
-
       <div
         className={`border-2 border-dashed rounded-xl text-center cursor-pointer transition-all duration-200 ${picked.length ? 'p-6' : 'p-10'} ${dragging ? 'border-atlas-accent bg-atlas-accent-soft scale-[1.01]' : 'border-atlas-border-strong hover:border-atlas-accent-line'}`}
         onDrop={handleDrop}
@@ -103,7 +90,7 @@ export default function UploadFilePicker({
           <>
             <Files size={48} className={`mx-auto mb-3 transition-colors ${dragging ? 'text-atlas-accent' : 'text-atlas-muted'}`} />
             <p className="font-medium text-atlas-ink-2">Перетащите файлы или нажмите для выбора</p>
-            <p className="text-sm text-atlas-ink-3 mt-1">Можно выбрать сразу несколько</p>
+            <p className="text-sm text-atlas-ink-2 mt-1">PDF, DOC, DOCX или TXT, до {MAX_FILES} файлов по 50 MB</p>
           </>
         )}
       </div>
@@ -147,6 +134,22 @@ export default function UploadFilePicker({
             {picked.length} из {MAX_FILES} · {mb(totalSize)} из 100 MB
           </li>
         </ul>
+      )}
+      {picked.length > 0 && (
+        <div className="mt-5">
+        {/* Default doc mode for all files */}
+        <p className="eyebrow mb-2">{picked.length > 1 ? 'Режим для всех файлов' : 'Режим'}</p>
+        <div className="card p-1 flex mb-2 gap-1">
+          {modeButton('with_answers', picked.length ? picked.every((p) => p.doc_mode === 'with_answers') : docMode === 'with_answers', () => setAllModes('with_answers'), '✓ Документ с ответами')}
+          {modeButton('without_answers', picked.length ? picked.every((p) => p.doc_mode === 'without_answers') : docMode === 'without_answers', () => setAllModes('without_answers'), '? Только вопросы')}
+        </div>
+        <p className="text-xs text-atlas-ink-2">
+          {docMode === 'with_answers'
+            ? 'GPT-6 Luna извлечёт вопросы и отмеченные ответы; для вопросов без ответа в файле ответы найдёт GPT-6.2 Sol, а спорные отправятся на вашу проверку.'
+            : 'GPT-6 Luna извлечёт вопросы и варианты, GPT-6.2 Sol подберёт ответы, а вопросы с низкой уверенностью отправятся на вашу проверку.'}
+          {picked.length > 1 && ' Режим можно поменять для каждого файла отдельно.'}
+        </p>
+        </div>
       )}
     </>
   );

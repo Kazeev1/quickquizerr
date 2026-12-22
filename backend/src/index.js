@@ -22,6 +22,10 @@ const { getOgData, injectOgTags, requestOrigin } = require('./services/ogMeta');
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+// Railway's proxy connects from 100.0.0.0/8 and puts the visitor's address into X-Forwarded-For.
+// Without this req.ip is the proxy's address, so request limits are shared by all visitors.
+app.set('trust proxy', '100.0.0.0/8');
+
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(
   cors({

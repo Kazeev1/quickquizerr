@@ -6,11 +6,14 @@ import {
 } from 'lucide-react';
 import RichText from '../components/RichText';
 import AskChat, { type ChatState, EMPTY_CHAT } from '../components/AskChat';
-import { EXAM_DEFAULT } from '../components/ExamCountPicker';
+import { EXAM_DEFAULT, plural } from '../components/ExamCountPicker';
 import api from '../api/client';
 import { FEED_REFRESH_EVENT } from '../components/FinishTicker';
 import type { Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
+import Modal from '../components/Modal';
+import Toast from '../components/Toast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../contexts/AuthContext';
 import { useExperimental } from '../contexts/ExperimentalContext';
 import { useExamTheme } from '../examThemes/registry';
@@ -104,6 +107,10 @@ export default function TakeTest() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submitFailed, setSubmitFailed] = useState(false);
+  const [confirmFinish, setConfirmFinish] = useState(false);
+  const statsSent = useRef(false);
+  usePageTitle(test?.title);
   // Правка правильного ответа прямо в тесте (автор теста или админ)
   const [editing, setEditing] = useState<{ idx: number; draft: number[] } | null>(null);
   const [savingAnswer, setSavingAnswer] = useState(false);
@@ -547,6 +554,8 @@ export default function TakeTest() {
   };
 
   const handleSubmit = async () => {
+    setConfirmFinish(false);
+    setSubmitFailed(false);
     setSubmitting(true);
     // A late progress save must not land after the result and bring the attempt back.
     finished.current = true;
@@ -564,9 +573,11 @@ export default function TakeTest() {
         const statsUpdates = resultAnswers
           .filter((_, i) => answers[i] !== undefined)
           .map((a) => ({ question_id: a.question_id, is_correct: a.correct }));
-        if (statsUpdates.length > 0) {
+        // Once per attempt: a retry after a failed save must not count the answers twice.
+        if (statsUpdates.length > 0 && !statsSent.current) {
           try {
             await api.post(`/tests/${id}/question-stats/batch`, { updates: statsUpdates });
+            statsSent.current = true;
           } catch { /* ignore */ }
         }
       }
@@ -581,8 +592,41 @@ export default function TakeTest() {
       finished.current = false;
       dirty.current = true;
       setSubmitting(false);
+      setSubmitFailed(true);
     }
   };
+
+  // The exam can be finished with questions left: ask first. Elsewhere the button appears after the answer.
+  const unanswered = questions.filter((_, i) => !answers[i]?.length).length;
+  const finish = () => {
+    if (mode === 'exam' && unanswered > 0) setConfirmFinish(true);
+    else handleSubmit();
+  };
+  const toFirstUnanswered = () => {
+    setConfirmFinish(false);
+    setCurrent(Math.max(0, questions.findIndex((_, i) => !answers[i]?.length)));
+  };
+  const finishDialogs = (
+    <>
+      <Modal open={confirmFinish} onClose={() => setConfirmFinish(false)} title="Завершить тест?">
+        <p className="text-[15px] text-atlas-ink-2 mt-0 mb-5">
+          Без ответа <b className="font-semibold text-atlas-ink">{unanswered} {plural(unanswered, 'вопрос', 'вопроса', 'вопросов')}</b>. Они засчитаются как ошибки.
+        </p>
+        <div className="flex flex-col-reverse sm:flex-row gap-2.5">
+          <button onClick={handleSubmit} className="btn-secondary flex-1 justify-center min-h-[44px]">Завершить</button>
+          <button onClick={toFirstUnanswered} autoFocus className="btn-primary flex-1 justify-center min-h-[44px]">Ответить на оставшиеся</button>
+        </div>
+      </Modal>
+      {submitFailed && (
+        <Toast
+          tone="error"
+          text="Не удалось сохранить. Ответы на месте, повторите."
+          action={{ label: 'Повторить', onClick: handleSubmit }}
+          onClose={() => setSubmitFailed(false)}
+        />
+      )}
+    </>
+  );
 
   const formatTime = (s: number) =>
     `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
@@ -624,7 +668,7 @@ export default function TakeTest() {
           onAnswer={(idx, oi) => toggle(oi, idx)}
           isMultiple={isMultiple}
           elapsed={elapsed}
-          onSubmit={handleSubmit}
+          onSubmit={finish}
           submitting={submitting}
           username={user?.username || ''}
           registerOption={(oi, el) => { optionRefs.current[oi] = el; }}
@@ -633,12 +677,13 @@ export default function TakeTest() {
           onDismissResumed={() => setResumedAt(null)}
           themePicker={<ExamThemePicker value={examTheme.id} onChange={setExamTheme} tone="light" />}
         />
+        {finishDialogs}
       </Suspense>
     );
   }
 
   return (
-    <div className="screen-in max-w-[760px] mx-auto px-[18px] sm:px-8 py-6 sm:py-9">
+    <div className="screen-in w-full max-w-[760px] mx-auto px-[18px] sm:px-8 py-6 sm:py-9">
       {/* Header */}
       <div className="flex items-end justify-between gap-4 mb-4">
         <div className="min-w-0">
@@ -906,22 +951,22 @@ export default function TakeTest() {
       <div className="flex items-center justify-between gap-3">
         <div>
           {current > 0 && (
-            <button onClick={() => setCurrent((c) => c - 1)} className="btn-secondary btn-sm">
+            <button onClick={() => setCurrent((c) => c - 1)} className="btn-secondary btn-sm max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]">
               Назад
             </button>
           )}
         </div>
 
-        <span className="metric text-xs text-atlas-ink-3">
+        <span className="metric text-xs text-atlas-ink-3 whitespace-nowrap">
           {mode !== 'exam'
             ? `${Object.keys(confirmed).length} / ${questions.length}`
-            : `Отвечено: ${answeredCount} / ${questions.length}`
+            : <><span className="max-sm:hidden">Отвечено: </span>{answeredCount} / {questions.length}</>
           }
         </span>
 
         {current < questions.length - 1 ? (
           (mode === 'exam' || isConfirmed) ? (
-            <button ref={nextRef} onClick={goNext} className="btn-primary btn-sm">
+            <button ref={nextRef} onClick={goNext} className="btn-primary btn-sm max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]">
               Следующий
               <ChevronRight size={16} />
             </button>
@@ -932,9 +977,9 @@ export default function TakeTest() {
           (mode === 'exam' || isConfirmed) ? (
             <button
               ref={nextRef}
-              onClick={handleSubmit}
+              onClick={finish}
               disabled={submitting}
-              className="btn-primary btn-sm"
+              className="btn-primary btn-sm max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]"
             >
               {submitting ? 'Сохранение...' : 'Завершить тест'}
             </button>
@@ -945,7 +990,7 @@ export default function TakeTest() {
       </div>
 
       {/* Dot navigation */}
-      <div className="flex flex-wrap gap-1.5 mt-6 justify-center">
+      <div className="grid grid-cols-7 sm:flex sm:flex-wrap gap-1.5 mt-6 justify-center">
         {questions.map((q, i) => {
           const isCur = i === current;
           const conf = confirmed[i];
@@ -958,7 +1003,7 @@ export default function TakeTest() {
               key={i}
               onClick={() => setCurrent(i)}
               title={conf ? (correct ? 'Верно' : 'Неверно') : ''}
-              className={`w-7 h-7 rounded font-mono text-[11px] font-medium transition-colors ${
+              className={`h-11 sm:w-7 sm:h-7 rounded font-mono text-[13px] sm:text-[11px] font-medium transition-colors ${
                 isCur
                   ? 'bg-atlas-accent text-atlas-accent-ink ring-2 ring-atlas-accent-line'
                   : correct
@@ -975,6 +1020,8 @@ export default function TakeTest() {
           );
         })}
       </div>
+
+      {finishDialogs}
     </div>
   );
 }

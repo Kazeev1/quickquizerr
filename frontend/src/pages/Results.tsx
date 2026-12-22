@@ -8,6 +8,7 @@ import type { LucideIcon } from 'lucide-react';
 import api from '../api/client';
 import type { TestResult, Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { mistakesUrl } from '../lib/mistakes';
 
 export default function Results() {
@@ -18,6 +19,7 @@ export default function Results() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showErrors, setShowErrors] = useState(false);
+  usePageTitle(test && `Результат: ${test.title}`);
 
   useEffect(() => {
     api

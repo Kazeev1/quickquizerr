@@ -7,6 +7,7 @@ import {
 import api from '../api/client';
 import type { PracticeCheckResult, PracticeNav, PracticeSchema, PracticeTask as Task } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { usePageTitle } from '../hooks/usePageTitle';
 import Modal from '../components/Modal';
 
 const AUTOSAVE_MS = 1200;
@@ -19,6 +20,7 @@ export default function PracticeTask() {
   const navigate = useNavigate();
 
   const [task, setTask] = useState<Task | null>(null);
+  usePageTitle(task?.title);
   const [nav, setNav] = useState<PracticeNav | null>(null);
   const [schema, setSchema] = useState<PracticeSchema | null>(null);
   const [loading, setLoading] = useState(true);
