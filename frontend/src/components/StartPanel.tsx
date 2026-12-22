@@ -1,25 +1,25 @@
 import { useState, type ReactNode } from 'react';
+import { ArrowRight, History } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
 import type { TestProgressSummary } from '../types';
 import { MODE_LABEL, progressPercent, resumeUrl, timeAgo } from '../lib/testProgress';
-import ProgressRing from './ProgressRing';
 
 export interface StartMode {
   key: string;
   to: string;
-  /** Short name on the switch. */
-  name: string;
   title: string;
+  /** Short name and count for the small tile. */
+  name: string;
+  note: string;
   desc: string;
+  cta: string;
   icon: ReactNode;
-  /** Settings of this mode, one block each. */
-  settings?: ReactNode[];
+  settings?: ReactNode;
 }
 
 /**
- * The one place to start a test, built from the catalog's parts: the same switch, a card, one button.
- * An unfinished attempt comes first; «Начать заново» opens the choice of mode.
+ * Starting a test: the chosen mode is a big card, the others are small tiles under it; a tap on a tile
+ * swaps them. An unfinished attempt is one more choice and comes first.
  */
 export default function StartPanel({ testId, modes, progress }: {
   testId: number;
@@ -27,71 +27,54 @@ export default function StartPanel({ testId, modes, progress }: {
   progress: TestProgressSummary | null;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const [restart, setRestart] = useState(false);
-  const mode = modes.find((m) => m.key === picked) ?? modes[0];
 
-  if (progress && !restart) {
-    return (
-      <section className="card p-[18px]" aria-label="Продолжить тест">
-        <div className="flex items-center gap-3.5">
-          <ProgressRing pct={progressPercent(progress)} />
-          <div className="min-w-0">
-            <div className="font-display text-[19.5px] leading-[1.22] text-atlas-ink">
-              Вопрос {Math.min(progress.current + 1, progress.total)} из {progress.total}
-            </div>
-            <div className="mt-1 text-[13px] text-atlas-ink-2">{MODE_LABEL[progress.mode]}, {timeAgo(progress.updated_at)}</div>
-          </div>
-        </div>
-        <div className="mt-4 flex flex-col gap-2">
-          <Link to={resumeUrl(testId, progress.mode)} className="btn-primary btn-lg justify-center min-h-[48px]">
-            Продолжить <ArrowRight size={14} />
-          </Link>
-          <button type="button" className="btn-secondary btn-lg justify-center min-h-[48px]" onClick={() => setRestart(true)}>
-            Начать заново
-          </button>
-        </div>
-      </section>
-    );
-  }
+  const all: StartMode[] = progress ? [{
+    key: 'resume',
+    to: resumeUrl(testId, progress.mode),
+    title: 'Вы не закончили тест',
+    name: 'Продолжить',
+    note: `${progress.answered} из ${progress.total}`,
+    desc: `${MODE_LABEL[progress.mode]}, отвечено ${progress.answered} из ${progress.total}, ${timeAgo(progress.updated_at)}.`,
+    cta: `Продолжить с вопроса ${Math.min(progress.current + 1, progress.total)}`,
+    icon: <History size={15} />,
+  }, ...modes] : modes;
+  const chosen = all.find((m) => m.key === picked) ?? all[0];
+  const others = all.filter((m) => m !== chosen);
 
   return (
     <section aria-label="Начать тест">
-      {modes.length > 1 && (
-        <div className="seg start-seg mb-2.5" role="radiogroup" aria-label="Режим">
-          {modes.map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              role="radio"
-              aria-checked={m === mode}
-              className={`seg-btn ${m === mode ? 'is-active' : ''}`}
-              onClick={() => setPicked(m.key)}
-            >
-              {m.name}
+      {/* The link covers the card, so a tap anywhere starts; the settings lie above it. */}
+      <div className="start-card group">
+        <div className="flex items-center gap-2 text-[15px] font-medium text-atlas-accent">
+          {chosen.icon} {chosen.title}
+        </div>
+        <p className="mt-1.5 mb-0 text-[13px] leading-relaxed text-atlas-ink-2">{chosen.desc}</p>
+        {chosen.key === 'resume' && progress && (
+          <div className="mt-3 h-1.5 rounded-full bg-atlas-surface-3 overflow-hidden" aria-hidden>
+            <div className="h-full rounded-full bg-atlas-accent" style={{ width: `${Math.max(progressPercent(progress), 2)}%` }} />
+          </div>
+        )}
+        {chosen.settings && <div className="start-settings">{chosen.settings}</div>}
+        <Link to={chosen.to} className="start-link">
+          {chosen.cta} <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+        </Link>
+      </div>
+
+      {progress && chosen.key !== 'resume' && (
+        <p className="mt-2 mb-0 px-1 text-[12.5px] text-atlas-ink-2">Незаконченный тест заменится после первого ответа.</p>
+      )}
+
+      {others.length > 0 && (
+        <div className={`mt-2 grid gap-2 ${others.length === 3 ? 'grid-cols-3' : others.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          {others.map((m) => (
+            <button key={m.key} type="button" className="start-tile" onClick={() => setPicked(m.key)}>
+              {m.icon}
+              <span className="start-tile-name">{m.name}</span>
+              <span className="start-tile-note">{m.note}</span>
             </button>
           ))}
         </div>
       )}
-      <div className="card p-[18px]">
-        <div className="flex items-center gap-2 font-display text-[19.5px] leading-[1.22] text-atlas-ink">
-          <span className="text-atlas-accent">{mode.icon}</span> {mode.title}
-        </div>
-        <p className="mt-2 mb-0 text-[13.5px] leading-relaxed text-atlas-ink-2">{mode.desc}</p>
-        {mode.settings?.map((s, i) => (
-          <div key={i} className="mt-3.5 pt-3.5 border-t border-atlas-border">{s}</div>
-        ))}
-        <Link to={mode.to} className="btn-primary btn-lg w-full justify-center min-h-[48px] mt-4">
-          Начать <ArrowRight size={14} />
-        </Link>
-        {progress && (
-          <>
-            <button type="button" className="btn-ghost w-full justify-center min-h-[44px] mt-1.5" onClick={() => setRestart(false)}>
-              Вернуться к незаконченному
-            </button>
-            <p className="m-0 mt-1 text-center text-[12.5px] text-atlas-ink-2">Он заменится после первого нового ответа.</p>
-          </>
-        )}
-      </div>
     </section>
   );
 }

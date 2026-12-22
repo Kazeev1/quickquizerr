@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, GraduationCap, History, PlayCircle, RotateCcw, X, Zap } from 'lucide-react';
 import api from '../api/client';
 import type { TestMode, TestProgressItem } from '../types';
-import ProgressRing from './ProgressRing';
 import { MODE_LABEL, dropAttempt, progressPercent, resumeUrl, timeAgo } from '../lib/testProgress';
 
 const MODE_ICON: Record<TestMode, JSX.Element> = {
@@ -68,6 +67,8 @@ export default function ContinueRail({ userId }: { userId: number }) {
 function ContinueCard({ item, index, onDrop }: { item: TestProgressItem; index: number; onDrop: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const pct = progressPercent(item);
+  const r = 19;
+  const c = 2 * Math.PI * r;
   const nextQ = Math.min(item.current + 1, item.total);
 
   if (confirming) {
@@ -106,7 +107,15 @@ function ContinueCard({ item, index, onDrop }: { item: TestProgressItem; index: 
       </div>
 
       <div className="flex items-center gap-3.5">
-        <ProgressRing pct={pct} />
+        <div className="relative w-[48px] h-[48px] shrink-0" aria-hidden>
+          <svg viewBox="0 0 46 46" className="continue-ring w-full h-full">
+            <circle className="track" cx="23" cy="23" r={r} />
+            <circle className="arc" cx="23" cy="23" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} />
+          </svg>
+          <span className="absolute inset-0 flex items-center justify-center metric text-[11.5px] font-medium text-atlas-ink">
+            {pct}%
+          </span>
+        </div>
         <Link
           to={resumeUrl(item.test_id, item.mode)}
           className="min-w-0 flex-1 font-display text-[18px] leading-[1.25] text-atlas-ink line-clamp-2 hover:text-atlas-accent-2 transition-colors after:absolute after:inset-0 after:content-['']"

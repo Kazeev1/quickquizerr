@@ -147,44 +147,56 @@ export default function TestDetail() {
   const hasStats = !!user && Object.keys(questionStats).length > 0;
   const isPrivate = test.access_type === 'private';
 
+  const countOf = (n: number) => `${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}`;
+  const mistakes = Math.min(mistakeCount, MISTAKES_LIMIT);
   const modes: StartMode[] = [
     ...(hasSprint ? [{
       key: 'sprint',
       to: `/tests/${id}/take?mode=sprint`,
-      name: 'Быстрый',
       title: 'Быстрый тест',
-      desc: hasStats ? '30 вопросов, чаще те, где вы ошибались.' : '30 случайных вопросов.',
-      icon: <Zap size={16} />,
+      name: 'Быстрый',
+      note: countOf(30),
+      desc: hasStats ? '30 вопросов, чаще попадаются те, где вы ошибались.' : '30 случайных вопросов.',
+      cta: 'Начать быстрый тест',
+      icon: <Zap size={15} />,
     }] : []),
     {
       key: 'normal',
       to: `/tests/${id}/take?mode=normal${shuffleQuestions ? '' : '&shuffle=0'}`,
-      name: 'Полный',
       title: 'Полный тест',
-      desc: `${questions.length} ${plural(questions.length, 'вопрос', 'вопроса', 'вопросов')}. Ответ проверяется сразу, можно спросить ИИ.`,
-      icon: <PlayCircle size={16} />,
-      settings: [<ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />],
+      name: 'Полный',
+      note: countOf(questions.length),
+      desc: `${countOf(questions.length)}. Ответ проверяется сразу, можно спросить ИИ.`,
+      cta: 'Начать полный тест',
+      icon: <PlayCircle size={15} />,
+      settings: <ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />,
     },
     ...(hasExam ? [{
       key: 'exam',
       to: `/tests/${id}/take?mode=exam&count=${examCount}`,
-      name: 'Экзамен',
       title: 'Экзамен',
+      name: 'Экзамен',
+      note: countOf(examCount),
       desc: 'Без подсказок, результат в конце.',
-      icon: <GraduationCap size={16} />,
-      settings: [
-        <ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />,
-        // Exam designs are still an experiment, as in the exam itself.
-        ...(experimental ? [<ExamThemeSwitch value={examTheme.id} onChange={setExamTheme} />] : []),
-      ],
+      cta: 'Начать экзамен',
+      icon: <GraduationCap size={15} />,
+      settings: (
+        <>
+          <ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />
+          {/* Exam designs are still an experiment, as in the exam itself. */}
+          {experimental && <ExamThemeSwitch value={examTheme.id} onChange={setExamTheme} />}
+        </>
+      ),
     }] : []),
     ...(mistakeCount > 0 ? [{
       key: 'mistakes',
       to: mistakesUrl(id!),
-      name: 'Ошибки',
       title: 'Частые ошибки',
-      desc: `${Math.min(mistakeCount, MISTAKES_LIMIT)} ${plural(Math.min(mistakeCount, MISTAKES_LIMIT), 'вопрос', 'вопроса', 'вопросов')}, где вы ошибались. Три верных ответа подряд, и вопрос уходит из списка.`,
-      icon: <RotateCcw size={16} />,
+      name: 'Ошибки',
+      note: countOf(mistakes),
+      desc: `${countOf(mistakes)}, где вы ошибались. Три верных ответа подряд, и вопрос уходит из списка.`,
+      cta: 'Повторить ошибки',
+      icon: <RotateCcw size={15} />,
     }] : []),
   ];
 
@@ -331,7 +343,7 @@ export default function TestDetail() {
 
 function ShuffleToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center gap-2.5 cursor-pointer select-none text-[14px] text-atlas-ink-2 hover:text-atlas-ink">
+    <label className="flex items-center gap-2.5 min-h-[36px] cursor-pointer select-none text-[14px] text-atlas-ink-2 hover:text-atlas-ink">
       <input
         type="checkbox"
         checked={checked}
