@@ -1,25 +1,24 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Play } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { TestProgressSummary } from '../types';
 import { MODE_LABEL, progressPercent, resumeUrl, timeAgo } from '../lib/testProgress';
-import { plural } from './ExamCountPicker';
+import ProgressRing from './ProgressRing';
 
 export interface StartMode {
   key: string;
   to: string;
   /** Short name on the switch. */
   name: string;
-  icon: ReactNode;
-  count: number;
+  title: string;
   desc: string;
-  /** Replaces the «N вопросов» line when the number can be changed. */
-  countControl?: ReactNode;
-  setting?: ReactNode;
+  icon: ReactNode;
+  /** Settings of this mode, one block each. */
+  settings?: ReactNode[];
 }
 
 /**
- * The one place to start a test: pick a mode, see what it is, press the button.
+ * The one place to start a test, built from the catalog's parts: the same switch, a card, one button.
  * An unfinished attempt comes first; «Начать заново» opens the choice of mode.
  */
 export default function StartPanel({ testId, modes, progress }: {
@@ -32,57 +31,67 @@ export default function StartPanel({ testId, modes, progress }: {
   const mode = modes.find((m) => m.key === picked) ?? modes[0];
 
   if (progress && !restart) {
-    const pct = Math.max(progressPercent(progress), 2);
     return (
-      <section className="start-panel" aria-label="Продолжить тест">
-        <div className="start-count">
-          Вопрос {Math.min(progress.current + 1, progress.total)} <span>из {progress.total}</span>
+      <section className="card p-[18px]" aria-label="Продолжить тест">
+        <div className="flex items-center gap-3.5">
+          <ProgressRing pct={progressPercent(progress)} />
+          <div className="min-w-0">
+            <div className="font-display text-[19.5px] leading-[1.22] text-atlas-ink">
+              Вопрос {Math.min(progress.current + 1, progress.total)} из {progress.total}
+            </div>
+            <div className="mt-1 text-[13px] text-atlas-ink-2">{MODE_LABEL[progress.mode]}, {timeAgo(progress.updated_at)}</div>
+          </div>
         </div>
-        <div className="start-track" aria-hidden><span style={{ width: `${pct}%` }} /></div>
-        <p className="start-desc">{MODE_LABEL[progress.mode]}, {timeAgo(progress.updated_at)}. Ответы сохранены.</p>
-        <Link to={resumeUrl(testId, progress.mode)} className="btn-primary start-btn">
-          <Play size={16} fill="currentColor" /> Продолжить
-        </Link>
-        <button type="button" className="start-alt" onClick={() => setRestart(true)}>Начать заново</button>
+        <div className="mt-4 flex flex-col gap-2">
+          <Link to={resumeUrl(testId, progress.mode)} className="btn-primary btn-lg justify-center min-h-[48px]">
+            Продолжить <ArrowRight size={14} />
+          </Link>
+          <button type="button" className="btn-secondary btn-lg justify-center min-h-[48px]" onClick={() => setRestart(true)}>
+            Начать заново
+          </button>
+        </div>
       </section>
     );
   }
 
   return (
-    <section className="start-panel" aria-label="Начать тест">
+    <section aria-label="Начать тест">
       {modes.length > 1 && (
-        <div className="start-modes" role="radiogroup" aria-label="Режим">
+        <div className="seg start-seg mb-2.5" role="radiogroup" aria-label="Режим">
           {modes.map((m) => (
             <button
               key={m.key}
               type="button"
               role="radio"
               aria-checked={m === mode}
-              className={`start-mode ${m === mode ? 'is-active' : ''}`}
+              className={`seg-btn ${m === mode ? 'is-active' : ''}`}
               onClick={() => setPicked(m.key)}
             >
-              {m.icon}
               {m.name}
             </button>
           ))}
         </div>
       )}
-      <div className="start-body" key={mode.key}>
-        {mode.countControl ?? (
-          <div className="start-count">{mode.count} <span>{plural(mode.count, 'вопрос', 'вопроса', 'вопросов')}</span></div>
+      <div className="card p-[18px]">
+        <div className="flex items-center gap-2 font-display text-[19.5px] leading-[1.22] text-atlas-ink">
+          <span className="text-atlas-accent">{mode.icon}</span> {mode.title}
+        </div>
+        <p className="mt-2 mb-0 text-[13.5px] leading-relaxed text-atlas-ink-2">{mode.desc}</p>
+        {mode.settings?.map((s, i) => (
+          <div key={i} className="mt-3.5 pt-3.5 border-t border-atlas-border">{s}</div>
+        ))}
+        <Link to={mode.to} className="btn-primary btn-lg w-full justify-center min-h-[48px] mt-4">
+          Начать <ArrowRight size={14} />
+        </Link>
+        {progress && (
+          <>
+            <button type="button" className="btn-ghost w-full justify-center min-h-[44px] mt-1.5" onClick={() => setRestart(false)}>
+              Вернуться к незаконченному
+            </button>
+            <p className="m-0 mt-1 text-center text-[12.5px] text-atlas-ink-2">Он заменится после первого нового ответа.</p>
+          </>
         )}
-        <p className="start-desc">{mode.desc}</p>
-        {mode.setting}
       </div>
-      <Link to={mode.to} className="btn-primary start-btn">
-        <Play size={16} fill="currentColor" /> Начать
-      </Link>
-      {progress && (
-        <>
-          <p className="start-note">Прошлые ответы заменятся после первого нового ответа.</p>
-          <button type="button" className="start-alt" onClick={() => setRestart(false)}>Вернуться к незаконченному</button>
-        </>
-      )}
     </section>
   );
 }

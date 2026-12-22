@@ -1046,36 +1046,9 @@ a.log-status-ok:hover { border-color: var(--success); }
 .uni-add { gap: 8px; font-weight: 500; color: var(--accent); }
 .uni-input { min-width: 0; }
 
-/* Start panel on the test page: modes, what is chosen, one button */
-.start-panel {
-  display: flex; flex-direction: column; padding: 16px; border-radius: 16px;
-  background: var(--surface); border: 1px solid var(--border-strong);
-}
-.start-modes {
-  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px;
-  margin-bottom: 18px; padding: 4px; border-radius: 12px; background: var(--surface-2);
-}
-.start-mode {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-  min-height: 60px; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--ink-2);
-  transition: color .15s, background-color .15s;
-}
-.start-mode:hover { color: var(--ink); }
-.start-mode.is-active { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.start-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.start-body { animation: up-fade-in .2s ease-out both; }
-.start-count { @apply font-display; font-size: 30px; line-height: 1.15; color: var(--ink); }
-.start-count > span:last-child { font-size: 20px; color: var(--ink-2); }
-.start-desc { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
-.start-track { height: 6px; margin-top: 12px; border-radius: 9999px; overflow: hidden; background: var(--surface-3); }
-.start-track > span { display: block; height: 100%; border-radius: 9999px; background: var(--accent); }
-.start-panel .start-btn { width: 100%; min-height: 54px; margin-top: 18px; justify-content: center; font-size: 17px; font-weight: 600; border-radius: 12px; }
-.start-alt { min-height: 44px; margin: 6px 0 -8px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--ink-2); }
-.start-alt:hover { color: var(--ink); }
-.start-alt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.start-note { margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
-.start-panel .exam-toggle { min-height: 36px; padding-inline: 12px; font-size: 13px; }
-@media (prefers-reduced-motion: reduce) { .start-body { animation: none; } }
+/* Start panel on the test page: the catalog's switch over the full width */
+.start-seg { display: flex; }
+.start-seg .seg-btn { flex: 1; justify-content: center; min-height: 38px; padding-inline: 6px; font-size: 13px; }
 
 /* Toast: a short message with one action at the bottom of the screen */
 .toast-wrap {

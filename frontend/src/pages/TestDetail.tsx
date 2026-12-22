@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
-  Building2, Clock, Lock, User, Edit, Trash2, GraduationCap, AlertCircle, Zap, Download, GitCompare, ChevronDown, ArrowLeft, ListChecks, Shuffle, Check, RotateCcw, FilePlus2,
+  PlayCircle, Building2, Clock, Lock, User, Edit, Trash2, GraduationCap, AlertCircle, Zap, Download, GitCompare, ChevronDown, ArrowLeft, Shuffle, Check, RotateCcw, FilePlus2,
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
@@ -9,9 +9,12 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import { usePageTitle } from '../hooks/usePageTitle';
 import StartPanel, { type StartMode } from '../components/StartPanel';
+import ExamThemeSwitch from '../examThemes/ExamThemeSwitch';
+import { useExamTheme } from '../examThemes/registry';
+import { useExperimental } from '../contexts/ExperimentalContext';
 import Modal from '../components/Modal';
 import type { TestProgressSummary } from '../types';
-import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, formatDuration, type ExamPick } from '../components/ExamCountPicker';
+import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
 import { fetchMistakes, mistakesUrl, MISTAKES_LIMIT } from '../lib/mistakes';
 
 interface QuestionStat {
@@ -65,6 +68,8 @@ export default function TestDetail() {
   const [progress, setProgress] = useState<TestProgressSummary | null>(null);
   const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
 
+  const { enabled: experimental } = useExperimental();
+  const { theme: examTheme, setTheme: setExamTheme } = useExamTheme();
   const [examPick, setExamPick] = useState<ExamPick>(loadExamPick);
 
   const changeExamPick = (pick: ExamPick) => {
@@ -147,35 +152,39 @@ export default function TestDetail() {
       key: 'sprint',
       to: `/tests/${id}/take?mode=sprint`,
       name: 'Быстрый',
-      icon: <Zap size={18} />,
-      count: 30,
-      desc: hasStats ? 'Чаще попадаются те, где вы ошибались.' : 'Случайные вопросы из теста.',
+      title: 'Быстрый тест',
+      desc: hasStats ? '30 вопросов, чаще те, где вы ошибались.' : '30 случайных вопросов.',
+      icon: <Zap size={16} />,
     }] : []),
     {
       key: 'normal',
       to: `/tests/${id}/take?mode=normal${shuffleQuestions ? '' : '&shuffle=0'}`,
       name: 'Полный',
-      icon: <ListChecks size={18} />,
-      count: questions.length,
-      desc: 'Ответ проверяется сразу, можно спросить ИИ.',
-      setting: <ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />,
+      title: 'Полный тест',
+      desc: `${questions.length} ${plural(questions.length, 'вопрос', 'вопроса', 'вопросов')}. Ответ проверяется сразу, можно спросить ИИ.`,
+      icon: <PlayCircle size={16} />,
+      settings: [<ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />],
     },
     ...(hasExam ? [{
       key: 'exam',
       to: `/tests/${id}/take?mode=exam&count=${examCount}`,
       name: 'Экзамен',
-      icon: <GraduationCap size={18} />,
-      count: examCount,
-      desc: `Без подсказок, результат в конце. Займёт ${formatDuration(examCount)}.`,
-      countControl: <ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />,
+      title: 'Экзамен',
+      desc: 'Без подсказок, результат в конце.',
+      icon: <GraduationCap size={16} />,
+      settings: [
+        <ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />,
+        // Exam designs are still an experiment, as in the exam itself.
+        ...(experimental ? [<ExamThemeSwitch value={examTheme.id} onChange={setExamTheme} />] : []),
+      ],
     }] : []),
     ...(mistakeCount > 0 ? [{
       key: 'mistakes',
       to: mistakesUrl(id!),
       name: 'Ошибки',
-      icon: <RotateCcw size={18} />,
-      count: Math.min(mistakeCount, MISTAKES_LIMIT),
-      desc: 'Где вы ошибались чаще всего. Три верных ответа подряд, и вопрос уходит отсюда.',
+      title: 'Частые ошибки',
+      desc: `${Math.min(mistakeCount, MISTAKES_LIMIT)} ${plural(Math.min(mistakeCount, MISTAKES_LIMIT), 'вопрос', 'вопроса', 'вопросов')}, где вы ошибались. Три верных ответа подряд, и вопрос уходит из списка.`,
+      icon: <RotateCcw size={16} />,
     }] : []),
   ];
 
@@ -185,27 +194,28 @@ export default function TestDetail() {
     : questions;
 
   const actions = (
-    <div>
+    <div className="card p-4">
+      <div className="eyebrow mb-2">Действия</div>
       <div className="flex flex-col">
         {canTake && (
-          <a href={`/api/tests/${id}/export`} download className="btn-ghost justify-start w-full min-h-[44px] text-[14px]">
+          <a href={`/api/tests/${id}/export`} download className="btn-ghost justify-start w-full min-h-[44px]">
             <Download size={16} /> Скачать базу
           </a>
         )}
         {user && test.question_count > 0 && (
-          <Link to={`/compare?test=${id}`} className="btn-ghost justify-start w-full min-h-[44px] text-[14px]">
+          <Link to={`/compare?test=${id}`} className="btn-ghost justify-start w-full min-h-[44px]">
             <GitCompare size={16} /> Сравнить
           </Link>
         )}
         {isOwner && (
           <>
-            <Link to={`/tests/${id}/edit`} className="btn-ghost justify-start w-full min-h-[44px] text-[14px]">
+            <Link to={`/tests/${id}/edit`} className="btn-ghost justify-start w-full min-h-[44px]">
               <Edit size={16} /> Редактировать
             </Link>
-            <Link to={`/tests/${id}/append`} className="btn-ghost justify-start w-full min-h-[44px] text-[14px]">
+            <Link to={`/tests/${id}/append`} className="btn-ghost justify-start w-full min-h-[44px]">
               <FilePlus2 size={16} /> Дополнить из файла
             </Link>
-            <button onClick={() => setDeleteModal(true)} className="btn-ghost justify-start w-full min-h-[44px] text-[14px] text-atlas-danger hover:text-atlas-danger">
+            <button onClick={() => setDeleteModal(true)} className="btn-ghost justify-start w-full min-h-[44px] text-atlas-danger hover:text-atlas-danger">
               <Trash2 size={16} /> Удалить
             </button>
           </>
@@ -321,7 +331,7 @@ export default function TestDetail() {
 
 function ShuffleToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="mt-1 -mb-1 min-h-[40px] flex items-center gap-2.5 cursor-pointer select-none text-[14px] text-atlas-ink-2 hover:text-atlas-ink">
+    <label className="flex items-center gap-2.5 cursor-pointer select-none text-[14px] text-atlas-ink-2 hover:text-atlas-ink">
       <input
         type="checkbox"
         checked={checked}

@@ -54,3 +54,8 @@
 .exam-theme-picker--light .exam-theme-item:hover,
 .exam-theme-picker--light .exam-theme-item:focus-visible { background: #f1f4f8; outline: none; }
 .exam-theme-picker--light .exam-theme-check { color: #1f6db5; }
+
+/* Выбор темы до начала экзамена (ExamThemeSwitch). */
+.exam-theme-option { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; }
+.exam-theme-option .exam-theme-swatch { width: 20px; height: 20px; border-radius: 5px; }
+.exam-theme-option .exam-theme-swatch > span { left: 4px; right: 4px; bottom: 4px; height: 4px; }
