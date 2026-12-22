@@ -19,6 +19,7 @@ import '../examThemes/picker.css';
 import { wrongIdsFromResult, frequentMistakeIds } from '../lib/mistakes';
 import {
   type SavedAttempt, loadAttempt, saveAttempt, saveAttemptOnExit, writeLocal, clearLocal,
+  setAttemptSafe, consumeQuietResume,
 } from '../lib/testProgress';
 
 function shuffle<T>(arr: T[]): T[] {
@@ -138,7 +139,8 @@ export default function TakeTest() {
             setCurrent(restored.current);
             startTime.current = Date.now() - saved!.elapsed * 1000;
             setElapsed(saved!.elapsed);
-            setResumedAt(restored.current);
+            // After a quiet site update the person shouldn't notice anything, so no note.
+            if (!consumeQuietResume()) setResumedAt(restored.current);
             setSaveState('saved');
             api.post(`/tests/${id}/start`, { mode, resume: true }).catch(() => { /* journal only */ });
             return;
@@ -241,6 +243,18 @@ export default function TakeTest() {
     saveTimer.current = setTimeout(flushSave, 800);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answers, confirmed, current, questions]);
+
+  // Tell the quiet updater (AutoUpdate) when a reload would lose nothing. Declared after the save
+  // effect above, so `dirty` already reflects the latest change when this runs.
+  useEffect(() => {
+    const fresh = !(answers[current]?.length) && !confirmed[current];
+    setAttemptSafe(
+      questions.length > 0 && !finished.current && !dirty.current &&
+      saveState !== 'saving' && saveState !== 'error' &&
+      editing === null && !submitting && fresh
+    );
+  }, [answers, confirmed, current, questions, saveState, editing, submitting]);
+  useEffect(() => () => setAttemptSafe(false), []);
 
   // Leaving the page (closing the tab, going home, phone locking): save right away.
   useEffect(() => {

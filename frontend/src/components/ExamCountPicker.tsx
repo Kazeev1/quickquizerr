@@ -1,5 +1,5 @@
-import type { CSSProperties } from 'react';
-import { Timer } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
+import { ChevronDown, Timer } from 'lucide-react';
 
 // Выбор количества вопросов для режима экзамена.
 // Выбор запоминается в localStorage: число или 'all' («все вопросы теста»).
@@ -54,24 +54,33 @@ export default function ExamCountPicker({ total, pick, onChange }: {
   const presets = PRESETS.filter((p) => p < total);
   const isAll = count === total;
   const fill = total > min ? ((count - min) / (total - min)) * 100 : 100;
+  const [open, setOpen] = useState(false);
 
   return (
     <div className="exam-picker">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <div className="text-[12px] font-medium text-atlas-ink-2">Количество вопросов</div>
-          <div className="mt-0.5 inline-flex items-center gap-1 text-[12px] text-atlas-ink-3">
-            <Timer size={12} /> {formatDuration(count)}
-          </div>
-        </div>
-        <div className="text-right leading-none" aria-live="polite">
-          <span key={count} className="exam-count font-mono text-[28px] font-semibold text-atlas-accent tabular-nums">
-            {count}
+      {/* Свёрнуто по умолчанию: кратко текущее значение и «Изменить» */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[13px] text-atlas-ink-2 tabular-nums" aria-live="polite">
+          <span className="whitespace-nowrap">
+            <span key={count} className="exam-count font-semibold text-atlas-ink">{count}</span>{' '}
+            {plural(count, 'вопрос', 'вопроса', 'вопросов')}
           </span>
-          <span className="ml-1 text-[12px] text-atlas-ink-3">из {total}</span>
+          <span className="inline-flex items-center gap-1 text-atlas-ink-3 whitespace-nowrap"><Timer size={12} /> {formatDuration(count)}</span>
         </div>
+        <button
+          type="button"
+          className="exam-toggle"
+          aria-expanded={open}
+          aria-controls="exam-picker-body"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? 'Свернуть' : 'Изменить'}
+          <ChevronDown size={13} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        </button>
       </div>
 
+      <div id="exam-picker-body" className={`exam-collapse ${open ? 'is-open' : ''}`} {...(open ? {} : { inert: '' })}>
+      <div className="exam-collapse-inner">
       <div className="exam-presets mt-3" role="radiogroup" aria-label="Количество вопросов">
         {presets.map((p) => (
           <button
@@ -113,6 +122,8 @@ export default function ExamCountPicker({ total, pick, onChange }: {
           }}
         />
       )}
+      </div>
+      </div>
     </div>
   );
 }

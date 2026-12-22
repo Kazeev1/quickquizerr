@@ -60,11 +60,35 @@ app.use('/api/feed', feedRoutes);
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 
-// Serve frontend static files (production)
 const frontendDist = path.join(__dirname, '../../frontend/dist');
+
+// Build id of the frontend this server ships (written by vite.config.ts). Open tabs poll it and
+// reload themselves quietly when it differs from the build they run (components/AutoUpdate.tsx).
+let buildId = null;
+try {
+  buildId = JSON.parse(fs.readFileSync(path.join(frontendDist, 'version.json'), 'utf8')).build || null;
+} catch { /* dev: no build */ }
+app.get('/api/version', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ build: buildId });
+});
+
+// Serve frontend static files (production)
 if (fs.existsSync(frontendDist)) {
   // index: false so "/" also goes through the handler below and gets preview tags
-  app.use(express.static(frontendDist, { index: false }));
+  app.use(express.static(frontendDist, {
+    index: false,
+    setHeaders(res, filePath) {
+      const rel = path.relative(frontendDist, filePath).split(path.sep).join('/');
+      // Hashed build files never change under the same name.
+      if (rel.startsWith('assets/')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      // Everything else (sw.js, index.html, manifest, icons) is checked with the server each time.
+      else res.set('Cache-Control', 'no-cache');
+    },
+  }));
+  // A file of an older build that is gone after a deploy: a real 404, not the page HTML,
+  // so the old tab sees a failed load (and reloads, see AutoUpdate) instead of a broken script.
+  app.get('/assets/*', (req, res) => res.status(404).end());
   const indexHtml = fs.readFileSync(path.join(frontendDist, 'index.html'), 'utf8');
   app.get('*', (req, res) => {
     let html = indexHtml;

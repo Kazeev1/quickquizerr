@@ -1,10 +1,12 @@
 // Atlas service worker: caches the app shell only.
 // Never touches /api (data, auth) or any cross-origin request.
-const CACHE = 'atlas-shell-v1';
+// __BUILD_ID__ is replaced at build time (vite.config.ts), so each deploy installs a new worker
+// that drops the previous deploy's cache instead of letting old assets pile up.
+const CACHE = 'atlas-shell-__BUILD_ID__';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
