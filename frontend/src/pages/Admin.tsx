@@ -2,20 +2,22 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Users, BookOpen, BarChart3, Shield, Ban, Trash2, CheckCircle, XCircle, AlertTriangle, ScrollText,
-  Megaphone, Plus, Edit2, Eye, EyeOff, ArrowRight,
+  Megaphone, Plus, Edit2, Eye, EyeOff, ArrowRight, Building2,
 } from 'lucide-react';
 import api from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Overview from './admin/Overview';
+import Universities from './admin/Universities';
 import EventLog, { type LogFilters } from './admin/EventLog';
 import { relTime, shortDate } from './admin/shared';
 
-type Tab = 'overview' | 'events' | 'users' | 'tests' | 'ai-logs' | 'patch-notes';
+type Tab = 'overview' | 'events' | 'users' | 'tests' | 'universities' | 'ai-logs' | 'patch-notes';
 const TABS: [Tab, string, typeof Users][] = [
   ['overview', 'Обзор', BarChart3],
   ['events', 'Журнал', ScrollText],
   ['users', 'Пользователи', Users],
   ['tests', 'Тесты', BookOpen],
+  ['universities', 'Вузы', Building2],
   ['ai-logs', 'Логи ИИ', AlertTriangle],
   ['patch-notes', 'Патч-ноты', Megaphone],
 ];
@@ -69,6 +71,7 @@ export default function Admin() {
       {tab === 'events' && <EventLog filters={logFilters} onChange={(f) => setParams({ tab: 'events', ...f })} />}
       {tab === 'users' && <UsersTab onOpenLogs={openLogs} />}
       {tab === 'tests' && <TestsTab onOpenLogs={openLogs} />}
+      {tab === 'universities' && <Universities />}
       {tab === 'ai-logs' && <AILogsTab />}
       {tab === 'patch-notes' && <PatchNotesTab />}
     </div>

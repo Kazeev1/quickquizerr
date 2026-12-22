@@ -5,6 +5,7 @@ const { authenticateToken, optionalAuth, requireEmailVerified } = require('../mi
 const { processFile } = require('../services/fileProcessor');
 const { startUploadJob, getJob, publicJob, confirmJob, cancelJob } = require('../services/uploadJobs');
 const crypto = require('crypto');
+const { listUniversities } = require('../services/universities');
 const { logRequest } = require('../services/eventLog');
 const { invalidate: invalidateFeed } = require('../services/finishFeed');
 const { costUsd, MODEL_LUNA, MODEL_SOL } = require('../services/aiUsage');
@@ -122,24 +123,12 @@ router.get('/', optionalAuth, (req, res) => {
     for (const t of tests) t.progress = byTest.get(t.id) || null;
   }
 
-  const universities = db
-    .prepare(
-      `SELECT DISTINCT university FROM tests WHERE is_blocked = 0 AND university != '' ORDER BY university`
-    )
-    .all()
-    .map((r) => r.university);
+  res.json({ tests, total: countRow.cnt, in_folders: inFolders });
+});
 
-  // Universities with the most public tests, for the home page chips.
-  const popularUniversities = db
-    .prepare(
-      `SELECT MIN(TRIM(university)) AS name, COUNT(*) AS cnt FROM tests
-       WHERE is_blocked = 0 AND access_type = 'public' AND TRIM(university) != ''
-       GROUP BY LOWER(TRIM(university)) ORDER BY cnt DESC, name LIMIT 8`
-    )
-    .all()
-    .map((r) => r.name);
-
-  res.json({ tests, total: countRow.cnt, in_folders: inFolders, universities, popular_universities: popularUniversities });
+// GET /api/tests/universities — default universities for the university field and catalog filter
+router.get('/universities', (req, res) => {
+  res.json({ universities: listUniversities().map((u) => u.name) });
 });
 
 function progressSummary(r) {
@@ -542,7 +531,7 @@ router.put('/:id', authenticateToken, (req, res) => {
     `UPDATE tests SET title=?, university=?, access_type=?, question_type=? WHERE id=?`
   ).run(
     title || test.title,
-    university !== undefined ? university : test.university,
+    university !== undefined ? String(university || '').trim() : test.university,
     access_type || test.access_type,
     question_type || test.question_type,
     test.id

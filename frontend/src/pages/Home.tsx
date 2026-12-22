@@ -5,6 +5,7 @@ import api from '../api/client';
 import type { Test, TestFolder } from '../types';
 import CatalogGrid from '../components/CatalogGrid';
 import FolderSheet from '../components/FolderSheet';
+import { sameUni } from '../lib/universities';
 import { suggestFolderName } from '../lib/folderName';
 import { testsWord } from '../components/FolderCard';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -82,24 +83,8 @@ function PatchNotesRail() {
   );
 }
 
-/** Always offered first among the university chips (Danil's pick), then the most popular ones. */
-const PINNED_UNIVERSITIES = ['IITU', 'UIB'];
+/** The rest of the default universities go under «Другой». */
 const UNIVERSITY_CHIPS = 5;
-
-function universityChips(popular: string[]): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const u of [...PINNED_UNIVERSITIES, ...popular]) {
-    const k = u.trim().toLowerCase();
-    if (!k || seen.has(k)) continue;
-    seen.add(k);
-    out.push(u.trim());
-    if (out.length === UNIVERSITY_CHIPS) break;
-  }
-  return out;
-}
-
-const sameUni = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function UploadTile({ loggedIn }: { loggedIn: boolean }) {
   const navigate = useNavigate();
@@ -127,18 +112,17 @@ function UploadTile({ loggedIn }: { loggedIn: boolean }) {
   );
 }
 
-function Hero({ loggedIn, testCount, search, onSearch, universities, popular, university, onUniversity }: {
+function Hero({ loggedIn, testCount, search, onSearch, universities, university, onUniversity }: {
   loggedIn: boolean;
   testCount: number | null;
   search: string;
   onSearch: (q: string) => void;
   universities: string[];
-  popular: string[];
   university: string;
   onUniversity: (u: string) => void;
 }) {
-  const chips = universityChips(popular);
-  const others = universities.filter((u) => !chips.some((c) => sameUni(c, u)));
+  const chips = universities.slice(0, UNIVERSITY_CHIPS);
+  const others = universities.slice(UNIVERSITY_CHIPS);
   const otherActive = !!university && !chips.some((c) => sameUni(c, university));
   return (
     <section className="container-atlas pt-6 sm:pt-12 hero-grid">
@@ -216,7 +200,6 @@ export default function Home() {
   const { user } = useAuth();
   const [tests, setTests] = useState<Test[]>([]);
   const [universities, setUniversities] = useState<string[]>([]);
-  const [popularUnis, setPopularUnis] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [inFolders, setInFolders] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -248,6 +231,9 @@ export default function Home() {
     api.get('/tests', { params: { limit: '1' } })
       .then(({ data }) => setTestCount(data.total ?? 0))
       .catch(() => { /* the hero falls back to the tagline */ });
+    api.get('/tests/universities')
+      .then(({ data }) => setUniversities(data.universities || []))
+      .catch(() => { /* only «Все вузы» is shown */ });
   }, []);
 
   // Folders (your own, then other people's public ones) show in the plain catalog
@@ -294,8 +280,6 @@ export default function Home() {
       setTotal(data.total);
       setInFolders(data.in_folders ?? 0);
       setFolders(fs);
-      if (data.universities?.length) setUniversities(data.universities);
-      if (data.popular_universities) setPopularUnis(data.popular_universities);
     } catch {
       // ignore
     } finally {
@@ -379,7 +363,6 @@ export default function Home() {
         search={search}
         onSearch={setSearch}
         universities={universities}
-        popular={popularUnis}
         university={university}
         onUniversity={setUniversity}
       />

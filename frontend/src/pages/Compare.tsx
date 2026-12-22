@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Upload, X, FileText, GitCompare, Loader2, CheckCircle, AlertCircle, Plus, Library, BookOpen } from 'lucide-react';
 import api from '../api/client';
+import UniversityField from '../components/UniversityField';
 import { useAuth } from '../contexts/AuthContext';
 import TestPicker from '../components/TestPicker';
 import WaitGame from '../components/WaitGame';
@@ -440,11 +441,10 @@ export default function Compare() {
                     value={testTitle}
                     onChange={(e) => setTestTitle(e.target.value)}
                   />
-                  <input
-                    className="input"
+                  <UniversityField
                     placeholder="Университет (необязательно)"
                     value={testUniversity}
-                    onChange={(e) => setTestUniversity(e.target.value)}
+                    onChange={setTestUniversity}
                   />
                   <select className="input" value={testAccess} onChange={(e) => setTestAccess(e.target.value)}>
                     <option value="public">Публичный</option>

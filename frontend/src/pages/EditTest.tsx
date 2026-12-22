@@ -4,6 +4,7 @@ import { Plus, Trash2, Save, CheckCircle, X, AlertCircle, ChevronDown, ChevronUp
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
+import UniversityField from '../components/UniversityField';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function EditTest() {
@@ -145,7 +146,7 @@ export default function EditTest() {
         <h2 className="font-semibold mb-4">Параметры теста</h2>
         <div className="space-y-3">
           <input className="input" placeholder="Название" value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} />
-          <input className="input" placeholder="Университет" value={meta.university} onChange={(e) => setMeta((m) => ({ ...m, university: e.target.value }))} />
+          <UniversityField value={meta.university} onChange={(university) => setMeta((m) => ({ ...m, university }))} />
           <div className="grid grid-cols-2 gap-3">
             <select className="input" value={meta.access_type} onChange={(e) => setMeta((m) => ({ ...m, access_type: e.target.value }))}>
               <option value="public">Публичный</option>

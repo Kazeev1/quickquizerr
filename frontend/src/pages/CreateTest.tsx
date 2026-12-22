@@ -5,6 +5,7 @@ import {
   Loader2, ChevronDown, ChevronUp, X, Lock
 } from 'lucide-react';
 import api from '../api/client';
+import UniversityField from '../components/UniversityField';
 import type { DocMode, UploadFileReport, UploadJob } from '../types';
 import UploadFilePicker, { type PickedFile, MAX_FILES, MAX_TOTAL_SIZE, mb } from '../components/UploadFilePicker';
 import { UploadProcessing, UploadDone, UploadFailed, type ClientPhase, type DisplayFile } from '../components/UploadProgress';
@@ -272,8 +273,8 @@ export default function CreateTest() {
               <input className="input" value={meta.title} onChange={setMetaField('title')} required autoFocus placeholder="Например: Анатомия, раздел 3" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Университет</label>
-              <input className="input" value={meta.university} onChange={setMetaField('university')} placeholder="Необязательно" />
+              <label htmlFor="university" className="block text-sm font-medium text-atlas-ink-2 mb-1">Университет</label>
+              <UniversityField id="university" value={meta.university} onChange={(university) => setMeta((m) => ({ ...m, university }))} placeholder="Необязательно" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>

@@ -163,6 +163,7 @@ function initDB() {
 
   seedPracticeTasks();
   seedPatchNotes();
+  createUniversities();
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS test_favorites (
@@ -382,6 +383,19 @@ function seedPatchNotes() {
     insert.run(n.title, n.body, n.published_at);
     mark.run(n.key);
   }
+}
+
+// Default universities, managed in the admin panel. The starting names go in only when the table
+// is first created, so a university the admin deleted does not come back on restart.
+function createUniversities() {
+  const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'universities'").get();
+  if (exists) return;
+  db.exec(`
+    BEGIN;
+    CREATE TABLE universities (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE);
+    INSERT INTO universities (name) VALUES ('IITU'), ('UIB');
+    COMMIT;
+  `);
 }
 
 // Upsert the bundled practice tasks by their stable code, so edits to the JSON reach existing databases.

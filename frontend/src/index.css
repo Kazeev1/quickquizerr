@@ -1022,3 +1022,33 @@ a.log-status-ok:hover { border-color: var(--success); }
 .hero-chip-select { position: relative; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .hero-chip-select select { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; font-size: 16px; }
 .hero-chip-select:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* University field: list that opens on tap, «Добавить свой» at the bottom */
+.uni-field { position: relative; }
+.uni-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.uni-chevron { flex-shrink: 0; color: var(--ink-3); transition: transform .15s ease; }
+.uni-chevron.is-open { transform: rotate(180deg); }
+.uni-pop {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: 0 18px 40px -16px rgba(0,0,0,.45);
+}
+.uni-list { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+.uni-option, .uni-add {
+  display: flex; align-items: center; width: 100%; min-height: 42px; padding: 8px 10px; border-radius: 8px;
+  font-size: 14px; text-align: left; color: var(--ink);
+}
+.uni-option { justify-content: space-between; gap: 10px; }
+.uni-option:hover, .uni-add:hover { background: var(--surface-2); }
+.uni-option.is-on { background: var(--accent-soft); color: var(--accent); }
+.uni-option:focus-visible, .uni-add:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.uni-foot { padding: 6px; border-top: 1px solid var(--border); }
+.uni-add { gap: 8px; font-weight: 500; color: var(--accent); }
+.uni-input { min-width: 0; }
+
+/* iOS zooms the page when a focused field has text under 16px, and stays zoomed.
+   On touch screens every text field gets 16px; .font-display fields are already larger. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .font-display),
+  textarea, select, .uni-trigger, .code-editor { font-size: 16px !important; }
+}
