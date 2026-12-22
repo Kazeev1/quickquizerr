@@ -5,6 +5,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import Logo from './Logo';
 import ExperimentalSwitch from './ExperimentalSwitch';
+import CompareMark from './CompareMark';
+import { useCompareStatus } from '../lib/compareJobs';
 
 const navCls = ({ isActive }: { isActive: boolean }) =>
   `relative whitespace-nowrap px-2.5 py-1.5 text-[12.5px] font-medium rounded-md transition-colors ${
@@ -21,6 +23,7 @@ export default function Header() {
   const { theme, toggle } = useTheme();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const compare = useCompareStatus(user?.id);
 
   const handleLogout = () => {
     logout();
@@ -57,7 +60,11 @@ export default function Header() {
           <NavLink to="/" end className={navCls}>Каталог</NavLink>
           {user && <NavLink to="/favorites" className={navCls}>Избранное</NavLink>}
           {user && <NavLink to="/progress" className={navCls}>Прогресс</NavLink>}
-          {user && <NavLink to="/compare" className={navCls} title="Сравнить файлы или тесты">Сравнить</NavLink>}
+          {user && (
+            <NavLink to="/compare" className={navCls} title="Сравнить файлы или тесты">
+              <span className="inline-flex items-center gap-1.5">Сравнить <CompareMark status={compare} /></span>
+            </NavLink>
+          )}
           {user?.role === 'admin' && <NavLink to="/admin" className={navCls}>Админ</NavLink>}
 
           <span className="w-px h-5 bg-atlas-border mx-2.5" />
@@ -91,8 +98,11 @@ export default function Header() {
         {/* Mobile */}
         <div className="flex items-center gap-1 lg:hidden">
           {themeBtn}
-          <button onClick={() => setMobileOpen(!mobileOpen)} className="btn-ghost p-[7px]" aria-label="Меню">
+          <button onClick={() => setMobileOpen(!mobileOpen)} className="btn-ghost p-[7px] relative" aria-label="Меню">
             {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+            {!mobileOpen && (
+              <span className="absolute -top-0.5 -right-0.5"><CompareMark status={compare} /></span>
+            )}
           </button>
         </div>
       </div>
@@ -111,7 +121,11 @@ export default function Header() {
           {user && <Link to="/favorites" onClick={close} className={mobileLink}>Избранные тесты</Link>}
           {user && <Link to="/progress" onClick={close} className={mobileLink}>Мой прогресс</Link>}
           <Link to="/practice" onClick={close} className={mobileLink}>Практические задания</Link>
-          {user && <Link to="/compare" onClick={close} className={mobileLink}>Сравнить файлы или тесты</Link>}
+          {user && (
+            <Link to="/compare" onClick={close} className={mobileLink}>
+              Сравнить файлы или тесты <CompareMark status={compare} withText />
+            </Link>
+          )}
           {user?.role === 'admin' && <Link to="/admin" onClick={close} className={mobileLink}>Админ-панель</Link>}
           <div className="divider my-1.5" />
           <Link to="/create" onClick={close} className="btn-primary justify-center w-full">

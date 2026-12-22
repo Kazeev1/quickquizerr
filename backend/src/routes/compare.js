@@ -1,8 +1,9 @@
 const express = require('express');
 const multer = require('multer');
+const rateLimit = require('express-rate-limit');
 const { authenticateToken } = require('../middleware/auth');
 const { processFile } = require('../services/fileProcessor');
-const { extractUniqueQuestions } = require('../services/aiService');
+const jobs = require('../services/compareJobs');
 const { getDB } = require('../db/init');
 
 const { logRequest } = require('../services/eventLog');
@@ -20,6 +21,13 @@ const upload = multer({
 });
 
 const MAX_TESTS = 5;
+
+// Pages poll while a comparison is running, so these reads skip the global limit (index.js)
+const readLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: { error: 'Слишком много запросов. Попробуйте позже.' },
+});
 
 // multer decodes multipart file names as latin1; turn them back into UTF-8 (Cyrillic names)
 function decodeFileName(name) {
@@ -45,7 +53,32 @@ function parseTestIds(raw) {
   return [...new Set(list.map((v) => parseInt(v, 10)).filter((n) => Number.isInteger(n) && n > 0))];
 }
 
-// POST /api/compare — compare files and/or existing tests, find unique questions
+// GET /api/compare — my comparisons, newest first (without reports)
+router.get('/', readLimiter, authenticateToken, (req, res) => {
+  res.json({ items: jobs.listJobs(req.user.id) });
+});
+
+// GET /api/compare/status — how many are running / finished but not opened yet
+router.get('/status', readLimiter, authenticateToken, (req, res) => {
+  res.json(jobs.jobsStatus(req.user.id));
+});
+
+// GET /api/compare/:id — progress or the finished report
+router.get('/:id', readLimiter, authenticateToken, (req, res) => {
+  const job = jobs.openJob(req.params.id, req.user.id);
+  if (!job) return res.status(404).json({ error: 'Сравнение не найдено' });
+  res.json({ job });
+});
+
+// DELETE /api/compare/:id — also stops a running one
+router.delete('/:id', authenticateToken, (req, res) => {
+  if (!jobs.deleteJob(req.params.id, req.user.id)) {
+    return res.status(404).json({ error: 'Сравнение не найдено' });
+  }
+  res.json({ message: 'Сравнение удалено' });
+});
+
+// POST /api/compare — start comparing files and/or existing tests in the background
 // multipart fields: files[] (0..10), test_ids (JSON array or comma list, 0..5)
 router.post('/', authenticateToken, upload.array('files', 10), async (req, res) => {
   const uploaded = req.files || [];
@@ -56,6 +89,11 @@ router.post('/', authenticateToken, upload.array('files', 10), async (req, res) 
   }
   if (uploaded.length + testIds.length < 2) {
     return res.status(400).json({ error: 'Добавьте минимум 2 источника: файлы или тесты' });
+  }
+  if (jobs.runningCount(req.user.id) >= jobs.MAX_RUNNING_PER_USER) {
+    return res.status(429).json({
+      error: `Уже идёт ${jobs.MAX_RUNNING_PER_USER} сравнения. Дождитесь, пока закончится хотя бы одно.`,
+    });
   }
 
   const db = getDB();
@@ -76,29 +114,31 @@ router.post('/', authenticateToken, upload.array('files', 10), async (req, res) 
     tests.push({ id: test.id, name: test.title, questions });
   }
 
-  try {
-    const files = [];
-    for (const file of uploaded) {
+  const files = [];
+  for (const file of uploaded) {
+    const name = decodeFileName(file.originalname);
+    try {
       const { text } = await processFile(file.buffer, file.mimetype, file.originalname);
-      files.push({ name: decodeFileName(file.originalname), text });
+      files.push({ name, size: file.size, text });
+    } catch (err) {
+      console.error('Compare: file read error:', err.message);
+      // Our own messages are in Russian; anything else comes from a parser library
+      const reason = /[а-яё]/i.test(err.message) ? err.message : 'Не удалось прочитать файл.';
+      return res.status(400).json({ error: `«${name}»: ${reason}` });
     }
+  }
 
-    const result = await extractUniqueQuestions(files, tests, { userId: req.user?.id, kind: 'compare' });
-    logRequest(req, 'compare.run', {
-      files: files.length,
-      tests: tests.map((t) => t.id),
-      unique: result?.unique_count,
-    });
-    res.json(result);
+  try {
+    res.status(202).json({ id: jobs.startCompareJob({ userId: req.user.id, tests, files }) });
   } catch (err) {
-    console.error('Compare error:', err.message);
-    res.status(500).json({ error: err.message || 'Ошибка сравнения файлов' });
+    console.error('Compare start error:', err.message);
+    res.status(500).json({ error: 'Не удалось запустить сравнение' });
   }
 });
 
 // POST /api/compare/create-test — create test from unique questions
 router.post('/create-test', authenticateToken, async (req, res) => {
-  const { title, university, access_type, question_type, questions } = req.body;
+  const { title, university, access_type, question_type, questions, compare_id } = req.body;
 
   if (!title || !title.trim()) {
     return res.status(400).json({ error: 'Название теста обязательно' });
@@ -138,6 +178,8 @@ router.post('/create-test', authenticateToken, async (req, res) => {
   });
 
   logRequest(req, 'compare_create_test', { title, total: questions.length }, testId);
+
+  if (compare_id) jobs.setCreatedTest(String(compare_id), req.user.id, testId);
 
   res.status(201).json({ id: testId, message: 'Тест создан' });
 });
