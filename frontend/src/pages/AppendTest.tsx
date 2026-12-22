@@ -4,6 +4,7 @@ import { ArrowLeft, AlertTriangle, ChevronDown, CopyX, FilePlus2, Lock, PlusCirc
 import api from '../api/client';
 import type { DocMode, Test, UploadFileReport, UploadJob } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
 import LoadingSpinner from '../components/LoadingSpinner';
 import UploadFilePicker, { type PickedFile, MAX_FILES, MAX_TOTAL_SIZE } from '../components/UploadFilePicker';
 import { UploadProcessing, UploadDone, UploadFailed, type ClientPhase, type DisplayFile } from '../components/UploadProgress';
@@ -51,6 +52,8 @@ export default function AppendTest() {
       .then(({ data }) => setTest(data.test))
       .catch((err) => setLoadError(err.response?.data?.error || 'Не удалось загрузить тест'));
   }, [id]);
+
+  usePageTitle(test && `Дополнить: ${test.title}`);
 
   const totalSize = picked.reduce((s, p) => s + p.file.size, 0);
 

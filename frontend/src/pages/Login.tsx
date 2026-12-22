@@ -1,12 +1,14 @@
 import { useState, FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import AuthLayout from '../components/AuthLayout';
+import { authUrl, nextPath } from '../lib/returnTo';
 
 export default function Login() {
   const { login, loading } = useAuth();
   const navigate = useNavigate();
+  const next = nextPath(useLocation().search);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -17,7 +19,7 @@ export default function Login() {
     setError('');
     try {
       await login(email, password);
-      navigate('/');
+      navigate(next, { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.error || 'Ошибка входа');
     }
@@ -70,7 +72,7 @@ export default function Login() {
       </form>
 
       <p className="mt-6 text-[13px] text-atlas-ink-3 text-center">
-        Нет аккаунта? <Link to="/register" className="link">Создать</Link>
+        Нет аккаунта? <Link to={authUrl(next, 'register')} className="link">Создать</Link>
       </p>
     </AuthLayout>
   );

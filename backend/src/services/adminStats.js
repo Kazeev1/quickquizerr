@@ -376,19 +376,19 @@ function buildEventFilter(q, tz, { skipGroup = false } = {}) {
   } else if (q.anon === '1') {
     where.push('ul.user_id IS NULL');
   } else if (q.user && String(q.user).trim()) {
-    const like = `%${String(q.user).trim()}%`;
-    where.push('ul.user_id IN (SELECT id FROM users WHERE username LIKE ? OR email LIKE ?)');
-    params.push(like, like);
+    const text = String(q.user);
+    where.push('ul.user_id IN (SELECT id FROM users WHERE INSTR(FOLD(username), FOLD(?)) > 0 OR INSTR(FOLD(email), FOLD(?)) > 0)');
+    params.push(text, text);
   }
   const tid = parseInt(q.test_id, 10);
   if (Number.isInteger(tid) && tid > 0) {
     where.push('ul.test_id = ?');
     params.push(tid);
   } else if (q.test && String(q.test).trim()) {
-    const like = `%${String(q.test).trim()}%`;
-    where.push(`(ul.test_id IN (SELECT id FROM tests WHERE title LIKE ?)
-      OR (CASE WHEN json_valid(ul.details) THEN json_extract(ul.details, '$.title') END) LIKE ?)`);
-    params.push(like, like);
+    const text = String(q.test);
+    where.push(`(ul.test_id IN (SELECT id FROM tests WHERE INSTR(FOLD(title), FOLD(?)) > 0)
+      OR INSTR(FOLD(CASE WHEN json_valid(ul.details) THEN json_extract(ul.details, '$.title') END), FOLD(?)) > 0)`);
+    params.push(text, text);
   }
   const from = localDateBound(q.from, tz);
   if (from) {

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { authUrl, currentPath } from '../lib/returnTo';
 
 const api = axios.create({
   baseURL: '/api',
@@ -35,7 +36,7 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && !isAuthForm) {
       clearSession();
       if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
+        window.location.href = authUrl(currentPath());
       }
     }
     return Promise.reject(err);

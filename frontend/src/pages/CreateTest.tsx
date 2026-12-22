@@ -1,15 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Upload, Plus, Trash2, AlertTriangle, CheckCircle,
-  Loader2, ChevronDown, ChevronUp, X, Lock
+  Loader2, ChevronDown, ChevronUp, X, Lock, PencilLine
 } from 'lucide-react';
 import api from '../api/client';
 import UniversityField from '../components/UniversityField';
 import type { DocMode, UploadFileReport, UploadJob } from '../types';
-import UploadFilePicker, { type PickedFile, MAX_FILES, MAX_TOTAL_SIZE, mb } from '../components/UploadFilePicker';
+import UploadFilePicker, { type PickedFile, MAX_TOTAL_SIZE } from '../components/UploadFilePicker';
 import { UploadProcessing, UploadDone, UploadFailed, type ClientPhase, type DisplayFile } from '../components/UploadProgress';
+import { plural } from '../components/ExamCountPicker';
 import { useAuth } from '../contexts/AuthContext';
+import { authUrl } from '../lib/returnTo';
 
 interface QuestionForm {
   text: string;
@@ -23,7 +25,31 @@ const emptyQuestion = (): QuestionForm => ({
   correct_answers: [0],
 });
 
-type Step = 'meta' | 'method' | 'upload' | 'manual' | 'processing' | 'confirm' | 'done' | 'failed';
+interface Meta { title: string; university: string; access_type: string; question_type: string }
+const emptyMeta = (title = ''): Meta => ({ title, university: '', access_type: 'public', question_type: 'single' });
+
+/** Manual test in progress, kept in this browser until it is saved or dropped. */
+interface Draft { meta: Meta; questions: QuestionForm[] }
+const draftKey = (userId: number) => `atlas_manual_draft:${userId}`;
+
+function loadDraft(userId: number | undefined): Draft | null {
+  if (!userId) return null;
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(userId)) || 'null');
+    return d && d.meta && Array.isArray(d.questions) && d.questions.length ? d : null;
+  } catch { return null; }
+}
+
+const hasText = (d: Draft) =>
+  !!d.meta.title.trim() || d.questions.some((q) => q.text.trim() || q.options.some((o) => o.trim()));
+
+/** «Анатомия_раздел-3.pdf» → «Анатомия раздел-3» */
+function titleFromFile(name: string) {
+  const t = name.replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+type Step = 'upload' | 'manual' | 'processing' | 'confirm' | 'done' | 'failed';
 
 const JOB_STORAGE_KEY = 'atlas_upload_job';
 const POLL_MS = 1500;
@@ -35,14 +61,22 @@ const savedJob = (): { id: string; title: string } | null => {
 export default function CreateTest() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
 
   const resumeJob = useRef(savedJob());
-  const [step, setStep] = useState<Step>(resumeJob.current ? 'processing' : 'meta');
+  const [step, setStep] = useState<Step>(
+    resumeJob.current ? 'processing' : params.get('manual') === '1' ? 'manual' : 'upload',
+  );
 
-  const [meta, setMeta] = useState({ title: resumeJob.current?.title || '', university: '', access_type: 'public', question_type: 'single' });
+  // The draft is opened right away on /create?manual=1 (reload, Back), otherwise it is offered.
+  const [draft, setDraft] = useState<Draft | null>(() => loadDraft(user?.id));
+  const opened = step === 'manual' ? draft : null;
+  const [meta, setMeta] = useState<Meta>(() => opened?.meta ?? emptyMeta(resumeJob.current?.title));
+  // The title follows the file name until the person writes their own.
+  const ownTitle = useRef(false);
   const [docMode, setDocMode] = useState<DocMode>('with_answers');
   const [picked, setPicked] = useState<PickedFile[]>([]);
-  const [questions, setQuestions] = useState<QuestionForm[]>([emptyQuestion()]);
+  const [questions, setQuestions] = useState<QuestionForm[]>(() => opened?.questions ?? [emptyQuestion()]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -57,16 +91,61 @@ export default function CreateTest() {
   const [setDuplicate, setSetDuplicate] = useState<{ id: number; title: string } | null>(null);
   const [failure, setFailure] = useState<{ error: string; files: DisplayFile[] } | null>(null);
 
-  const setMetaField = (k: keyof typeof meta) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setMeta((m) => ({ ...m, [k]: e.target.value }));
-
-  // --- Meta step ---
-  const handleMetaNext = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!meta.title.trim()) { setError('Введите название теста'); return; }
-    setError('');
-    setStep('method');
+  const changeMeta = (changes: Partial<Meta>) => {
+    if (changes.title !== undefined) ownTitle.current = changes.title.trim() !== '';
+    setMeta((m) => ({ ...m, ...changes }));
   };
+
+  const changePicked = (next: PickedFile[]) => {
+    setPicked(next);
+    if (!ownTitle.current) setMeta((m) => ({ ...m, title: next.length ? titleFromFile(next[0].file.name) : '' }));
+  };
+
+  // --- Manual creation: draft in the browser ---
+  const openManual = () => {
+    setError('');
+    setMeta(draft?.meta ?? emptyMeta());
+    setQuestions(draft?.questions ?? [emptyQuestion()]);
+    setStep('manual');
+    setParams({ manual: '1' }, { replace: true });
+  };
+  const closeManual = () => {
+    setError('');
+    setDraft(loadDraft(user?.id));
+    setMeta(emptyMeta());
+    ownTitle.current = false;
+    setStep('upload');
+    setParams({}, { replace: true });
+  };
+  const dropDraft = () => {
+    if (user) localStorage.removeItem(draftKey(user.id));
+    setDraft(null);
+  };
+
+  const userId = user?.id;
+  const manualFilled = step === 'manual' && hasText({ meta, questions });
+  const savedManually = useRef(false);
+  const [draftKept, setDraftKept] = useState(true);
+  useEffect(() => {
+    if (step !== 'manual' || !userId || savedManually.current) return;
+    try {
+      if (manualFilled) localStorage.setItem(draftKey(userId), JSON.stringify({ meta, questions }));
+      else localStorage.removeItem(draftKey(userId));
+      setDraftKept(true);
+    } catch { setDraftKept(false); }
+  }, [step, userId, meta, questions, manualFilled]);
+
+  // Closing or reloading the tab in the middle of manual creation asks first.
+  useEffect(() => {
+    if (!manualFilled) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (savedManually.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [manualFilled]);
 
   const totalSize = picked.reduce((s, p) => s + p.file.size, 0);
 
@@ -80,6 +159,7 @@ export default function CreateTest() {
 
   const handleUpload = async (force = false) => {
     if (picked.length === 0) { setError('Выберите хотя бы один файл'); return; }
+    if (!meta.title.trim()) { setError('Введите название теста'); return; }
     if (totalSize > MAX_TOTAL_SIZE) { setError('Все файлы вместе должны быть не больше 100 MB'); return; }
     setError('');
     resetJob();
@@ -214,12 +294,15 @@ export default function CreateTest() {
     );
 
   const handleSaveManual = async () => {
+    if (!meta.title.trim()) { setError('Введите название теста'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const valid = questions.filter((q) => q.text.trim() && q.options.filter((o) => o.trim()).length >= 2);
     if (valid.length === 0) { setError('Добавьте хотя бы один вопрос с двумя вариантами ответа'); return; }
     setSaving(true);
     setError('');
     try {
       const { data } = await api.post('/tests', { ...meta, questions: valid });
+      savedManually.current = true;
+      dropDraft();
       navigate(`/tests/${data.id}`);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Ошибка сохранения');
@@ -247,8 +330,8 @@ export default function CreateTest() {
               Регистрация бесплатна и занимает меньше минуты.
             </p>
             <div className="flex flex-col sm:flex-row gap-3">
-              <Link to="/register" className="btn-primary flex-1 justify-center">Зарегистрироваться</Link>
-              <Link to="/login" className="btn-secondary flex-1 justify-center">Войти</Link>
+              <Link to={authUrl('/create', 'register')} className="btn-primary flex-1 justify-center">Зарегистрироваться</Link>
+              <Link to={authUrl('/create')} className="btn-secondary flex-1 justify-center">Войти</Link>
             </div>
           </div>
           <p className="text-sm text-atlas-ink-3 mt-4">
@@ -261,91 +344,33 @@ export default function CreateTest() {
   }
 
 
-  if (step === 'meta') {
-    return (
-      <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-6">Создание теста</h1>
-        <div className="card p-6">
-          <form onSubmit={handleMetaNext} className="space-y-4">
-            {error && <div className="bg-atlas-danger-soft border border-atlas-danger-soft text-atlas-danger text-sm rounded-lg px-4 py-3">{error}</div>}
-            <div>
-              <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Название теста *</label>
-              <input className="input" value={meta.title} onChange={setMetaField('title')} required autoFocus placeholder="Например: Анатомия, раздел 3" />
-            </div>
-            <div>
-              <label htmlFor="university" className="block text-sm font-medium text-atlas-ink-2 mb-1">Университет</label>
-              <UniversityField id="university" value={meta.university} onChange={(university) => setMeta((m) => ({ ...m, university }))} placeholder="Необязательно" />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Доступ</label>
-                <select className="input" value={meta.access_type} onChange={setMetaField('access_type')}>
-                  <option value="public">Публичный</option>
-                  <option value="private">Приватный (по ссылке)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-atlas-ink-2 mb-1">Тип вопросов</label>
-                <select className="input" value={meta.question_type} onChange={setMetaField('question_type')}>
-                  <option value="single">Один ответ</option>
-                  <option value="multiple">Несколько ответов</option>
-                </select>
-              </div>
-            </div>
-            <button type="submit" className="btn-primary w-full justify-center">Далее</button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
-  if (step === 'method') {
-    return (
-      <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Способ создания</h1>
-        <p className="text-atlas-ink-3 mb-6">Тест: <span className="font-medium text-atlas-ink">{meta.title}</span></p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <button
-            onClick={() => setStep('upload')}
-            className="card p-6 text-left hover:shadow-md hover:border-atlas-accent-line transition-all group"
-          >
-            <Upload size={32} className="text-atlas-accent mb-3 group-hover:scale-110 transition-transform" />
-            <h3 className="font-semibold text-lg mb-1">Из файла</h3>
-            <p className="text-sm text-atlas-ink-3">Загрузите PDF, DOC, DOCX или TXT — ИИ извлечёт вопросы автоматически</p>
-          </button>
-          <button
-            onClick={() => setStep('manual')}
-            className="card p-6 text-left hover:shadow-md hover:border-atlas-accent-line transition-all group"
-          >
-            <Plus size={32} className="text-atlas-accent mb-3 group-hover:scale-110 transition-transform" />
-            <h3 className="font-semibold text-lg mb-1">Вручную</h3>
-            <p className="text-sm text-atlas-ink-3">Добавьте вопросы и ответы самостоятельно</p>
-          </button>
-        </div>
-        <button onClick={() => setStep('meta')} className="btn-secondary mt-4">Назад</button>
-      </div>
-    );
-  }
-
   if (step === 'upload') {
     return (
       <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-2">Загрузка файлов</h1>
-        <p className="text-atlas-ink-3 mb-6">
-          PDF, DOC, DOCX, TXT · до {MAX_FILES} файлов, каждый до 50 MB. Одинаковые вопросы из разных файлов попадут в тест один раз.
-        </p>
+        <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink mb-5">Создание теста</h1>
 
-        {error && <div className="alert-error mb-4 up-fade-in">{error}</div>}
+        {error && <div role="alert" className="alert-error mb-4 up-fade-in">{error}</div>}
 
-        <UploadFilePicker picked={picked} onChange={setPicked} docMode={docMode} onDocModeChange={setDocMode} onError={setError} />
+        <UploadFilePicker picked={picked} onChange={changePicked} docMode={docMode} onDocModeChange={setDocMode} onError={setError} />
 
-        <div className="flex gap-3 mt-4">
-          <button onClick={() => setStep('method')} className="btn-secondary">Назад</button>
-          <button onClick={() => handleUpload()} disabled={picked.length === 0 || totalSize > MAX_TOTAL_SIZE} className="btn-primary flex-1 justify-center">
-            <Upload size={16} />
-            {picked.length > 1 ? `Обработать ${picked.length} ${picked.length >= 5 ? 'файлов' : 'файла'} с ИИ` : 'Обработать с ИИ'}
+        {picked.length > 0 ? (
+          <form
+            className="mt-6 up-fade-in"
+            onSubmit={(e) => { e.preventDefault(); handleUpload(); }}
+          >
+            <MetaFields meta={meta} onChange={changeMeta} />
+            <button type="submit" disabled={totalSize > MAX_TOTAL_SIZE} className="btn-primary w-full justify-center min-h-[48px] mt-5">
+              <Upload size={16} />
+              {picked.length > 1 ? `Обработать ${picked.length} ${plural(picked.length, 'файл', 'файла', 'файлов')} с ИИ` : 'Обработать с ИИ'}
+            </button>
+          </form>
+        ) : draft ? (
+          <DraftCard draft={draft} onOpen={openManual} onDrop={dropDraft} />
+        ) : (
+          <button type="button" onClick={openManual} className="btn-ghost w-full justify-center min-h-[48px] mt-4 text-[14px]">
+            <PencilLine size={15} /> Составить вручную
           </button>
-        </div>
+        )}
       </div>
     );
   }
@@ -437,16 +462,24 @@ export default function CreateTest() {
 
   // Manual step
   return (
-    <div className="screen-in max-w-3xl mx-auto px-4 py-8">
-      <div className="flex items-center justify-between mb-6">
+    <div className="screen-in w-full max-w-3xl mx-auto px-4 py-8">
+      <div className="flex items-start justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Ручное создание</h1>
-          <p className="text-atlas-ink-3 text-sm mt-1">{meta.title}</p>
+          <h1 className="text-[28px] sm:text-[34px] leading-tight text-atlas-ink">Тест вручную</h1>
+          {manualFilled && (
+            <p className={`text-[13px] mt-1 mb-0 ${draftKept ? 'text-atlas-ink-2' : 'text-atlas-danger'}`}>
+              {draftKept ? 'Черновик сохранён в этом браузере' : 'Браузер не даёт сохранить черновик: не закрывайте страницу'}
+            </p>
+          )}
         </div>
-        <button onClick={() => setStep('method')} className="btn-secondary btn-sm">Назад</button>
+        <button onClick={closeManual} className="btn-secondary btn-sm shrink-0">Назад</button>
       </div>
 
-      {error && <div className="bg-atlas-danger-soft border border-atlas-danger-soft text-atlas-danger text-sm rounded-lg px-4 py-3 mb-4">{error}</div>}
+      {error && <div role="alert" className="alert-error mb-4">{error}</div>}
+
+      <div className="card p-5 mb-4">
+        <MetaFields meta={meta} onChange={changeMeta} />
+      </div>
 
       <div className="space-y-4">
         {questions.map((q, qi) => (
@@ -480,6 +513,63 @@ export default function CreateTest() {
         <button onClick={handleSaveManual} disabled={saving} className="btn-primary ml-auto">
           {saving ? <><Loader2 size={16} className="animate-spin" />Сохранение...</> : <><CheckCircle size={16} />Сохранить тест</>}
         </button>
+      </div>
+    </div>
+  );
+}
+
+function MetaFields({ meta, onChange }: { meta: Meta; onChange: (changes: Partial<Meta>) => void }) {
+  const label = 'block text-sm font-medium text-atlas-ink-2 mb-1';
+  return (
+    <div className="space-y-4">
+      <div>
+        <label htmlFor="test-title" className={label}>Название теста</label>
+        <input id="test-title" className="input" value={meta.title} onChange={(e) => onChange({ title: e.target.value })} required placeholder="Например: Анатомия, раздел 3" />
+      </div>
+      <div>
+        <label htmlFor="university" className={label}>Университет</label>
+        <UniversityField id="university" value={meta.university} onChange={(university) => onChange({ university })} placeholder="Необязательно" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="test-access" className={label}>Доступ</label>
+          <select id="test-access" className="input" value={meta.access_type} onChange={(e) => onChange({ access_type: e.target.value })}>
+            <option value="public">Публичный</option>
+            <option value="private">Приватный (по ссылке)</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="test-type" className={label}>Тип вопросов</label>
+          <select id="test-type" className="input" value={meta.question_type} onChange={(e) => onChange({ question_type: e.target.value })}>
+            <option value="single">Один ответ</option>
+            <option value="multiple">Несколько ответов</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DraftCard({ draft, onOpen, onDrop }: { draft: Draft; onOpen: () => void; onDrop: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const count = draft.questions.filter((q) => q.text.trim()).length;
+  return (
+    <div className="card p-4 mt-5">
+      <div className="text-[15px] font-medium text-atlas-ink">Незаконченный тест: {draft.meta.title.trim() || 'без названия'}</div>
+      <div className="mt-0.5 text-[13px] text-atlas-ink-2">{count} {plural(count, 'вопрос', 'вопроса', 'вопросов')} вручную</div>
+      <div className="mt-3 flex items-center gap-2 flex-wrap">
+        {confirming ? (
+          <>
+            <span className="text-[13px] text-atlas-ink-2 mr-1">Удалить черновик?</span>
+            <button type="button" onClick={onDrop} className="btn-danger btn-sm min-h-[44px]">Удалить</button>
+            <button type="button" onClick={() => setConfirming(false)} className="btn-secondary btn-sm min-h-[44px]">Нет</button>
+          </>
+        ) : (
+          <>
+            <button type="button" onClick={onOpen} className="btn-secondary min-h-[44px]"><PencilLine size={15} /> Продолжить</button>
+            <button type="button" onClick={() => setConfirming(true)} className="btn-ghost min-h-[44px]">Удалить</button>
+          </>
+        )}
       </div>
     </div>
   );

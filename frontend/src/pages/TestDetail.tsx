@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
-  FileQuestion, Building2, Clock, Lock, Globe, User, Edit, Trash2,
-  PlayCircle, GraduationCap, AlertCircle, Zap, Download, TrendingUp, GitCompare, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check,
+  FileQuestion, Building2, Clock, Lock, User, Edit, Trash2,
+  PlayCircle, GraduationCap, AlertCircle, Zap, Download, GitCompare, ChevronDown, ArrowLeft, ArrowRight, ListChecks, Shuffle, Check,
   History, RotateCcw, FilePlus2,
 } from 'lucide-react';
 import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
 import Modal from '../components/Modal';
 import type { TestProgressSummary } from '../types';
 import { MODE_LABEL, dropAttempt, progressPercent, resumeUrl, timeAgo } from '../lib/testProgress';
@@ -22,26 +23,24 @@ interface QuestionStat {
   last_correct: number | null;
 }
 
-function calcWeight(stat: QuestionStat | undefined): number {
-  if (!stat || stat.total_answers === 0) return 15;
-  if (stat.last_correct === 0) return 20;
-  if (stat.correct_streak >= 3) return 2.5;
-  return 10;
+/** How well a question is known; the list goes from the ones to repeat to the learned ones. */
+type Known = 'mistake' | 'new' | 'answered' | 'learned';
+const KNOWN_ORDER: Known[] = ['mistake', 'new', 'answered', 'learned'];
+
+function knownState(stat: QuestionStat | undefined): Known {
+  if (!stat || stat.total_answers === 0) return 'new';
+  if (stat.last_correct === 0) return 'mistake';
+  return stat.correct_streak >= 3 ? 'learned' : 'answered';
 }
 
-function WeightBadge({ weight }: { weight: number }) {
-  let cls = 'bg-atlas-surface-2 text-atlas-ink-2';
-  let label = `${weight}`;
-  if (weight === 20) { cls = 'bg-atlas-danger-soft text-atlas-danger'; label = '20'; }
-  else if (weight === 15) { cls = 'bg-atlas-accent-soft text-atlas-accent'; label = '15'; }
-  else if (weight === 2.5) { cls = 'bg-atlas-success-soft text-atlas-success'; label = '2.5'; }
-  return (
-    <span className={`inline-flex items-center gap-0.5 font-mono text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0 ${cls}`} title="Вес вопроса (вероятность появления в быстром тесте)">
-      <TrendingUp size={10} />
-      {label}
-    </span>
-  );
-}
+const KNOWN_LABEL: Record<Known, { text: string; cls: string } | null> = {
+  mistake: { text: 'Ошибка', cls: 'text-atlas-danger' },
+  new: { text: 'Новый', cls: 'text-atlas-accent' },
+  answered: null,
+  learned: { text: 'Выучен', cls: 'text-atlas-success' },
+};
+
+const PREVIEW_COUNT = 5;
 
 const SHUFFLE_KEY = 'shuffleQuestions';
 
@@ -62,7 +61,9 @@ export default function TestDetail() {
   const [deleteModal, setDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [questionStats, setQuestionStats] = useState<Record<number, QuestionStat>>({});
+  const [showAll, setShowAll] = useState(false);
   const [mistakeCount, setMistakeCount] = useState(0);
+  usePageTitle(test?.title);
   const [progress, setProgress] = useState<TestProgressSummary | null>(null);
   const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
 
@@ -143,6 +144,49 @@ export default function TestDetail() {
   const hasStats = !!user && Object.keys(questionStats).length > 0;
   const isPrivate = test.access_type === 'private';
 
+  const canResume = !!progress && !!user;
+  const questionsCount = (n: number) => `${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}`;
+
+  const modes: Mode[] = [
+    ...(hasSprint ? [{
+      key: 'sprint',
+      to: `/tests/${id}/take?mode=sprint`,
+      icon: <Zap size={18} />,
+      title: 'Быстрый тест',
+      desc: hasStats ? '30 вопросов. Чаще попадаются те, где вы ошибались.' : '30 случайных вопросов.',
+    }] : []),
+    {
+      key: 'normal',
+      to: `/tests/${id}/take?mode=normal${shuffleQuestions ? '' : '&shuffle=0'}`,
+      icon: <PlayCircle size={18} />,
+      title: 'Полный тест',
+      desc: `${questionsCount(questions.length)}. Ответ проверяется сразу, можно спросить ИИ.`,
+      extra: <ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />,
+    },
+    ...(hasExam ? [{
+      key: 'exam',
+      to: `/tests/${id}/take?mode=exam&count=${examCount}`,
+      icon: <GraduationCap size={18} />,
+      title: 'Экзамен',
+      desc: 'Без подсказок, результат в конце.',
+      extra: <ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />,
+    }] : []),
+    ...(mistakeCount > 0 ? [{
+      key: 'mistakes',
+      to: mistakesUrl(id!),
+      icon: <RotateCcw size={18} />,
+      title: 'Частые ошибки',
+      desc: `${questionsCount(Math.min(mistakeCount, MISTAKES_LIMIT))}, где вы ошибались. Три верных ответа подряд, и вопрос уходит из списка.`,
+    }] : []),
+  ];
+  const main = modes[0];
+  const listed = canResume ? modes : modes.slice(1);
+
+  const sorted = hasStats
+    ? [...questions].sort((a, b) =>
+        KNOWN_ORDER.indexOf(knownState(questionStats[a.id])) - KNOWN_ORDER.indexOf(knownState(questionStats[b.id])))
+    : questions;
+
   const actionsCard = (
     <div className="card p-4">
       <div className="eyebrow mb-3">Действия</div>
@@ -183,11 +227,9 @@ export default function TestDetail() {
       <div className="grid gap-7 lg:grid-cols-[1fr_320px]">
         {/* Main */}
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-3">
-            <span className={isPrivate ? 'chip' : 'chip-success'}>
-              {isPrivate ? <><Lock size={10} /> По ссылке</> : <><Globe size={10} /> Публичный</>}
-            </span>
-          </div>
+          {isPrivate && (
+            <div className="mb-3"><span className="chip"><Lock size={10} /> По ссылке</span></div>
+          )}
           <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0 mb-3.5 max-w-[720px]">{test.title}</h1>
 
           <div className="flex items-center gap-3 flex-wrap text-[13px] text-atlas-ink-3">
@@ -204,73 +246,47 @@ export default function TestDetail() {
             {pending.length > 0 && <StatTile label="на проверке" value={String(pending.length)} icon={<AlertCircle size={13} />} />}
           </div>
 
-          {progress && canTake && user && (
+          {canResume && canTake && (
             <ResumeBanner
-              progress={progress}
+              progress={progress!}
               testId={test.id}
               onDrop={() => {
                 setProgress(null);
-                dropAttempt(user.id, test.id).catch(() => { /* ignore */ });
+                dropAttempt(user!.id, test.id).catch(() => { /* ignore */ });
               }}
             />
           )}
 
-          {/* Modes */}
-          <div className="mt-9">
-            <div className="eyebrow mb-3">{progress ? 'Или начать заново' : 'Режим прохождения'}</div>
-            {canTake ? (
-              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                {hasSprint && (
-                  <ModeCard
-                    to={`/tests/${id}/take?mode=sprint`}
-                    primary
-                    icon={<Zap size={13} />}
-                    title="Быстрый тест"
-                    desc="30 вопросов, подобранных по весу: чаще попадаются те, где вы ошибались."
-                    cta="Начать быстрый тест"
-                  />
-                )}
-                <ModeCard
-                  to={`/tests/${id}/take?mode=normal${shuffleQuestions ? '' : '&shuffle=0'}`}
-                  primary={!hasSprint}
-                  icon={<PlayCircle size={13} />}
-                  title="Полный тест"
-                  desc={`Все ${questions.length} вопросов. Ответ проверяется сразу, можно спросить ИИ.`}
-                  cta="Пройти полный тест"
-                  extra={<ShuffleToggle checked={shuffleQuestions} onChange={toggleShuffle} />}
-                />
-                {hasExam && (
-                  <ModeCard
-                    to={`/tests/${id}/take?mode=exam&count=${examCount}`}
-                    icon={<GraduationCap size={13} />}
-                    title="Режим экзамена"
-                    desc={examCount === questions.length
-                      ? `Все ${questions.length} ${plural(questions.length, 'вопрос', 'вопроса', 'вопросов')} в случайном порядке, без подсказок. Результат в конце.`
-                      : `${examCount} ${plural(examCount, 'случайный вопрос', 'случайных вопроса', 'случайных вопросов')} без подсказок. Результат в конце.`}
-                    cta="Запустить экзамен"
-                    extra={<ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />}
-                  />
-                )}
-                {mistakeCount > 0 && (
-                  <ModeCard
-                    to={mistakesUrl(id!)}
-                    icon={<RotateCcw size={13} />}
-                    title="Частые ошибки"
-                    desc={mistakeCount > MISTAKES_LIMIT
-                      ? `${MISTAKES_LIMIT} вопросов, где вы ошибаетесь чаще всего, по всем вашим попыткам.`
-                      : `${mistakeCount} ${plural(mistakeCount, 'вопрос', 'вопроса', 'вопросов')}, где вы ошибались, по всем вашим попыткам. Трижды подряд верно — вопрос уходит из списка.`}
-                    cta="Повторить ошибки"
-                    badge={Math.min(mistakeCount, MISTAKES_LIMIT)}
-                  />
-                )}
-              </div>
-            ) : (
-              <p className="text-atlas-accent text-sm flex items-center gap-2">
-                <AlertCircle size={16} />
-                В тесте нет вопросов. Добавьте их в редакторе.
-              </p>
-            )}
-          </div>
+          {/* Modes: one big start button, the rest as a short list. With an unfinished attempt
+              the big button is «Продолжить» above, so every mode goes into the list. */}
+          {canTake ? (
+            <>
+              {!canResume && (
+                <div className="mt-7 card p-[18px] sm:p-5">
+                  <Link to={main.to} className="btn-primary w-full sm:w-auto sm:min-w-[220px] h-[52px] justify-center text-[16px] font-semibold rounded-xl">
+                    <PlayCircle size={18} /> Начать
+                  </Link>
+                  <p className="mt-3 mb-0 text-[14px] leading-relaxed text-atlas-ink-2">
+                    <b className="font-medium text-atlas-ink">{main.title}.</b> {main.desc}
+                  </p>
+                  {main.extra && <div className="mt-3">{main.extra}</div>}
+                </div>
+              )}
+              {listed.length > 0 && (
+                <div className="mt-7">
+                  <div className="eyebrow mb-3">{canResume ? 'Или начать заново' : 'Другие режимы'}</div>
+                  <div className="card divide-y divide-atlas-border overflow-hidden">
+                    {listed.map((m) => <ModeRow key={m.key} mode={m} />)}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="mt-7 text-atlas-accent text-sm flex items-center gap-2">
+              <AlertCircle size={16} />
+              В тесте нет вопросов. Добавьте их в редакторе.
+            </p>
+          )}
 
           {/* Pending questions review */}
           {pending.length > 0 && (
@@ -294,27 +310,31 @@ export default function TestDetail() {
           {/* Question list preview */}
           {questions.length > 0 && (
             <div className="mt-9">
-              <div className="flex justify-between items-baseline mb-3">
+              <div className="flex justify-between items-baseline gap-3 mb-3">
                 <div className="eyebrow">Вопросы · {questions.length}</div>
-                {hasStats && (
-                  <span className="text-xs text-atlas-ink-3 flex items-center gap-1">
-                    <TrendingUp size={12} /> Сортировка по весу
-                  </span>
-                )}
+                {hasStats && <span className="text-[13px] text-atlas-ink-2">Сначала то, где вы ошибались</span>}
               </div>
-              <div className="card divide-y divide-atlas-border">
-                {(hasStats
-                  ? [...questions].sort((a, b) => calcWeight(questionStats[b.id]) - calcWeight(questionStats[a.id]))
-                  : questions.slice(0, 5)
-                ).map((q, i) => (
-                  <div key={q.id} className="flex gap-3 text-sm items-start px-4 py-3">
-                    <span className="num-badge">{i + 1}</span>
-                    <p className="text-atlas-ink-2 line-clamp-2 flex-1 pt-0.5">{q.text}</p>
-                    {hasStats && <WeightBadge weight={calcWeight(questionStats[q.id])} />}
-                  </div>
-                ))}
-                {!hasStats && questions.length > 5 && (
-                  <p className="text-[13px] text-atlas-ink-3 px-4 py-3">... и ещё {questions.length - 5} вопросов</p>
+              <div className="card divide-y divide-atlas-border overflow-hidden">
+                {(showAll ? sorted : sorted.slice(0, PREVIEW_COUNT)).map((q, i) => {
+                  const known = hasStats ? KNOWN_LABEL[knownState(questionStats[q.id])] : null;
+                  return (
+                    <div key={q.id} className="flex gap-3 text-sm items-start px-4 py-3">
+                      <span className="num-badge">{i + 1}</span>
+                      <p className="text-atlas-ink-2 line-clamp-2 flex-1 pt-0.5">{q.text}</p>
+                      {known && <span className={`shrink-0 pt-0.5 text-[12.5px] font-medium ${known.cls}`}>{known.text}</span>}
+                    </div>
+                  );
+                })}
+                {questions.length > PREVIEW_COUNT && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((v) => !v)}
+                    aria-expanded={showAll}
+                    className="w-full min-h-[48px] flex items-center justify-center gap-1.5 text-[14px] font-medium text-atlas-accent hover:bg-atlas-bg-elev transition-colors"
+                  >
+                    {showAll ? 'Свернуть' : `Показать все ${questions.length}`}
+                    <ChevronDown size={15} className={showAll ? 'rotate-180' : ''} />
+                  </button>
                 )}
               </div>
             </div>
@@ -324,11 +344,6 @@ export default function TestDetail() {
         {/* Sidebar */}
         <aside className="flex flex-col gap-3 lg:sticky lg:top-[84px] self-start w-full">
           <div className="hidden lg:block">{actionsCard}</div>
-          <div className="card p-4 text-[12.5px] text-atlas-ink-3 leading-relaxed">
-            <div className="eyebrow mb-2">Как работает вес</div>
-            В быстром тесте чаще попадаются вопросы, на которые вы ещё не отвечали или ответили неверно.
-            Вопросы, на которые вы трижды подряд ответили верно, встречаются реже.
-          </div>
         </aside>
       </div>
 
@@ -354,36 +369,22 @@ function StatTile({ label, value, icon, accent }: { label: string; value: string
   );
 }
 
-function ModeCard({ to, title, desc, cta, icon, primary, extra, badge }: {
-  to: string; title: string; desc: string; cta: string; icon: React.ReactNode; primary?: boolean; extra?: React.ReactNode; badge?: number;
-}) {
+interface Mode {
+  key: string; to: string; title: string; desc: string; icon: React.ReactNode; extra?: React.ReactNode;
+}
+
+function ModeRow({ mode: { to, title, desc, icon, extra } }: { mode: Mode }) {
   return (
-    <div
-      className={`flex flex-col rounded-xl border transition-colors ${
-        primary
-          ? 'border-atlas-accent-line bg-atlas-accent-soft hover:border-atlas-accent'
-          : 'border-atlas-border bg-atlas-surface hover:border-atlas-border-strong hover:bg-atlas-bg-elev'
-      }`}
-    >
-      <Link to={to} className="flex flex-col flex-1 p-[18px] group">
-        <div className={`flex items-center gap-2 text-[15px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink'}`}>
-          {icon} {title}
-          {badge != null && (
-            <span className="ml-auto inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full font-mono text-[11px] font-semibold bg-atlas-danger-soft text-atlas-danger">
-              {badge}
-            </span>
-          )}
-        </div>
-        <p className="text-[13px] text-atlas-ink-3 mt-1.5 mb-4 leading-relaxed">{desc}</p>
-        <span className={`mt-auto inline-flex items-center gap-1.5 text-[12.5px] font-medium ${primary ? 'text-atlas-accent' : 'text-atlas-ink-2'}`}>
-          {cta} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+    <div>
+      <Link to={to} className="group flex items-center gap-3.5 px-4 py-3.5 min-h-[64px] hover:bg-atlas-bg-elev transition-colors">
+        <span className="shrink-0 text-atlas-accent">{icon}</span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-medium text-atlas-ink">{title}</span>
+          <span className="block mt-0.5 text-[13px] leading-snug text-atlas-ink-2">{desc}</span>
         </span>
+        <ArrowRight size={16} className="shrink-0 text-atlas-ink-2 transition-transform group-hover:translate-x-0.5" />
       </Link>
-      {extra && (
-        <div className={`border-t px-[18px] py-2.5 ${primary ? 'border-atlas-accent-line' : 'border-atlas-border'}`}>
-          {extra}
-        </div>
-      )}
+      {extra && <div className="pl-[50px] pr-4 pb-3.5">{extra}</div>}
     </div>
   );
 }
@@ -440,10 +441,10 @@ function ResumeBanner({ progress, testId, onDrop }: { progress: TestProgressSumm
             </>
           ) : (
             <>
-              <button className="btn-ghost btn-sm text-atlas-ink-2" onClick={() => setConfirming(true)} title="Сбросить прогресс">
+              <button className="btn-ghost btn-sm max-sm:min-h-[48px] text-atlas-ink-2" onClick={() => setConfirming(true)} title="Сбросить прогресс">
                 <RotateCcw size={13} /> Сбросить
               </button>
-              <Link to={resumeUrl(testId, progress.mode)} className="btn-primary btn-sm flex-1 sm:flex-none justify-center">
+              <Link to={resumeUrl(testId, progress.mode)} className="btn-primary btn-sm flex-1 sm:flex-none justify-center max-sm:min-h-[48px] max-sm:text-[14px]">
                 Продолжить с вопроса {Math.min(progress.current + 1, progress.total)} <ArrowRight size={14} />
               </Link>
             </>

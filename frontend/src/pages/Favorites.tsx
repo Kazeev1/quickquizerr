@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Star, ChevronLeft, ChevronRight, Search, AlertCircle } from 'lucide-react';
+import { Star, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import api from '../api/client';
 import type { Test } from '../types';
 import TestCard from '../components/TestCard';
 import LoadingSpinner from '../components/LoadingSpinner';
+import LoadError from '../components/LoadError';
+import { useDebounced } from '../hooks/useDebounced';
 import { useFavoriteToggle } from '../hooks/useFavoriteToggle';
 
 const LIMIT = 24;
@@ -21,7 +23,9 @@ export default function Favorites() {
   const [tests, setTests] = useState<Test[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const search = useDebounced(query).trim();
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -43,7 +47,7 @@ export default function Favorites() {
         setError('');
       })
       .catch((err) => {
-        if (!cancelled) setError(err.response?.data?.error || 'Не удалось загрузить избранное');
+        if (!cancelled) setError((err.response?.status === 429 && err.response.data?.error) || 'Проверьте интернет и попробуйте ещё раз.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -51,7 +55,7 @@ export default function Favorites() {
     return () => {
       cancelled = true;
     };
-  }, [page, search]);
+  }, [page, search, attempt]);
 
   // An unstarred card stays on the page (dimmed) until the next load, so a misclick is easy to undo.
   const setFavorite = useCallback((id: number, isFavorite: boolean) => {
@@ -80,14 +84,14 @@ export default function Favorites() {
         </span>
       </div>
 
-      {(total > 0 || search) && (
+      {(total > 0 || query || search) && (
         <div className="relative max-w-[480px]">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-atlas-muted" />
           <input
             className="input pl-9"
             placeholder="Поиск в избранном"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
           />
         </div>
       )}
@@ -95,10 +99,7 @@ export default function Favorites() {
       {loading ? (
         <LoadingSpinner label="Загрузка избранного..." />
       ) : error ? (
-        <div className="mt-[18px] text-center py-14">
-          <AlertCircle size={36} className="mx-auto text-atlas-danger mb-3" />
-          <p className="text-atlas-danger">{error}</p>
-        </div>
+        <LoadError title="Не удалось загрузить избранное" text={error} onRetry={() => setAttempt((n) => n + 1)} />
       ) : tests.length === 0 ? (
         <div className="mt-[18px] rounded-xl border border-dashed border-atlas-border-strong px-6 py-14 text-center">
           <div className="w-10 h-10 mx-auto mb-3.5 rounded-lg inline-flex items-center justify-center bg-atlas-accent-soft border border-atlas-accent-line text-atlas-accent">

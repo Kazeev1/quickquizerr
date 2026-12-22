@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/client';
 import type { Test } from '../types';
+import { authUrl, currentPath } from '../lib/returnTo';
 import { useAuth } from '../contexts/AuthContext';
 
 /**
@@ -17,7 +18,7 @@ export function useFavoriteToggle(onChange: (testId: number, isFavorite: boolean
   return useCallback(
     async (test: Test) => {
       if (!user) {
-        navigate('/login');
+        navigate(authUrl(currentPath()));
         return;
       }
       if (pending.current.has(test.id)) return;

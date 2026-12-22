@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
-import { Building2, User, Lock, Globe, Star, EyeOff, Eye, Play } from 'lucide-react';
+import { Building2, User, Lock, Star, EyeOff, Eye, Play } from 'lucide-react';
 import type { Test } from '../types';
+import { plural } from './ExamCountPicker';
 import { MODE_LABEL, progressPercent, resumeUrl } from '../lib/testProgress';
 
 function formatDate(s: string) {
@@ -34,16 +35,15 @@ export default function TestCard({ test, featured = false, onToggleFavorite, onT
           />
         )}
 
-        <div className="flex justify-end mb-2.5">
-          <span
-            className={`inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] ${
-              isPrivate ? 'text-atlas-ink-3' : 'text-atlas-success'
-            }`}
-          >
-            {isPrivate ? <Lock size={10} /> : <Globe size={10} />}
-            {isPrivate ? 'По ссылке' : 'Публичный'}
-          </span>
-        </div>
+        {(isPrivate || progress) && (
+          <div className="flex justify-end min-h-[24px] mb-2.5">
+            {isPrivate && (
+              <span className="inline-flex items-center gap-1 self-start text-[12px] text-atlas-ink-2">
+                <Lock size={11} /> По ссылке
+              </span>
+            )}
+          </div>
+        )}
 
         <h3 className="font-display font-normal text-[19.5px] leading-[1.22] tracking-[-0.012em] text-atlas-ink mb-3 line-clamp-2 group-hover:text-atlas-accent-2 transition-colors">
           {test.title}
@@ -60,17 +60,10 @@ export default function TestCard({ test, featured = false, onToggleFavorite, onT
             <User size={11} className="shrink-0" />
             <span className="truncate">{formatDate(test.created_at)} · {test.author_name}</span>
           </div>
-          <div className="flex items-end gap-6 border-t border-atlas-border pt-2.5 mt-1">
-            <div>
-              <div className="metric text-[13px] text-atlas-ink">{test.question_count}</div>
-              <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-atlas-muted">вопросов</div>
-            </div>
-            <div>
-              <div className="metric text-[13px] text-atlas-ink">{test.question_type === 'multiple' ? '×N' : '×1'}</div>
-              <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-atlas-muted">
-                {test.question_type === 'multiple' ? 'несколько' : 'один ответ'}
-              </div>
-            </div>
+          <div className={`card-facts flex items-center border-t border-atlas-border pt-2.5 mt-1 text-[12.5px] leading-snug text-atlas-ink-2 ${
+            onToggleHidden && onToggleFavorite ? 'has-2' : onToggleHidden || onToggleFavorite ? 'has-1' : ''
+          }`}>
+            {test.question_count} {plural(test.question_count ?? 0, 'вопрос', 'вопроса', 'вопросов')}, {test.question_type === 'multiple' ? 'несколько ответов' : 'один ответ'}
           </div>
         </div>
       </Link>
@@ -78,7 +71,7 @@ export default function TestCard({ test, featured = false, onToggleFavorite, onT
         <button
           type="button"
           onClick={() => onToggleHidden(test)}
-          className={`fav-btn absolute bottom-3.5 z-10 ${onToggleFavorite ? 'right-[56px]' : 'right-3.5'} ${test.is_hidden ? 'is-on' : ''}`}
+          className={`fav-btn absolute bottom-3.5 z-10 ${onToggleFavorite ? 'fav-btn-2nd' : 'right-3.5'} ${test.is_hidden ? 'is-on' : ''}`}
           aria-label={test.is_hidden ? 'Вернуть в каталог' : 'Скрыть из каталога'}
           title={test.is_hidden ? 'Вернуть в каталог' : 'Скрыть из каталога'}
         >

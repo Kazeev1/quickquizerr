@@ -382,7 +382,7 @@ export default function Progress() {
             <ScoreChart rows={view.rows} />
           </section>
 
-          <div className="grid gap-2.5 lg:grid-cols-[1.35fr_1fr] mb-2.5">
+          <div className="grid gap-2.5 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] mb-2.5">
             <section className="result-panel up-fade-in" style={{ animationDelay: '180ms' }}>
               <PanelHead icon={CalendarDays} title="Активность" hint="Попыток в день — чем ярче квадрат, тем больше" />
               <ActivityGrid all={scoped} days={view.days} />
@@ -395,7 +395,7 @@ export default function Progress() {
             </section>
           </div>
 
-          <div className="grid gap-2.5 lg:grid-cols-2 mb-7">
+          <div className="grid gap-2.5 grid-cols-[minmax(0,1fr)] lg:grid-cols-2 mb-7">
             <section className="result-panel up-fade-in" style={{ animationDelay: '260ms' }}>
               <PanelHead icon={AlertCircle} title="Слабые тесты" hint="Средний результат ниже 75% — их стоит повторить" />
               {view.weak.length === 0 ? (

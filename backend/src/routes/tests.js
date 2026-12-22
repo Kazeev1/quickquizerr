@@ -62,12 +62,12 @@ router.get('/', optionalAuth, (req, res) => {
   }
 
   if (search) {
-    where += ` AND (t.title LIKE ? OR t.university LIKE ?)`;
-    params.push(`%${search}%`, `%${search}%`);
+    where += ` AND (INSTR(FOLD(t.title), FOLD(?)) > 0 OR INSTR(FOLD(t.university), FOLD(?)) > 0)`;
+    params.push(String(search), String(search));
   }
   if (university) {
     // Case-insensitive, so the «IITU» chip also finds tests saved as «iitu».
-    where += ` AND LOWER(TRIM(t.university)) = LOWER(TRIM(?))`;
+    where += ` AND FOLD(t.university) = FOLD(?)`;
     params.push(university);
   }
 
@@ -137,7 +137,7 @@ router.get('/universities', optionalAuth, (req, res) => {
       `SELECT 1 FROM tests t
        WHERE t.is_blocked = 0 AND (t.access_type = 'public' OR t.author_id = ?)
          AND NOT EXISTS (SELECT 1 FROM test_hidden h WHERE h.test_id = t.id AND h.user_id = ?)
-         AND LOWER(TRIM(t.university)) = LOWER(TRIM(?)) LIMIT 1`
+         AND FOLD(t.university) = FOLD(?) LIMIT 1`
     );
     universities = universities.filter((name) => hasTests.get(viewer, viewer, name));
   }

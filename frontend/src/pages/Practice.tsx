@@ -5,6 +5,7 @@ import api from '../api/client';
 import type { PracticeTaskSummary } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
+import { authUrl } from '../lib/returnTo';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -101,8 +102,8 @@ export default function Practice() {
                   Войдите, чтобы решать задания: черновики, проверки и отметки сохраняются в аккаунте.
                 </p>
                 <div className="flex gap-2 mt-4">
-                  <Link to="/login" className="btn-primary btn-sm">Войти</Link>
-                  <Link to="/register" className="btn-secondary btn-sm">Создать аккаунт</Link>
+                  <Link to={authUrl('/practice')} className="btn-primary btn-sm">Войти</Link>
+                  <Link to={authUrl('/practice', 'register')} className="btn-secondary btn-sm">Создать аккаунт</Link>
                 </div>
               </>
             )}

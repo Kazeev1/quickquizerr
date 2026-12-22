@@ -4,6 +4,7 @@ import { Upload, X, FileText, GitCompare, Loader2, CheckCircle, AlertCircle, Plu
 import api from '../api/client';
 import UniversityField from '../components/UniversityField';
 import { useAuth } from '../contexts/AuthContext';
+import { authUrl } from '../lib/returnTo';
 import TestPicker from '../components/TestPicker';
 import WaitGame from '../components/WaitGame';
 import CompareReport, { SourceBadge, type SourceStat, type DuplicateGroup } from '../components/CompareReport';
@@ -77,7 +78,7 @@ export default function Compare() {
       <div className="screen-in max-w-xl mx-auto px-4 py-16 text-center">
         <AlertCircle size={48} className="mx-auto text-atlas-accent mb-4" />
         <p className="text-atlas-ink-2 mb-4">Войдите в аккаунт для использования сравнения файлов</p>
-        <button onClick={() => navigate('/login')} className="btn-primary">Войти</button>
+        <button onClick={() => navigate(authUrl('/compare'))} className="btn-primary">Войти</button>
       </div>
     );
   }

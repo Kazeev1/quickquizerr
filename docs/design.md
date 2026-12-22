@@ -56,7 +56,7 @@
 
 ## Готовые компоненты
 
-`Modal`, `TestCard`, `CatalogGrid`, `FolderCard`, `TestPicker`, `UploadFilePicker`, `UploadProgress`, `UniversityField`, `RichText` (текст от ИИ), `LoadingSpinner`. Графики рисуются своим SVG, как в `pages/Progress.tsx`, без библиотеки.
+`Modal`, `TestCard`, `CatalogGrid`, `FolderCard`, `TestPicker`, `UploadFilePicker`, `UploadProgress`, `UniversityField`, `RichText` (текст от ИИ), `LoadingSpinner`, `LoadError` (список не загрузился, с «Повторить»), `Toast` (сообщение внизу с одним действием: «Отменить», «Повторить»). Графики рисуются своим SVG, как в `pages/Progress.tsx`, без библиотеки.
 
 ## Правила
 
@@ -65,6 +65,8 @@
 - Области нажатия на телефоне делай 40–44px.
 - Клавиатурные подсказки показывай только при наличии мыши: `@media (hover: hover) and (pointer: fine)`.
 - У всего интерактивного должен быть видимый фокус (`:focus-visible`), у кнопки-иконки `aria-label`.
+- Ошибку сохранения всегда показывай, а введённое оставляй на месте. Пустой `catch` для действий пользователя не годится.
+- Заголовок вкладки: раздел в `RouteTitle`, имя теста или задания через `usePageTitle`.
 - Анимации приветствуются, но отключай их в `prefers-reduced-motion`.
 - На сенсорных экранах текст в полях не меньше 16px, иначе iPhone приближает страницу. Общее правило стоит в конце `index.css`, не перебивай его.
 - Окна поверх страницы внутри `.screen-in` открывай через `createPortal`: анимация оставляет `transform`, и `position: fixed` считается от блока, а не от экрана.
