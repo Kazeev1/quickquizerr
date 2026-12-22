@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { ChevronDown, Timer } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 // Выбор количества вопросов для режима экзамена.
 // Выбор запоминается в localStorage: число или 'all' («все вопросы теста»).
@@ -37,7 +37,7 @@ export function plural(n: number, one: string, few: string, many: string) {
   return many;
 }
 
-function formatDuration(questions: number) {
+export function formatDuration(questions: number) {
   const min = Math.max(1, Math.round((questions * SECONDS_PER_QUESTION) / 60));
   if (min < 60) return `≈ ${min} мин`;
   const h = Math.floor(min / 60), m = min % 60;
@@ -60,12 +60,9 @@ export default function ExamCountPicker({ total, pick, onChange }: {
     <div className="exam-picker">
       {/* Свёрнуто по умолчанию: кратко текущее значение и «Изменить» */}
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[13px] text-atlas-ink-2 tabular-nums" aria-live="polite">
-          <span className="whitespace-nowrap">
-            <span key={count} className="exam-count font-semibold text-atlas-ink">{count}</span>{' '}
-            {plural(count, 'вопрос', 'вопроса', 'вопросов')}
-          </span>
-          <span className="inline-flex items-center gap-1 text-atlas-ink-3 whitespace-nowrap"><Timer size={12} /> {formatDuration(count)}</span>
+        <div className="start-count tabular-nums" aria-live="polite">
+          <span key={count} className="exam-count">{count}</span>{' '}
+          <span>{plural(count, 'вопрос', 'вопроса', 'вопросов')}</span>
         </div>
         <button
           type="button"

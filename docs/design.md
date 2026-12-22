@@ -56,7 +56,7 @@
 
 ## Готовые компоненты
 
-`Modal`, `TestCard`, `CatalogGrid`, `FolderCard`, `TestPicker`, `UploadFilePicker`, `UploadProgress`, `UniversityField`, `RichText` (текст от ИИ), `LoadingSpinner`, `LoadError` (список не загрузился, с «Повторить»), `Toast` (сообщение внизу с одним действием: «Отменить», «Повторить»). Графики рисуются своим SVG, как в `pages/Progress.tsx`, без библиотеки.
+`Modal`, `TestCard`, `CatalogGrid`, `FolderCard`, `TestPicker`, `UploadFilePicker`, `UploadProgress`, `UniversityField`, `RichText` (текст от ИИ), `LoadingSpinner`, `StartPanel` (выбор режима и «Начать»), `LoadError` (список не загрузился, с «Повторить»), `Toast` (сообщение внизу с одним действием: «Отменить», «Повторить»). Графики рисуются своим SVG, как в `pages/Progress.tsx`, без библиотеки.
 
 ## Правила
 
