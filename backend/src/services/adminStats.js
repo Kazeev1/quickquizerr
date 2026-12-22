@@ -14,7 +14,7 @@ const EVENT_GROUPS = {
   auth: ['register', 'login', 'login_failed', 'login_blocked', 'email_verified'],
   content: [
     'create_test', 'upload.start', 'upload_test', 'upload.error', 'append_test', 'compare.run',
-    'compare_create_test', 'test.update', 'test.delete', 'question.add', 'question.edit', 'question.delete',
+    'compare.error', 'compare_create_test', 'test.update', 'test.delete', 'question.add', 'question.edit', 'question.delete',
   ],
   ai: [
     'explain.request', 'anon_explain_ai', 'question.ask', 'anon_question_ask',

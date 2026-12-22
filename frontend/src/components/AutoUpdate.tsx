@@ -28,7 +28,7 @@ function pageKind(pathname: string): PageKind {
   if (/^\/tests\/[^/]+\/take/.test(pathname)) return 'test';
   if (
     pathname === '/create' ||
-    pathname === '/compare' ||
+    /^\/compare(\/|$)/.test(pathname) ||
     /^\/tests\/[^/]+\/(edit|append)/.test(pathname) ||
     /^\/practice\/[^/]+/.test(pathname)
   ) return 'busy';

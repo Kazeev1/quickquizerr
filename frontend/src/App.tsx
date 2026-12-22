@@ -19,6 +19,7 @@ import Results from './pages/Results';
 import EditTest from './pages/EditTest';
 import Admin from './pages/Admin';
 import Compare from './pages/Compare';
+import CompareJob from './pages/CompareJob';
 import VerifyEmail from './pages/VerifyEmail';
 import Practice from './pages/Practice';
 import PracticeTask from './pages/PracticeTask';
@@ -107,6 +108,7 @@ function AppRoutes() {
               </PrivateRoute>
             }
           />
+          <Route path="/compare/:id" element={<PrivateRoute><CompareJob /></PrivateRoute>} />
           <Route path="/progress" element={<PrivateRoute><Progress /></PrivateRoute>} />
           <Route path="/favorites" element={<PrivateRoute><Favorites /></PrivateRoute>} />
           <Route path="/practice" element={<Practice />} />

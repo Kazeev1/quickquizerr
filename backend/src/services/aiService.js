@@ -271,36 +271,6 @@ Return ONLY a valid JSON object:
   return { usage };
 }
 
-/**
- * docMode:
- *   'with_answers'    — document may contain marked answers (*, +, ✓, etc.)
- *                       Phase 1 (Luna): extracts questions and detects explicitly marked answers.
- *                       Questions without a clearly marked answer are flagged and sent to Phase 2 (Sol).
- *   'without_answers' — only questions + options, no answers marked
- *                       Phase 1 (Luna): extracts questions
- *                       Phase 2 (Sol): finds answers in batches of 10
- */
-async function extractQuestionsFromText(text, questionType = 'single', docMode = 'with_answers', meter = null) {
-  const { questions, usage: lunaUsage } = await extractQuestionsPhase1(text, questionType, docMode, meter);
-
-  const needAnswers = questions.filter((q) =>
-    docMode === 'without_answers' ||
-    !q.has_marked_answer ||
-    q.correct_answers.length === 0 ||
-    q.confidence < CONFIDENCE_THRESHOLD
-  );
-  const { usage: solUsage } = await findAnswersPhase2(needAnswers, questionType, null, meter);
-
-  const confirmed = questions.filter(
-    (q) => q.confidence >= CONFIDENCE_THRESHOLD && q.correct_answers.length > 0
-  );
-  const pending = questions.filter(
-    (q) => q.confidence < CONFIDENCE_THRESHOLD || q.correct_answers.length === 0
-  );
-
-  return { confirmed, pending, total: questions.length, usage: combineUsage(lunaUsage, solUsage) };
-}
-
 function combineUsage(lunaUsage, solUsage) {
   return {
     prompt_tokens: lunaUsage.prompt_tokens + solUsage.prompt_tokens,
@@ -416,41 +386,4 @@ async function translateText(text, targetLang, meter = null) {
   return response.choices[0].message.content.trim();
 }
 
-/**
- * Find unique questions across sources.
- * `files`: [{ name, text }] — questions are extracted by AI.
- * `tests` (optional): [{ id, name, questions }] — existing tests, already structured.
- * Tests come first, so a file question that repeats a test question counts as a duplicate
- * and `new_count` says how many file questions the selected tests don't have yet.
- */
-async function extractUniqueQuestions(files, tests = [], meter = null) {
-  const sources = tests.map((t) => ({
-    kind: 'test',
-    id: t.id,
-    name: t.name,
-    questions: t.questions,
-  }));
-  for (const file of files) {
-    const extracted = await extractQuestionsFromText(file.text, 'single', 'with_answers', meter);
-    const all = [...extracted.confirmed, ...extracted.pending];
-    sources.push({ kind: 'file', name: file.name, questions: all });
-  }
-
-  // Lazy require: compareAnalysis imports normalizeQuestionText from this module
-  const { analyzeSources } = require('./compareAnalysis');
-  const { files: sourceStats, uniqueQuestions, duplicates } = analyzeSources(sources);
-
-  const totalAcrossFiles = sources.reduce((sum, f) => sum + f.questions.length, 0);
-
-  return {
-    files: sourceStats,
-    unique_questions: uniqueQuestions,
-    unique_count: uniqueQuestions.length,
-    total_count: totalAcrossFiles,
-    duplicate_count: totalAcrossFiles - uniqueQuestions.length,
-    duplicates,
-    new_count: tests.length && files.length ? uniqueQuestions.filter((q) => q.source_kind === 'file').length : null,
-  };
-}
-
-module.exports = { extractQuestionsFromText, extractQuestionsPhase1, findAnswersPhase2, createUsageBucket, addUsage, combineUsage, explainQuestion, askAboutQuestion, translateText, extractUniqueQuestions, normalizeQuestionText, CONFIDENCE_THRESHOLD };
+module.exports = { extractQuestionsPhase1, findAnswersPhase2, createUsageBucket, addUsage, combineUsage, explainQuestion, askAboutQuestion, translateText, normalizeQuestionText, CONFIDENCE_THRESHOLD };
