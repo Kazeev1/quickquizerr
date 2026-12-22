@@ -5,6 +5,7 @@ import api from '../api/client';
 import type { Test, TestFolder } from '../types';
 import CatalogGrid from '../components/CatalogGrid';
 import FolderSheet from '../components/FolderSheet';
+import { sameUni, withPinned } from '../lib/universities';
 import { suggestFolderName } from '../lib/folderName';
 import { testsWord } from '../components/FolderCard';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -82,24 +83,9 @@ function PatchNotesRail() {
   );
 }
 
-/** Always offered first among the university chips (Danil's pick), then the most popular ones. */
-const PINNED_UNIVERSITIES = ['IITU', 'UIB'];
 const UNIVERSITY_CHIPS = 5;
 
-function universityChips(popular: string[]): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const u of [...PINNED_UNIVERSITIES, ...popular]) {
-    const k = u.trim().toLowerCase();
-    if (!k || seen.has(k)) continue;
-    seen.add(k);
-    out.push(u.trim());
-    if (out.length === UNIVERSITY_CHIPS) break;
-  }
-  return out;
-}
-
-const sameUni = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const universityChips = (popular: string[]) => withPinned(popular).slice(0, UNIVERSITY_CHIPS);
 
 function UploadTile({ loggedIn }: { loggedIn: boolean }) {
   const navigate = useNavigate();

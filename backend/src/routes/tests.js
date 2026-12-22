@@ -142,6 +142,27 @@ router.get('/', optionalAuth, (req, res) => {
   res.json({ tests, total: countRow.cnt, in_folders: inFolders, universities, popular_universities: popularUniversities });
 });
 
+// GET /api/tests/universities — names for the university field, most used first.
+// Grouped in JS because SQLite's LOWER() does not fold Cyrillic.
+router.get('/universities', (req, res) => {
+  const rows = getDB()
+    .prepare(
+      `SELECT TRIM(university) AS name, COUNT(*) AS cnt FROM tests
+       WHERE is_blocked = 0 AND access_type = 'public' AND TRIM(university) != ''
+       GROUP BY TRIM(university) ORDER BY cnt DESC, name`
+    )
+    .all();
+  const byKey = new Map();
+  for (const { name, cnt } of rows) {
+    const key = name.toLowerCase();
+    const known = byKey.get(key);
+    if (known) known.cnt += cnt;
+    else byKey.set(key, { name, cnt }); // the most used spelling comes first
+  }
+  const universities = [...byKey.values()].sort((a, b) => b.cnt - a.cnt).map((u) => u.name);
+  res.json({ universities });
+});
+
 function progressSummary(r) {
   return {
     mode: r.mode,
