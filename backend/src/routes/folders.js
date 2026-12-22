@@ -8,6 +8,7 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 // grid and are shown only inside it, and anyone signed in can hide it from their
 // own catalog. An admin can rename any folder.
 const { logRequest } = require('../services/eventLog');
+const { isAdmin, visibleItemsSql, folderView, catalogFolders, hiddenFolders } = require('../services/folders');
 
 const router = express.Router();
 
@@ -30,8 +31,6 @@ function findAllowedTest(db, userId, testId) {
     .get(testId, userId, userId);
 }
 
-const isAdmin = (user) => !!user && user.role === 'admin';
-
 function getOwnFolder(db, userId, folderId) {
   return db.prepare('SELECT * FROM test_folders WHERE id = ? AND user_id = ?').get(folderId, userId);
 }
@@ -44,42 +43,6 @@ function getVisibleFolder(db, viewerId, folderId) {
        WHERE f.id = ? AND (f.user_id = ? OR f.is_public = 1)`
     )
     .get(folderId, viewerId ?? -1);
-}
-
-// Which of the folder's tests a viewer sees: the owner all of them; anyone else only
-// public tests (and their own), so a public folder never reveals a private test.
-function visibleItemsSql(folder, viewerId) {
-  if (viewerId != null && folder.user_id === viewerId) return { sql: 't.is_blocked = 0', params: [] };
-  return { sql: `t.is_blocked = 0 AND (t.access_type = 'public' OR t.author_id = ?)`, params: [viewerId ?? -1] };
-}
-
-function folderView(db, folder, viewer) {
-  const viewerId = viewer ? viewer.id : null;
-  const vis = visibleItemsSql(folder, viewerId);
-  const preview = db
-    .prepare(
-      `SELECT t.id, t.title FROM test_folder_items fi JOIN tests t ON t.id = fi.test_id
-       WHERE fi.folder_id = ? AND ${vis.sql} ORDER BY fi.added_at, fi.rowid LIMIT 4`
-    )
-    .all(folder.id, ...vis.params);
-  const { cnt } = db
-    .prepare(
-      `SELECT COUNT(*) AS cnt FROM test_folder_items fi JOIN tests t ON t.id = fi.test_id
-       WHERE fi.folder_id = ? AND ${vis.sql}`
-    )
-    .get(folder.id, ...vis.params);
-  const isOwn = viewerId != null && folder.user_id === viewerId;
-  return {
-    id: folder.id,
-    name: folder.name,
-    created_at: folder.created_at,
-    is_public: !!folder.is_public,
-    is_own: isOwn,
-    can_rename: isOwn || isAdmin(viewer),
-    owner_name: folder.owner_name ?? null,
-    test_count: cnt,
-    preview,
-  };
 }
 
 function ownFolderView(db, user, folderId) {
@@ -110,15 +73,7 @@ function dropIfEmpty(db, folderId) {
 router.get('/', optionalAuth, (req, res) => {
   const db = getDB();
   const uid = req.user ? req.user.id : null;
-  const rows = db
-    .prepare(
-      `SELECT f.*, u.username AS owner_name FROM test_folders f LEFT JOIN users u ON u.id = f.user_id
-       WHERE f.user_id = ?
-          OR (f.is_public = 1 AND NOT EXISTS (SELECT 1 FROM test_folder_hidden h WHERE h.folder_id = f.id AND h.user_id = ?))
-       ORDER BY (f.user_id = ?) DESC, f.created_at, f.id`
-    )
-    .all(uid ?? -1, uid ?? -1, uid ?? -1);
-  const folders = rows.map((f) => folderView(db, f, req.user)).filter((f) => f.test_count > 0);
+  const folders = catalogFolders(db, req.user);
   const hidden = uid
     ? db
         .prepare(
@@ -133,14 +88,7 @@ router.get('/', optionalAuth, (req, res) => {
 // GET /api/folders/hidden — public folders this user hid from their catalog
 router.get('/hidden', authenticateToken, (req, res) => {
   const db = getDB();
-  const rows = db
-    .prepare(
-      `SELECT f.*, u.username AS owner_name FROM test_folder_hidden h
-       JOIN test_folders f ON f.id = h.folder_id LEFT JOIN users u ON u.id = f.user_id
-       WHERE h.user_id = ? AND f.is_public = 1 AND f.user_id != ? ORDER BY h.created_at DESC`
-    )
-    .all(req.user.id, req.user.id);
-  res.json({ folders: rows.map((f) => folderView(db, f, req.user)) });
+  res.json({ folders: hiddenFolders(db, req.user) });
 });
 
 // POST /api/folders — create a folder from tests: { name?, test_ids: [a, b] }

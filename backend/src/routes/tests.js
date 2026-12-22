@@ -7,6 +7,7 @@ const { startUploadJob, getJob, publicJob, confirmJob, cancelJob } = require('..
 const crypto = require('crypto');
 const { listUniversities } = require('../services/universities');
 const { logRequest } = require('../services/eventLog');
+const { catalogFolders, hiddenFolders } = require('../services/folders');
 const { invalidate: invalidateFeed } = require('../services/finishFeed');
 const { costUsd, MODEL_LUNA, MODEL_SOL } = require('../services/aiUsage');
 
@@ -84,7 +85,6 @@ router.get('/', optionalAuth, (req, res) => {
     params.push(uid);
   }
 
-  const orderMap = { newest: 'DESC', oldest: 'ASC', name: 'DESC' };
   const orderCol = sort === 'name' ? 't.title' : 't.created_at';
   const orderDir = sort === 'oldest' ? 'ASC' : 'DESC';
 
@@ -95,6 +95,34 @@ router.get('/', optionalAuth, (req, res) => {
     .get(...params);
 
   const offset = (parseInt(page) - 1) * parseInt(limit);
+
+  // ?with_folders=1: folders take their place among the tests and share the pages with
+  // them. A folder's date is its newest test. `items` is the order of cards on the page.
+  let folderPart = null;
+  if (req.query.with_folders === '1') {
+    const all = hiddenOnly ? hiddenFolders(db, req.user) : catalogFolders(db, req.user);
+    const key = (f) => (sort === 'name' ? f.name : f.newest_test_at);
+    const items = db
+      .prepare(
+        `SELECT 'test' AS type, t.id AS id, ${orderCol} AS sort_key FROM tests t ${where}
+         UNION ALL SELECT 'folder', value ->> 'id', value ->> 'key' FROM json_each(?)
+         ORDER BY sort_key ${orderDir}, type, id ${orderDir} LIMIT ? OFFSET ?`
+      )
+      .all(...params, JSON.stringify(all.map((f) => ({ id: f.id, key: key(f) }))), parseInt(limit), offset)
+      .map(({ type, id }) => ({ type, id }));
+    const ids = (type) => items.filter((i) => i.type === type).map((i) => i.id);
+    const onPage = new Set(ids('folder'));
+    folderPart = {
+      items,
+      folders: all.filter((f) => onPage.has(f.id)),
+      folders_total: all.length,
+      has_own_folders: all.some((f) => f.is_own),
+    };
+    const testIds = ids('test');
+    where = `WHERE t.id IN (${testIds.map(() => '?').join(',')})`;
+    params.splice(0, params.length, ...testIds);
+  }
+
   const favSelect = req.user
     ? 'EXISTS (SELECT 1 FROM test_favorites f WHERE f.test_id = t.id AND f.user_id = ?)'
     : '0';
@@ -107,7 +135,7 @@ router.get('/', optionalAuth, (req, res) => {
        FROM tests t LEFT JOIN users u ON t.author_id = u.id
        ${where} ORDER BY ${orderCol} ${orderDir} LIMIT ? OFFSET ?`
     )
-    .all(...favParams, ...params, parseInt(limit), offset)
+    .all(...favParams, ...params, parseInt(limit), folderPart ? 0 : offset)
     .map((t) => ({ ...t, is_favorite: !!t.is_favorite, is_hidden: hiddenOnly }));
 
   // Unfinished attempts of these tests, for the «Продолжить» button on the cards
@@ -123,7 +151,7 @@ router.get('/', optionalAuth, (req, res) => {
     for (const t of tests) t.progress = byTest.get(t.id) || null;
   }
 
-  res.json({ tests, total: countRow.cnt, in_folders: inFolders });
+  res.json({ tests, total: countRow.cnt, in_folders: inFolders, ...folderPart });
 });
 
 // GET /api/tests/universities — default universities for the university field.
