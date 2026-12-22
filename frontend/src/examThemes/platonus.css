@@ -1,7 +1,7 @@
 /* Дизайн экзамена «Platonus».
    Размеры сняты со снимка экрана Platonus (≈2 пикселя снимка на 1 CSS-пиксель).
-   Шрифт — системный стек Bootstrap 4: на Windows это Segoe UI, как в оригинале;
-   где Segoe UI нет, подставляется Roboto (лежит у нас, внешних запросов нет). */
+   Шрифт — Source Sans (как Source Sans Pro в оригинале: двухэтажная «g», узкие буквы);
+   файлы лежат у нас (@fontsource/source-sans-3), внешних запросов нет. */
 
 .pl-root {
   --pl-bg: #e8ebee;
@@ -20,7 +20,7 @@
   width: 100%;
   background: var(--pl-bg);
   color: var(--pl-text);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Source Sans 3', 'Source Sans Pro', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   font-size: 16px;
   line-height: 1.5;
   font-feature-settings: normal;
@@ -46,7 +46,7 @@
   background: linear-gradient(160deg, #c3cdd8, #93a4b6); color: #fff;
   font-size: 36px; font-weight: 600;
 }
-.pl-meta { list-style: none; margin: 10px 0 0; padding: 0; font-size: 16px; color: var(--pl-label); }
+.pl-meta { list-style: none; margin: 10px 0 0; padding: 0; font-size: 15px; color: var(--pl-label); }
 .pl-meta li { display: flex; align-items: baseline; gap: 6px; line-height: 23px; }
 .pl-meta b { font-weight: 700; color: #444; }
 .pl-ico { width: 14px; height: 14px; flex-shrink: 0; color: #555; position: relative; top: 1px; }
@@ -54,11 +54,11 @@
 .pl-timer { flex-shrink: 0; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
 .pl-timer-label { font-size: 20px; line-height: 24px; color: #555; }
 .pl-timer-value {
-  margin-top: 3px; font-size: 28px; line-height: 34px; color: var(--pl-timer);
+  margin-top: 3px; font-size: 31px; line-height: 34px; color: var(--pl-timer);
   font-variant-numeric: tabular-nums;
 }
 .pl-timer-value.is-over { color: #c0392b; }
-.pl-timer-count { margin-top: 4px; font-size: 15px; line-height: 22px; color: #555; }
+.pl-timer-count { margin-top: 4px; font-size: 16px; line-height: 22px; color: #555; }
 .pl-timer .pl-btn { margin-top: 12px; }
 
 .pl-btn {
