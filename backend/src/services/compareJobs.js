@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { getDB } = require('../db/init');
-const { extractQuestionsPhase1, findAnswersPhase2, CONFIDENCE_THRESHOLD } = require('./aiService');
+const { extractQuestionsPhase1, CONFIDENCE_THRESHOLD } = require('./aiService');
 const { analyzeSources } = require('./compareAnalysis');
 const { logEvent } = require('./eventLog');
 
@@ -124,20 +124,16 @@ async function runJob(id) {
     const { changes } = db.prepare('UPDATE compare_jobs SET sources = ? WHERE id = ?').run(JSON.stringify(sources), id);
     if (!changes) throw new JobDeleted();
   };
-  const saveQuestions = (idx, questions, solved) =>
-    db.prepare('UPDATE compare_sources SET questions = ?, solved = ?, text = NULL WHERE job_id = ? AND idx = ?')
-      .run(JSON.stringify(questions), solved, id, idx);
 
   const processSource = async (idx) => {
     const src = sources[idx];
-    const row = db.prepare('SELECT text, questions, solved FROM compare_sources WHERE job_id = ? AND idx = ?').get(id, idx);
+    const row = db.prepare('SELECT text, questions FROM compare_sources WHERE job_id = ? AND idx = ?').get(id, idx);
     if (!row) throw new JobDeleted();
 
-    let questions = parse(row.questions, null);
-    if (!questions) {
+    if (!row.questions) {
       src.status = 'extracting';
       saveSources();
-      let truncated;
+      let questions, truncated;
       try {
         ({ questions, truncated } = await extractQuestionsPhase1(row.text, 'single', 'with_answers', meter));
       } catch (err) {
@@ -149,23 +145,15 @@ async function runJob(id) {
         saveSources();
         return;
       }
-      // Fixed here, so that `solved` keeps meaning the same questions after a restart
-      questions.forEach((q) => { q.need_answer = !q.has_marked_answer || q.confidence < CONFIDENCE_THRESHOLD; });
+      // Doubtful marks count as no answer: it is found when a test is made (compareTestJobs.js)
+      questions.forEach((q) => {
+        if (q.confidence < CONFIDENCE_THRESHOLD) { q.correct_answers = []; q.confidence = 0; }
+      });
       src.questions = questions.length;
       if (truncated) src.truncated = true;
-      saveQuestions(idx, questions, 0);
+      db.prepare('UPDATE compare_sources SET questions = ?, text = NULL WHERE job_id = ? AND idx = ?')
+        .run(JSON.stringify(questions), id, idx);
     }
-
-    const need = questions.filter((q) => q.need_answer);
-    src.status = 'answers';
-    src.answers_total = need.length;
-    src.answers_done = row.solved;
-    saveSources();
-    await findAnswersPhase2(need.slice(row.solved), 'single', (done) => {
-      src.answers_done = row.solved + done;
-      saveQuestions(idx, questions, src.answers_done);
-      saveSources();
-    }, meter);
     src.status = 'done';
     saveSources();
   };
@@ -222,7 +210,8 @@ function finishJob(id, userId, sources) {
 
 const LIST_COLUMNS = `
   j.id, j.status, j.sources, j.summary, j.error, j.seen, j.created_at, j.finished_at,
-  t.id AS created_test_id`;
+  t.id AS created_test_id,
+  (SELECT COUNT(*) FROM pending_questions p WHERE p.test_id = t.id) AS created_pending`;
 
 function publicJob(row) {
   return {
@@ -235,6 +224,7 @@ function publicJob(row) {
     created_at: row.created_at,
     finished_at: row.finished_at,
     created_test_id: row.created_test_id, // null once that test is deleted
+    created_pending: row.created_pending, // its questions waiting for review
   };
 }
 
@@ -281,11 +271,7 @@ function deleteJob(id, userId) {
   return getDB().prepare('DELETE FROM compare_jobs WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;
 }
 
-function setCreatedTest(id, userId, testId) {
-  getDB().prepare('UPDATE compare_jobs SET created_test_id = ? WHERE id = ? AND user_id = ?').run(testId, id, userId);
-}
-
 module.exports = {
-  startCompareJob, resumeCompareJobs, runningCount, listJobs, openJob, jobsStatus, deleteJob, setCreatedTest,
+  startCompareJob, resumeCompareJobs, runningCount, listJobs, openJob, jobsStatus, deleteJob,
   MAX_RUNNING_PER_USER,
 };

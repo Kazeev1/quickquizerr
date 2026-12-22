@@ -3,10 +3,11 @@ import { Link, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, BookOpen, Check, FileText, GitCompare, Loader2, WifiOff } from 'lucide-react';
 import api from '../api/client';
 import CompareResultView from '../components/CompareResultView';
+import WorkProgress from '../components/WorkProgress';
 import LoadingSpinner from '../components/LoadingSpinner';
 import {
   compareChanged, comparePercent,
-  type CompareJob as Job, type CompareResult, type CompareSource,
+  type CompareJob as Job, type CompareSource, type OpenedCompareJob,
 } from '../lib/compareJobs';
 import { timeAgo } from '../lib/testProgress';
 
@@ -15,15 +16,20 @@ const POLL_MS = 2000;
 /** One comparison: progress while the server works on it, then the saved report. */
 export default function CompareJob() {
   const { id } = useParams();
-  const [job, setJob] = useState<(Job & { result: CompareResult | null }) | null>(null);
+  const [job, setJob] = useState<OpenedCompareJob | null>(null);
+  /** Grows to ask the server again, e.g. when a test starts being created. */
+  const [reload, setReload] = useState(0);
   const [error, setError] = useState('');
   const [connectionLost, setConnectionLost] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
     setJob(null);
     setError('');
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       try {
         const { data } = await api.get(`/compare/${id}`);
@@ -32,7 +38,7 @@ export default function CompareJob() {
         setJob(data.job);
         if (data.job.status !== 'running') {
           compareChanged(); // opened now, so the header mark goes away
-          return;
+          if (data.job.creating?.status !== 'running') return;
         }
       } catch (err: any) {
         if (cancelled) return;
@@ -46,7 +52,7 @@ export default function CompareJob() {
     };
     load();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [id]);
+  }, [id, reload]);
 
   const problems = job?.status === 'done' ? job.sources.filter((s) => s.status === 'error' || s.truncated) : [];
 
@@ -97,7 +103,7 @@ export default function CompareJob() {
               </ul>
             </div>
           )}
-          <CompareResultView key={job.id} jobId={job.id} result={job.result} createdTestId={job.created_test_id} />
+          <CompareResultView key={job.id} job={job} result={job.result} onCreating={() => setReload((n) => n + 1)} />
         </>
       )}
     </div>
@@ -108,21 +114,7 @@ function Running({ job }: { job: Job }) {
   const percent = comparePercent(job);
   return (
     <div className="space-y-4">
-      <div>
-        <div className="flex items-baseline justify-between mb-1.5">
-          <span className="text-sm text-atlas-ink-2">Можно уйти со страницы, результат сохранится</span>
-          <span className="metric text-sm text-atlas-ink">{percent}%</span>
-        </div>
-        <div
-          className="h-2.5 rounded-full bg-atlas-surface-3 overflow-hidden"
-          role="progressbar" aria-label="Ход сравнения" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-        >
-          <div
-            className="h-full rounded-full bg-atlas-accent transition-[width] duration-700 ease-out motion-reduce:transition-none"
-            style={{ width: `${Math.max(3, percent)}%` }}
-          />
-        </div>
-      </div>
+      <WorkProgress label="Можно уйти со страницы, результат сохранится" name="Ход сравнения" percent={percent} />
       <SourceList sources={job.sources} />
     </div>
   );
@@ -132,10 +124,6 @@ function statusText(s: CompareSource): string {
   switch (s.status) {
     case 'queued': return 'В очереди';
     case 'extracting': return 'Ищу вопросы…';
-    case 'answers':
-      return s.answers_total
-        ? `Вопросов: ${s.questions}. Ищу ответы: ${s.answers_done || 0} из ${s.answers_total}`
-        : `Вопросов: ${s.questions}`;
     case 'done': return `Вопросов: ${s.questions}`;
     case 'error': return s.error || 'Не удалось обработать';
   }
@@ -145,7 +133,7 @@ function SourceList({ sources }: { sources: CompareSource[] }) {
   return (
     <ul className="space-y-2">
       {sources.map((s, i) => {
-        const busy = s.status === 'extracting' || s.status === 'answers';
+        const busy = s.status === 'extracting';
         const Icon = busy ? Loader2 : s.status === 'done' ? Check : s.status === 'error' ? AlertCircle : s.kind === 'test' ? BookOpen : FileText;
         const tone = s.status === 'done' ? 'text-atlas-success' : s.status === 'error' ? 'text-atlas-danger' : busy ? 'text-atlas-accent' : 'text-atlas-ink-3';
         return (

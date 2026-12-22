@@ -9,10 +9,8 @@ export interface CompareSource {
   id?: number;
   name: string;
   size?: number;
-  status: 'queued' | 'extracting' | 'answers' | 'done' | 'error';
+  status: 'queued' | 'extracting' | 'done' | 'error';
   questions: number;
-  answers_total?: number;
-  answers_done?: number;
   /** Only the first part of a very large file was read. */
   truncated?: boolean;
   error?: string;
@@ -55,6 +53,22 @@ export interface CompareJob {
   created_at: string;
   finished_at: string | null;
   created_test_id: number | null;
+  /** Questions of the created test waiting for the author's review. */
+  created_pending: number;
+}
+
+/** A test being made from the report: the AI finds answers that no source has. */
+export interface TestCreation {
+  status: 'running' | 'error';
+  done: number;
+  total: number;
+  error: string | null;
+}
+
+/** GET /compare/:id */
+export interface OpenedCompareJob extends CompareJob {
+  result: CompareResult | null;
+  creating: TestCreation | null;
 }
 
 export interface CompareStatus {
@@ -64,14 +78,13 @@ export interface CompareStatus {
   failed: number;
 }
 
-/** Rough share of the work done, 0–100: finding questions is the first half of a file, answers the second. */
+/** Rough share of the work done, 0–100. */
 export function comparePercent(job: CompareJob): number {
   const files = job.sources.filter((s) => s.kind === 'file');
   if (job.status !== 'running' || files.length === 0) return 100;
   const done = files.reduce((sum, f) => {
     if (f.status === 'done' || f.status === 'error') return sum + 1;
-    if (f.status === 'extracting') return sum + 0.2;
-    if (f.status === 'answers') return sum + 0.5 + 0.5 * (f.answers_total ? (f.answers_done || 0) / f.answers_total : 1);
+    if (f.status === 'extracting') return sum + 0.4;
     return sum;
   }, 0);
   return Math.min(99, Math.round((done / files.length) * 100));

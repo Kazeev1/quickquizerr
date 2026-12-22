@@ -288,7 +288,6 @@ function initDB() {
       idx INTEGER NOT NULL,
       text TEXT,
       questions TEXT,
-      solved INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (job_id, idx),
       FOREIGN KEY (job_id) REFERENCES compare_jobs(id) ON DELETE CASCADE
     );

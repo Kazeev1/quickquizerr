@@ -1,4 +1,5 @@
 const { normalizeQuestionText } = require('./aiService');
+const { mapAnswers } = require('./questionDedupe');
 
 /**
  * How the compared sources overlap, question by question (normalized text).
@@ -8,6 +9,7 @@ const { normalizeQuestionText } = require('./aiService');
  * another source), internal_dupes, overlaps [{ index, count }], contained_in
  * (every question of it is in that source), identical_to (same question set).
  * unique_questions: first occurrence of each question + every source it is in.
+ *   Its answer comes from any source that has one; correct_answers is empty if none does.
  * duplicates: questions that occur more than once, with where and how often.
  */
 function analyzeSources(sources) {
@@ -24,6 +26,12 @@ function analyzeSources(sources) {
       if (!g) {
         g = { q, first: si, counts: new Map() };
         groups.set(key, g);
+      } else if (!g.q.correct_answers.length && q.correct_answers.length) {
+        // Another source has the answer marked: take it, if the options are the same
+        const answers = mapAnswers(q, g.q, q.correct_answers);
+        if (answers.length === q.correct_answers.length) {
+          g.q = { ...g.q, correct_answers: answers, confidence: q.confidence };
+        }
       }
       g.counts.set(si, (g.counts.get(si) || 0) + 1);
     }
