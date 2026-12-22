@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import '@fontsource/roboto/400.css';
-import '@fontsource/roboto/500.css';
 import '@fontsource/roboto/700.css';
 import './platonus.css';
 import type { ExamViewProps } from './types';
@@ -93,19 +92,9 @@ export default function PlatonusExam(p: ExamViewProps) {
                 {overtime ? `+${clock(-left)}` : clock(left)}
               </div>
               <div className="pl-timer-count">Вы ответили на {answered} из {total}</div>
-              <div className="pl-head-actions">
-                <button type="button" className="pl-btn pl-btn-primary" onClick={() => setShowAll((s) => !s)}>
-                  {showAll
-                    ? <><span className="pl-long">Показать по одному</span><span className="pl-short">По одному</span></>
-                    : <><span className="pl-long">Показать все вопросы</span><span className="pl-short">Все вопросы</span></>}
-                </button>
-                <button type="button" className="pl-btn pl-btn-finish" onClick={onSubmit} disabled={submitting}>
-                  {submitting
-                    ? 'Сохранение…'
-                    : <><span className="pl-long">Завершить тестирование</span><span className="pl-short">Завершить</span></>}
-                </button>
-              </div>
-              <div className="pl-save">{saveIndicator}</div>
+              <button type="button" className="pl-btn pl-btn-primary" onClick={() => setShowAll((s) => !s)}>
+                {showAll ? 'Показать по одному' : 'Показать все вопросы'}
+              </button>
             </div>
           </div>
         </section>
@@ -165,6 +154,7 @@ export default function PlatonusExam(p: ExamViewProps) {
             ))
           )}
 
+          <div className="pl-bottom">
           <div className="pl-squares" aria-label="Вопросы">
             {questions.map((_, i) => {
               const done = (answers[i] || []).length > 0;
@@ -183,10 +173,15 @@ export default function PlatonusExam(p: ExamViewProps) {
               );
             })}
           </div>
+          <button type="button" className="pl-btn pl-btn-finish" onClick={onSubmit} disabled={submitting}>
+            {submitting ? 'Сохранение…' : 'Завершить тестирование'}
+          </button>
+          </div>
         </section>
 
         <footer className="pl-footer">
-          ©Atlas · экзамен <span>в стиле Platonus</span>
+          <div>©Atlas · режим экзамена</div>
+          <div className="pl-save">{saveIndicator}</div>
         </footer>
       </div>
     </div>
