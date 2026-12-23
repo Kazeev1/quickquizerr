@@ -8,8 +8,8 @@ import api from '../api/client';
 import UniversityField from '../components/UniversityField';
 import AcceptedAnswers from '../components/AcceptedAnswers';
 import QuestionTypeSelect from '../components/QuestionTypeSelect';
-import { type QuestionBody, acceptedBody, bodyError, changeType } from '../lib/questionTypes';
-import type { DocMode, QuestionType, UploadFileReport, UploadJob } from '../types';
+import { type QuestionBody, acceptedBody, bodyError, changeType, TEST_TYPES } from '../lib/questionTypes';
+import type { DocMode, QuestionType, Test, UploadFileReport, UploadJob } from '../types';
 import UploadFilePicker, { type PickedFile, MAX_TOTAL_SIZE } from '../components/UploadFilePicker';
 import { UploadProcessing, UploadDone, UploadFailed, type ClientPhase, type DisplayFile } from '../components/UploadProgress';
 import { plural } from '../components/ExamCountPicker';
@@ -26,8 +26,10 @@ const emptyQuestion = (type: QuestionType = 'single'): QuestionForm => ({
   ...(type === 'text' ? acceptedBody(['']) : { options: ['', '', '', ''], correct_answers: [0] }),
 });
 
-interface Meta { title: string; university: string; access_type: string }
-const emptyMeta = (title = ''): Meta => ({ title, university: '', access_type: 'public' });
+interface Meta { title: string; university: string; access_type: string; question_type: Test['question_type'] }
+// For files the default is «Гибрид»: the AI finds the type of every question.
+const emptyMeta = (title = '', question_type: Meta['question_type'] = 'mixed'): Meta =>
+  ({ title, university: '', access_type: 'public', question_type });
 
 /** Manual test in progress, kept in this browser until it is saved or dropped. */
 interface Draft { meta: Meta; questions: QuestionForm[] }
@@ -39,8 +41,7 @@ function loadDraft(userId: number | undefined): Draft | null {
     const d = JSON.parse(localStorage.getItem(draftKey(userId)) || 'null');
     if (!d || !d.meta || !Array.isArray(d.questions) || !d.questions.length) return null;
     // Drafts from before each question had its own type
-    const { question_type: oldType = 'single', ...meta } = d.meta;
-    return { meta, questions: d.questions.map((q: QuestionForm) => ({ ...q, type: q.type ?? oldType })) };
+    return { ...d, questions: d.questions.map((q: QuestionForm) => ({ ...q, type: q.type ?? d.meta.question_type })) };
   } catch { return null; }
 }
 
@@ -75,7 +76,7 @@ export default function CreateTest() {
   // The draft is opened right away on /create?manual=1 (reload, Back), otherwise it is offered.
   const [draft, setDraft] = useState<Draft | null>(() => loadDraft(user?.id));
   const opened = step === 'manual' ? draft : null;
-  const [meta, setMeta] = useState<Meta>(() => opened?.meta ?? emptyMeta(resumeJob.current?.title));
+  const [meta, setMeta] = useState<Meta>(() => opened?.meta ?? emptyMeta(resumeJob.current?.title, step === 'manual' ? 'single' : 'mixed'));
   // The title follows the file name until the person writes their own.
   const ownTitle = useRef(false);
   const [docMode, setDocMode] = useState<DocMode>('with_answers');
@@ -108,7 +109,7 @@ export default function CreateTest() {
   // --- Manual creation: draft in the browser ---
   const openManual = () => {
     setError('');
-    setMeta(draft?.meta ?? emptyMeta());
+    setMeta(draft?.meta ?? emptyMeta('', 'single'));
     setQuestions(draft?.questions ?? [emptyQuestion()]);
     setStep('manual');
     setParams({ manual: '1' }, { replace: true });
@@ -179,6 +180,7 @@ export default function CreateTest() {
     formData.append('title', meta.title);
     formData.append('university', meta.university);
     formData.append('access_type', meta.access_type);
+    formData.append('question_type', meta.question_type);
     if (force) formData.append('force', 'true');
 
     try {
@@ -271,9 +273,27 @@ export default function CreateTest() {
       }));
 
   // --- Manual questions ---
+  // One type for the whole test: every question takes it over. What was entered with (or without)
+  // options before is kept, so switching back brings it back.
+  const bodiesBefore = useRef(new Map<number, QuestionBody>());
+  const changeQuestionType = (qi: number, type: QuestionType) => {
+    const { text, ...body } = questions[qi];
+    const next = changeType(body, type, bodiesBefore.current.get(qi));
+    if ((type === 'text') !== (body.type === 'text')) bodiesBefore.current.set(qi, body);
+    return { text, ...next };
+  };
+  const changeManualMeta = (changes: Partial<Meta>) => {
+    changeMeta(changes);
+    const type = changes.question_type;
+    if (type && type !== 'mixed') setQuestions(questions.map((_, i) => changeQuestionType(i, type)));
+  };
+
   // The next question starts with the type of the previous one
   const addQuestion = () => setQuestions((q) => [...q, emptyQuestion(q[q.length - 1]?.type)]);
-  const removeQuestion = (i: number) => setQuestions((q) => q.filter((_, idx) => idx !== i));
+  const removeQuestion = (i: number) => {
+    bodiesBefore.current.clear(); // kept by position
+    setQuestions((q) => q.filter((_, idx) => idx !== i));
+  };
 
   const setQField = (i: number, k: keyof QuestionForm, v: any) =>
     setQuestions((qs) => qs.map((q, idx) => (idx === i ? { ...q, [k]: v } : q)));
@@ -368,7 +388,7 @@ export default function CreateTest() {
             className="mt-6 up-fade-in"
             onSubmit={(e) => { e.preventDefault(); handleUpload(); }}
           >
-            <MetaFields meta={meta} onChange={changeMeta} />
+            <MetaFields meta={meta} onChange={changeMeta} mixedHint="Все три типа в одном тесте. У каждого вопроса тип определит ИИ." />
             <button type="submit" disabled={totalSize > MAX_TOTAL_SIZE} className="btn-primary w-full justify-center min-h-[48px] mt-5">
               <Upload size={16} />
               {picked.length > 1 ? `Обработать ${picked.length} ${plural(picked.length, 'файл', 'файла', 'файлов')} с ИИ` : 'Обработать с ИИ'}
@@ -488,7 +508,7 @@ export default function CreateTest() {
       {error && <div role="alert" className="alert-error mb-4">{error}</div>}
 
       <div className="card p-5 mb-4">
-        <MetaFields meta={meta} onChange={changeMeta} />
+        <MetaFields meta={meta} onChange={changeManualMeta} mixedHint="Все три типа в одном тесте. Выберите тип у каждого вопроса." />
       </div>
 
       <div className="space-y-4">
@@ -497,6 +517,9 @@ export default function CreateTest() {
             key={qi}
             index={qi}
             question={q}
+            onTypeChange={meta.question_type === 'mixed'
+              ? (type) => setQuestions(questions.map((x, i) => (i === qi ? changeQuestionType(i, type) : x)))
+              : undefined}
             onBodyChange={(body) => setQuestions((qs) => qs.map((x, i) => (i === qi ? { ...x, ...body } : x)))}
             onTextChange={(v) => setQField(qi, 'text', v)}
             onOptionChange={(oi, v) => setOption(qi, oi, v)}
@@ -528,7 +551,11 @@ export default function CreateTest() {
   );
 }
 
-function MetaFields({ meta, onChange }: { meta: Meta; onChange: (changes: Partial<Meta>) => void }) {
+function MetaFields({ meta, onChange, mixedHint }: {
+  meta: Meta;
+  onChange: (changes: Partial<Meta>) => void;
+  mixedHint: string;
+}) {
   const label = 'block text-sm font-medium text-atlas-ink-2 mb-1';
   return (
     <div className="space-y-4">
@@ -539,6 +566,15 @@ function MetaFields({ meta, onChange }: { meta: Meta; onChange: (changes: Partia
       <div>
         <label htmlFor="university" className={label}>Университет</label>
         <UniversityField id="university" value={meta.university} onChange={(university) => onChange({ university })} placeholder="Необязательно" />
+      </div>
+      <div>
+        <label htmlFor="test-type" className={label}>Тип вопросов</label>
+        <select id="test-type" className="input" value={meta.question_type} onChange={(e) => onChange({ question_type: e.target.value as Meta['question_type'] })}>
+          {TEST_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </select>
+        {meta.question_type === 'mixed' && (
+          <p className="text-[13px] text-atlas-ink-2 mt-1.5 mb-0">{mixedHint}</p>
+        )}
       </div>
       <div>
         <label htmlFor="test-access" className={label}>Доступ</label>
@@ -576,9 +612,11 @@ function DraftCard({ draft, onOpen, onDrop }: { draft: Draft; onOpen: () => void
   );
 }
 
-function QuestionEditor({ index, question, onBodyChange, onTextChange, onOptionChange, onToggleCorrect, onAddOption, onRemoveOption, onRemove }: {
+function QuestionEditor({ index, question, onTypeChange, onBodyChange, onTextChange, onOptionChange, onToggleCorrect, onAddOption, onRemoveOption, onRemove }: {
   index: number;
   question: QuestionForm;
+  /** Only in a hybrid test: otherwise the type is chosen for all questions at once. */
+  onTypeChange?: (type: QuestionType) => void;
   onBodyChange: (body: QuestionBody) => void;
   onTextChange: (v: string) => void;
   onOptionChange: (oi: number, v: string) => void;
@@ -588,13 +626,6 @@ function QuestionEditor({ index, question, onBodyChange, onTextChange, onOptionC
   onRemove?: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const beforeType = useRef<QuestionBody>();
-  const setType = (type: QuestionType) => {
-    const { type: old, options, correct_answers } = question;
-    const next = changeType({ type: old, options, correct_answers }, type, beforeType.current);
-    if ((type === 'text') !== (old === 'text')) beforeType.current = { type: old, options, correct_answers };
-    onBodyChange(next);
-  };
 
   return (
     <div className="card p-5">
@@ -625,7 +656,7 @@ function QuestionEditor({ index, question, onBodyChange, onTextChange, onOptionC
 
       {!collapsed && (
         <div className="space-y-2 sm:pl-8">
-          <QuestionTypeSelect value={question.type} onChange={setType} />
+          {onTypeChange && <QuestionTypeSelect value={question.type} onChange={onTypeChange} />}
           {question.type === 'text' ? (
             <AcceptedAnswers value={question.options} onChange={(answers) => onBodyChange({ type: 'text', ...acceptedBody(answers) })} />
           ) : <>

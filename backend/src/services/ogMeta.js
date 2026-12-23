@@ -15,7 +15,7 @@ const TYPE_LABEL = {
   single: 'один ответ',
   multiple: 'несколько ответов',
   text: 'письменный',
-  mixed: 'разные типы вопросов',
+  mixed: 'гибрид',
 };
 
 const STATIC_PAGES = {

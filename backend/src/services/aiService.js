@@ -1,6 +1,6 @@
 const OpenAI = require('openai');
 const { recordUsage } = require('./aiUsage');
-const { TYPES, allIndexes, cleanAccepted, typeOf } = require('./questionTypes');
+const { allIndexes, cleanAccepted, typeOf } = require('./questionTypes');
 
 /**
  * Normalize question text for deduplication while preserving Unicode letters (Cyrillic, Kazakh, Latin) and digits.
@@ -82,12 +82,23 @@ function parseJsonLoose(text, errorMessage) {
   }
 }
 
+const ONLY_TYPE_RULES = {
+  single: `- Set "type": "single" for EVERY question: exactly one option is correct
+- If a question has no explicit answer options — generate 4 plausible options based on context`,
+  multiple: `- Set "type": "multiple" for EVERY question: one or several options are correct, return all that are marked
+- If a question has no explicit answer options — generate 4 plausible options based on context`,
+  text: `- Set "type": "text" for EVERY question: the student writes a short answer. Always set "options": []
+- If a question has answer options in the document, leave them out and put the text of the marked correct option into "accepted_answers"
+- Keep gaps (____) in the text`,
+};
+
 /**
  * PHASE 1 (Luna): extract & structure questions from one document.
  * Returns questions with their type (services/questionTypes.js), any answer explicitly marked in
  * the document, and the marker kind. A text question has the accepted answers in options.
+ * onlyType: the author wants every question to be of this type; null means a mixed test.
  */
-async function extractQuestionsPhase1(text, docMode = 'with_answers', meter = null) {
+async function extractQuestionsPhase1(text, docMode = 'with_answers', meter = null, onlyType = null) {
   const client = getClient();
   const truncatedText = text.length > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
 
@@ -97,11 +108,11 @@ Rules:
 - Do NOT translate the text
 - Do NOT rephrase questions or answer options
 - Preserve the original language of the document
-- One document can mix question types. Decide "type" for EACH question on its own:
+${onlyType ? ONLY_TYPE_RULES[onlyType] : `- One document can mix question types. Decide "type" for EACH question on its own:
   "single" — it has answer options and exactly one is correct. This is the default for questions with options.
   "multiple" — it has answer options and several are correct: more than one is marked, or the question or the instructions of its section ask to choose several ("выберите все", "несколько ответов", "select all that apply").
   "text" — it has NO answer options and the student has to write a SHORT answer: a word, term, name, date, number, formula or a phrase of up to about 8 words. This includes sentences with a gap (____). Keep the gap in the text. Set "options": [].
-- If a question has no answer options and needs a LONG answer (explain, describe, compare) → type "single" and generate 4 plausible options based on context
+- If a question has no answer options and needs a LONG answer (explain, describe, compare) → type "single" and generate 4 plausible options based on context`}
 ${
   docMode === 'with_answers'
     ? `
@@ -163,13 +174,17 @@ Return ONLY a valid JSON object:
   }
 
   const questions = rawQuestions
-    .filter((q) => q.text && (q.type === 'text' || (Array.isArray(q.options) && q.options.length >= 2)))
+    .filter((q) => q.text && ((onlyType || q.type) === 'text' || (Array.isArray(q.options) && q.options.length >= 2)))
     .map((q) => {
-      // Real options win over a wrong "text" label
-      const isText = q.type === 'text' && !(Array.isArray(q.options) && q.options.length >= 2);
-      const type = isText ? 'text' : TYPES.includes(q.type) && q.type !== 'text' ? q.type : 'single';
+      const hasOptions = Array.isArray(q.options) && q.options.length >= 2;
+      // Real options win over a wrong "text" label, unless the author asked for written questions only
+      const isText = onlyType ? onlyType === 'text' : q.type === 'text' && !hasOptions;
+      const type = onlyType || (isText ? 'text' : q.type === 'multiple' ? 'multiple' : 'single');
+      const written = isText && hasOptions && !cleanAccepted(q.accepted_answers).length
+        ? [sanitizeCorrectAnswers(q.correct_answers, q.options.length).map((i) => q.options[i]).join(', ')]
+        : q.accepted_answers;
       const options = isText
-        ? (docMode === 'with_answers' && q.has_marked_answer === true ? cleanAccepted(q.accepted_answers) : [])
+        ? (docMode === 'with_answers' && q.has_marked_answer === true ? cleanAccepted(written) : [])
         : q.options.map((o) => String(o).trim());
       const sanitizedAnswers = isText
         ? allIndexes(options)

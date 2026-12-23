@@ -366,7 +366,7 @@ const canEditTest = (test, user) => test.author_id === user.id || user.role === 
 
 // POST /api/tests/upload — upload one or more files; starts a background job.
 // Fields: files[] (or legacy single "file"), title, university, access_type,
-// doc_modes (JSON array, one per file) or doc_mode, force ("true" = skip warnings).
+// question_type (one type for all questions, or 'mixed'), doc_modes (JSON array, one per file) or doc_mode, force ("true" = skip warnings).
 // Responses: 200 { needs_confirmation, files } | 202 { job } | 400 { error, files }
 router.post(
   '/upload',
@@ -377,7 +377,7 @@ router.post(
     const limitError = checkUploadLimits(uploaded);
     if (limitError) return res.status(limitError.status).json({ error: limitError.error });
 
-    const { title, university, access_type } = req.body;
+    const { title, university, access_type, question_type } = req.body;
     if (!title || !title.trim()) {
       return res.status(400).json({ error: 'Название теста обязательно' });
     }
@@ -410,7 +410,7 @@ router.post(
 
     const job = startUploadJob({
       userId: req.user.id,
-      meta: { title, university, access_type },
+      meta: { title, university, access_type, question_type },
       files: jobFilesOf(files),
       fileHash,
     });
@@ -826,7 +826,7 @@ router.get('/:id/export', optionalAuth, (req, res) => {
   lines.push(`  Автор: ${test.author_name || '—'}`);
   lines.push(`  Дата создания: ${createdAt}`);
   lines.push(`  Всего вопросов: ${questions.length}`);
-  const typeLabel = { multiple: 'Несколько правильных', text: 'Письменный', mixed: 'Разные' }[test.question_type] || 'Один правильный';
+  const typeLabel = { multiple: 'Несколько правильных', text: 'Письменный', mixed: 'Гибрид' }[test.question_type] || 'Один правильный';
   lines.push(`  Тип ответов: ${typeLabel}`);
   lines.push(sep);
   lines.push('');

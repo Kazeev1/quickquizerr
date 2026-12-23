@@ -9,7 +9,7 @@ const {
   CONFIDENCE_THRESHOLD,
 } = require('./aiService');
 const { questionKey, mapAnswers, sameSet, testQuestionKeys } = require('./questionDedupe');
-const { allIndexes, cleanAccepted, normalizeAnswer, syncTestType } = require('./questionTypes');
+const { TYPES, allIndexes, cleanAccepted, normalizeAnswer, syncTestType } = require('./questionTypes');
 const { logEvent } = require('./eventLog');
 
 /**
@@ -184,6 +184,8 @@ function shareAnswer(a, b) {
 }
 
 async function runJob(job, meta, fileHash) {
+  // «Гибрид» (or no choice): the type of each question is found in the file
+  const onlyType = TYPES.includes(meta.question_type) ? meta.question_type : null;
   const lunaUsage = createUsageBucket();
 
   // ── Stage 1: extract questions from each file (Luna), a few files at a time ──
@@ -197,7 +199,7 @@ async function runJob(job, meta, fileHash) {
       file.status = 'extracting';
       job.updatedAt = Date.now();
       try {
-        const { questions, usage, truncated } = await extractQuestionsPhase1(file.text, file.doc_mode, jobMeter(job));
+        const { questions, usage, truncated } = await extractQuestionsPhase1(file.text, file.doc_mode, jobMeter(job), onlyType);
         addUsage(lunaUsage, usage);
         perFile[i] = questions;
         file.questions = questions.length;

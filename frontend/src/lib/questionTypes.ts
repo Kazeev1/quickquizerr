@@ -6,9 +6,12 @@ export const QUESTION_TYPES: { id: QuestionType; label: string }[] = [
   { id: 'text', label: 'Письменный' },
 ];
 
+/** Types for a whole test; in a hybrid one every question has its own. */
+export const TEST_TYPES: { id: Test['question_type']; label: string }[] = [...QUESTION_TYPES, { id: 'mixed', label: 'Гибрид' }];
+
 /** After the question count on cards: «40 вопросов, один ответ». Same words in backend ogMeta.js. */
 export function testTypeLabel(type: Test['question_type']) {
-  return { single: 'один ответ', multiple: 'несколько ответов', text: 'письменный', mixed: 'разные типы' }[type] ?? 'один ответ';
+  return { single: 'один ответ', multiple: 'несколько ответов', text: 'письменный', mixed: 'гибрид' }[type] ?? 'один ответ';
 }
 
 /** The part of a question that depends on its type. */
