@@ -293,6 +293,8 @@ function initDB() {
     );
   `);
 
+  // The quick test brings back the questions not answered for longest (frontend/src/lib/sprintPick.ts)
+  try { db.exec('ALTER TABLE question_stats ADD COLUMN last_answered_at DATETIME'); } catch {}
   // Migrate existing DB: add email verification columns if not present
   try { db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_token TEXT'); } catch {}

@@ -21,7 +21,7 @@ import { useExamTheme } from '../examThemes/registry';
 import ExamThemePicker from '../examThemes/ExamThemePicker';
 import '../examThemes/picker.css';
 import { wrongIdsFromResult, frequentMistakeIds } from '../lib/mistakes';
-import { SPRINT_COUNT, pickSprint, shuffle } from '../lib/questionWeight';
+import { SPRINT_COUNT, pickSprint, shuffle } from '../lib/sprintPick';
 import {
   type SavedAttempt, type Verdict, loadAttempt, saveAttempt, saveAttemptOnExit, writeLocal, clearLocal,
   setAttemptSafe, consumeQuietResume,
@@ -150,7 +150,7 @@ export default function TakeTest() {
         if (mode === 'sprint' && user) {
           try {
             const { data: statsData } = await api.get(`/tests/${id}/question-stats`);
-            allQs = pickSprint(allQs, statsData.stats);
+            allQs = pickSprint(allQs, statsData.stats, statsData.previous_sprint);
           } catch {
             allQs = allQs.slice(0, SPRINT_COUNT);
           }

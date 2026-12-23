@@ -16,7 +16,7 @@ import type { TestProgressSummary } from '../types';
 import { testTypeLabel } from '../lib/questionTypes';
 import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
 import { fetchMistakes, mistakesUrl, MISTAKES_LIMIT } from '../lib/mistakes';
-import { type QuestionStat, isLearned, isNew } from '../lib/questionWeight';
+import { type QuestionStat, isLearned, isNew } from '../lib/sprintPick';
 
 /** How well a question is known; the list goes from the ones to repeat to the learned ones. */
 type Known = 'mistake' | 'new' | 'answered' | 'learned';
@@ -149,7 +149,7 @@ export default function TestDetail() {
       title: 'Быстрый тест',
       name: 'Быстрый',
       note: countOf(30),
-      desc: hasStats ? '30 вопросов: сначала новые, потом чаще те, где вы ошибались.' : '30 случайных вопросов.',
+      desc: hasStats ? '30 вопросов: до 15 с ошибками, остальные новые или давно не попадались.' : '30 случайных вопросов.',
       cta: 'Начать быстрый тест',
       icon: <Zap size={15} />,
     }] : []),

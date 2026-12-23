@@ -962,12 +962,28 @@ router.post('/:id/check-answers', optionalAuth, async (req, res) => {
   }
 });
 
+/** Вопросы прошлого быстрого теста, включая пропущенные: в следующий они не попадают. */
+function previousSprintIds(db, userId, testId) {
+  const row = db
+    .prepare(
+      `SELECT answers FROM test_results
+       WHERE user_id = ? AND test_id = ? AND mode = 'sprint' ORDER BY id DESC LIMIT 1`
+    )
+    .get(userId, testId);
+  try {
+    return JSON.parse(row?.answers || '[]').map((a) => a.question_id);
+  } catch {
+    return [];
+  }
+}
+
 // GET /api/tests/:id/question-stats — get question stats for authenticated user
 router.get('/:id/question-stats', authenticateToken, (req, res) => {
   const db = getDB();
   const stats = db
     .prepare(
-      `SELECT qs.question_id, qs.correct_streak, qs.wrong_streak, qs.total_answers, qs.last_correct
+      `SELECT qs.question_id, qs.correct_streak, qs.wrong_streak, qs.total_answers, qs.last_correct,
+              qs.last_answered_at
        FROM question_stats qs
        JOIN questions q ON qs.question_id = q.id
        WHERE qs.user_id = ? AND q.test_id = ?`
@@ -979,10 +995,10 @@ router.get('/:id/question-stats', authenticateToken, (req, res) => {
     statsMap[s.question_id] = s;
   }
 
-  res.json({ stats: statsMap });
+  res.json({ stats: statsMap, previous_sprint: previousSprintIds(db, req.user.id, req.params.id) });
 });
 
-// Вопрос считается выученным, если на него ответили верно столько раз подряд (как в весах быстрого теста).
+// Вопрос считается выученным, если на него ответили верно столько раз подряд.
 const MISTAKES_LEARNED_STREAK = 3;
 
 // GET /api/tests/:id/mistakes — вопросы, где пользователь ошибается чаще всего, по всем его сохранённым попыткам.
@@ -1053,21 +1069,23 @@ router.post('/:id/question-stats/batch', authenticateToken, (req, res) => {
         db.prepare(
           `UPDATE question_stats
            SET correct_streak = correct_streak + 1, wrong_streak = 0,
-               total_answers = total_answers + 1, last_correct = 1
+               total_answers = total_answers + 1, last_correct = 1,
+               last_answered_at = CURRENT_TIMESTAMP
            WHERE user_id = ? AND question_id = ?`
         ).run(req.user.id, question_id);
       } else {
         db.prepare(
           `UPDATE question_stats
            SET wrong_streak = wrong_streak + 1, correct_streak = 0,
-               total_answers = total_answers + 1, last_correct = 0
+               total_answers = total_answers + 1, last_correct = 0,
+               last_answered_at = CURRENT_TIMESTAMP
            WHERE user_id = ? AND question_id = ?`
         ).run(req.user.id, question_id);
       }
     } else {
       db.prepare(
-        `INSERT INTO question_stats (user_id, question_id, correct_streak, wrong_streak, total_answers, last_correct)
-         VALUES (?, ?, ?, ?, 1, ?)`
+        `INSERT INTO question_stats (user_id, question_id, correct_streak, wrong_streak, total_answers, last_correct, last_answered_at)
+         VALUES (?, ?, ?, ?, 1, ?, CURRENT_TIMESTAMP)`
       ).run(
         req.user.id,
         question_id,
