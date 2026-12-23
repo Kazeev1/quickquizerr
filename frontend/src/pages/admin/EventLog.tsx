@@ -5,6 +5,7 @@ import {
   CircleSlash, User, BookOpen, CalendarDays,
 } from 'lucide-react';
 import api from '../../api/client';
+import { useAuth } from '../../contexts/AuthContext';
 import { permissionName } from '../../lib/permissions';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import {
@@ -51,6 +52,8 @@ export default function EventLog({ filters, onChange }: { filters: LogFilters; o
   const [testText, setTestText] = useState(filters.test || '');
   const [open, setOpen] = useState<Set<number>>(new Set());
   const topRef = useRef<HTMLDivElement>(null);
+  // The server hides the work of the admin and moderators from everyone but the admin
+  const isAdmin = useAuth().user?.role === 'admin';
 
   const set = (patch: LogFilters) => {
     const next: LogFilters = { ...filters, ...patch };
@@ -98,7 +101,7 @@ export default function EventLog({ filters, onChange }: { filters: LogFilters; o
     <div ref={topRef} className="space-y-3 scroll-mt-20">
       {/* Type chips */}
       <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
-        {GROUPS.map((g) => {
+        {GROUPS.filter((g) => isAdmin || g.key !== 'admin').map((g) => {
           const count = data?.groups[g.key] ?? null;
           const active = group === g.key;
           return (
@@ -261,7 +264,7 @@ function FilterChip({ icon: Icon, text, onClear }: { icon: typeof User; text: st
   );
 }
 
-function Pager({ page, pages, onPage, compact }: { page: number; pages: number; onPage: (p: number) => void; compact?: boolean }) {
+export function Pager({ page, pages, onPage, compact }: { page: number; pages: number; onPage: (p: number) => void; compact?: boolean }) {
   const nums: (number | '…')[] = [];
   if (!compact) {
     const add = (p: number) => { if (!nums.includes(p)) nums.push(p); };

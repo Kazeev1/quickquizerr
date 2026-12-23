@@ -360,8 +360,8 @@ function parseDetails(raw) {
  * Filters: group (EVENT_GROUPS key or 'admin'), kind (AI_KINDS key, only with group=ai), action, user_id, user (name/email text), anon,
  * test_id, test (title text), from/to (local dates).
  */
-function buildEventFilter(q, tz, { skipGroup = false } = {}) {
-  const where = [];
+function buildEventFilter(q, tz, { skipGroup = false, hideStaff = false } = {}) {
+  const where = hideStaff ? ['ul.is_staff = 0'] : [];
   const params = [];
   if (!skipGroup) {
     if (q.action) {
@@ -449,10 +449,11 @@ function attemptOutcome(db, ev) {
   return { status: 'dropped' };
 }
 
-function listEvents(db, q, tz) {
+/** hideStaff: without the work of the admin and moderators, for moderators who may open the journal. */
+function listEvents(db, q, tz, { hideStaff = false } = {}) {
   const limit = Math.min(100, Math.max(10, parseInt(q.limit, 10) || 50));
   const page = Math.max(1, parseInt(q.page, 10) || 1);
-  const filter = buildEventFilter(q, tz);
+  const filter = buildEventFilter(q, tz, { hideStaff });
 
   const total = db.prepare(`SELECT COUNT(*) AS n FROM user_logs ul ${filter.sql}`).get(...filter.params).n;
   const rows = db
@@ -490,7 +491,7 @@ function listEvents(db, q, tz) {
   });
 
   // Counts by group for the filter chips (same filters, any type)
-  const facetFilter = buildEventFilter(q, tz, { skipGroup: true });
+  const facetFilter = buildEventFilter(q, tz, { skipGroup: true, hideStaff });
   const byAction = db
     .prepare(`SELECT ul.action, COUNT(*) AS n FROM user_logs ul ${facetFilter.sql} GROUP BY ul.action`)
     .all(...facetFilter.params);
@@ -531,5 +532,5 @@ function listEvents(db, q, tz) {
 
 module.exports = {
   overview, listEvents, parseTz, EVENT_GROUPS,
-  localDayKey, localMidnightUtc, sqlTime, tzModifier,
+  localDayKey, localDateBound, parseDetails, localMidnightUtc, sqlTime, tzModifier,
 };

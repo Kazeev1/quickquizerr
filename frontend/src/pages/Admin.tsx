@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import {
   Users, BookOpen, BarChart3, Shield, Ban, Trash2, CheckCircle, XCircle, AlertTriangle, ScrollText,
-  Megaphone, Plus, Edit2, Eye, EyeOff, ArrowRight, Building2, ShieldCheck,
+  Megaphone, Plus, Edit2, Eye, EyeOff, ArrowRight, Building2, ShieldCheck, UserCog,
 } from 'lucide-react';
 import api from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -15,12 +15,14 @@ import EditUserDialog from './admin/EditUserDialog';
 import Overview from './admin/Overview';
 import Universities from './admin/Universities';
 import EventLog, { type LogFilters } from './admin/EventLog';
+import ModLog from './admin/ModLog';
 import { Segmented, relTime, shortDate } from './admin/shared';
 
-type Tab = 'overview' | 'events' | 'users' | 'tests' | 'universities' | 'ai-logs' | 'patch-notes';
+type Tab = 'overview' | 'events' | 'mod-log' | 'users' | 'tests' | 'universities' | 'ai-logs' | 'patch-notes';
 const TABS: [Tab, string, typeof Users][] = [
   ['overview', 'Обзор', BarChart3],
   ['events', 'Журнал', ScrollText],
+  ['mod-log', 'Действия модераторов', UserCog],
   ['users', 'Пользователи', Users],
   ['tests', 'Тесты', BookOpen],
   ['universities', 'Вузы', Building2],
@@ -28,9 +30,11 @@ const TABS: [Tab, string, typeof Users][] = [
   ['patch-notes', 'Патч-ноты', Megaphone],
 ];
 // Any of these rights opens the tab. The server checks them too (backend/src/routes/admin.js).
+// An empty list: only the admin, and no right can open it.
 const TAB_RIGHTS: Record<Tab, Permission[]> = {
   overview: ['overview'],
   events: ['events'],
+  'mod-log': [],
   users: ['users.view'],
   tests: ['tests.block', 'tests.edit', 'tests.delete', 'tests.private'],
   universities: ['universities'],
@@ -38,13 +42,13 @@ const TAB_RIGHTS: Record<Tab, Permission[]> = {
   'patch-notes': ['patch_notes'],
 };
 const errorText = (err: any, fallback: string): string => err.response?.data?.error || fallback;
-const LOG_KEYS = ['group', 'kind', 'action', 'user_id', 'user', 'anon', 'test_id', 'test', 'from', 'to', 'page'];
+const LOG_KEYS = ['group', 'kind', 'action', 'user_id', 'user', 'anon', 'test_id', 'test', 'foreign', 'from', 'to', 'page'];
 
 export default function Admin() {
   const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
-  const tabs = TABS.filter(([k]) => TAB_RIGHTS[k].some((p) => can(user, p)));
+  const tabs = TABS.filter(([k]) => isAdmin || TAB_RIGHTS[k].some((p) => can(user, p)));
   const tab = (tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : tabs[0]?.[0]) as Tab | undefined;
 
   const logFilters: LogFilters = {};
@@ -93,6 +97,7 @@ export default function Admin() {
 
       {tab === 'overview' && <Overview onOpenLogs={openLogs} />}
       {tab === 'events' && <EventLog filters={logFilters} onChange={(f) => setParams({ tab: 'events', ...f })} />}
+      {tab === 'mod-log' && <ModLog filters={logFilters} onChange={(f) => setParams({ tab: 'mod-log', ...f })} />}
       {tab === 'users' && <UsersTab onOpenLogs={openLogs} />}
       {tab === 'tests' && <TestsTab onOpenLogs={openLogs} />}
       {tab === 'universities' && <Universities />}

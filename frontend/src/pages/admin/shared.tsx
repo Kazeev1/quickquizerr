@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Play, RotateCw, CheckCircle2, LogIn, UserPlus, ShieldAlert, MailCheck, Upload, FilePlus2, FileX2,
+  Play, RotateCw, RotateCcw, CheckCircle2, LogIn, UserPlus, ShieldAlert, MailCheck, Upload, FilePlus2, FileX2,
   Sparkles, MessageCircleQuestion, Languages, AlertTriangle, Star, StarOff, Folder, FolderOpen,
   Code2, Shield, ShieldCheck, Download, Pencil, Trash2, GitCompare, Plus, type LucideIcon,
 } from 'lucide-react';
@@ -157,6 +157,7 @@ export const ACTIONS: Record<string, ActionMeta> = {
   admin_block_test:      { label: 'Блокировка теста', group: 'admin', Icon: Shield, tone: 'danger' },
   admin_add_university:  { label: 'Добавил университет', group: 'admin', Icon: Plus },
   admin_delete_university: { label: 'Удалил университет', group: 'admin', Icon: Trash2, tone: 'danger' },
+  admin_restore:         { label: 'Вернул как было', group: 'admin', Icon: RotateCcw },
   admin_delete_test:     { label: 'Удаление теста', group: 'admin', Icon: Shield, tone: 'danger' },
 };
 

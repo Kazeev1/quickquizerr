@@ -3,6 +3,7 @@ const { getDB } = require('../db/init');
 const { findAnswersPhase2, normalizeQuestionText, CONFIDENCE_THRESHOLD } = require('./aiService');
 const { typeOf, syncTestType } = require('./questionTypes');
 const { logEvent } = require('./eventLog');
+const { logAppend } = require('./modLog');
 
 /**
  * From a finished comparison: a new test, or missing questions added to a compared test. Comparing
@@ -91,7 +92,7 @@ function startTestCreation({ userId, compareId, meta, indexes }) {
 }
 
 /** Adds the questions a compared test lacks to that test. Same return value as startTestCreation. */
-function startTestAppend({ user, compareId, testId }) {
+function startTestAppend({ user, ip, compareId, testId }) {
   const report = readReport(compareId, user.id);
   if (!report) return { status: 404, error: 'Сравнение не найдено' };
   const sourceIndex = report.files.findIndex((s) => s.kind === 'test' && s.id === testId);
@@ -115,6 +116,7 @@ function startTestAppend({ user, compareId, testId }) {
     insertQuestions(testId, confirmed, pending);
     state.added = confirmed.length + pending.length;
     state.pending = pending.length;
+    logAppend({ user, ip, testId, confirmed, pending, details: { from: 'compare' } });
     return { action: 'append_test', testId, details: { added: state.added, pending: state.pending, from: 'compare' } };
   });
   return { status: 202 };

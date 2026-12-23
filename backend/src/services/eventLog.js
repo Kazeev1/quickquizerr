@@ -1,4 +1,5 @@
 const { getDB } = require('../db/init');
+const { isModerator, readPermissions } = require('./permissions');
 
 /**
  * Event journal (table user_logs) and user activity tracking for the admin panel.
@@ -25,6 +26,21 @@ function sanitize(value, depth = 0) {
   return out;
 }
 
+// Changes a moderator makes with their rights. The same person's tests and favorites as a student stay ordinary events.
+const MODERATION = ['test.update', 'test.delete', 'question.add', 'question.edit', 'question.delete', 'append_test'];
+
+/**
+ * Work of the admin and moderators: only the admin sees such events in the journal (listEvents).
+ * The flag is stored, so it stays after the person loses the rights. Full content: services/modLog.js.
+ */
+function isStaffEvent(userId, action, details) {
+  if (action.startsWith('admin_') || details.by_admin) return true;
+  const append = details.mode === 'append' || details.stage === 'append'; // upload.start, upload.error, compare.error
+  if (!userId || !(append || MODERATION.includes(action))) return false;
+  const user = getDB().prepare('SELECT role, permissions FROM users WHERE id = ?').get(userId);
+  return isModerator(user && { ...user, permissions: readPermissions(user.permissions) });
+}
+
 function toId(v) {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : null;
@@ -44,8 +60,8 @@ function logEvent({ userId = null, action, testId = null, details = {}, ip = nul
     const tid = toId(testId ?? clean.test_id);
     if (tid) clean.test_id = tid;
     getDB()
-      .prepare('INSERT INTO user_logs (user_id, action, test_id, details, ip) VALUES (?, ?, ?, ?, ?)')
-      .run(userId || null, action, tid, JSON.stringify(clean), ip || null);
+      .prepare('INSERT INTO user_logs (user_id, action, test_id, details, ip, is_staff) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(userId || null, action, tid, JSON.stringify(clean), ip || null, isStaffEvent(userId, action, clean) ? 1 : 0);
   } catch (err) {
     console.error('[eventLog] failed to log', action, err.message);
   }

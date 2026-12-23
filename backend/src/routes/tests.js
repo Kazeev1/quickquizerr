@@ -13,6 +13,7 @@ const { MAX_ANSWER_CHARS, cleanQuestion, syncTestType } = require('../services/q
 const { checkAnswers, forgetChecks } = require('../services/answerCheck');
 const { costUsd, MODEL_LUNA, MODEL_SOL } = require('../services/aiUsage');
 const { can } = require('../services/permissions');
+const { cut, questionContent, testSnapshot, logModRequest, logQuestionEdit, logFieldEdit } = require('../services/modLog');
 const { canEditTest, canDeleteTest, canChangeAccess } = require('../services/testAccess');
 
 const router = express.Router();
@@ -475,7 +476,7 @@ router.post('/upload-jobs/:jobId/confirm', authenticateToken, (req, res) => {
   if (!job.preview || job.preview.new === 0) {
     return res.status(400).json({ error: 'Новых вопросов нет — добавлять нечего' });
   }
-  confirmJob(job);
+  confirmJob(job, { user: req.user, ip: req.ip });
   res.json({ job: publicJob(job) });
 });
 
@@ -549,6 +550,7 @@ router.post('/:id/pending/:pqId', authenticateToken, (req, res) => {
 
   db.prepare('DELETE FROM pending_questions WHERE id = ?').run(pq.id);
   syncTestType(db, test.id);
+  logModRequest(req, 'question.add', { test, after: question, details: { question: cut(question.text), from_pending: true } });
 
   res.json({ message: 'Вопрос добавлен в тест' });
 });
@@ -561,10 +563,11 @@ router.delete('/:id/pending/:pqId', authenticateToken, (req, res) => {
   if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
-  db.prepare('DELETE FROM pending_questions WHERE id = ? AND test_id = ?').run(
-    req.params.pqId,
-    req.params.id
-  );
+  const pq = db.prepare('SELECT * FROM pending_questions WHERE id = ? AND test_id = ?').get(req.params.pqId, test.id);
+  if (pq) {
+    db.prepare('DELETE FROM pending_questions WHERE id = ?').run(pq.id);
+    logModRequest(req, 'question.skip', { test, before: questionContent(pq), details: { question: cut(pq.text) } });
+  }
   res.json({ message: 'Вопрос пропущен' });
 });
 
@@ -578,15 +581,22 @@ router.put('/:id', authenticateToken, (req, res) => {
   }
 
   const { title, university, access_type } = req.body;
+  const mayChangeAccess = canChangeAccess(test, req.user);
+  const after = {
+    title: title || test.title,
+    university: university !== undefined ? String(university || '').trim() : test.university,
+    access_type: (mayChangeAccess && access_type) || test.access_type,
+  };
   db.prepare(
     `UPDATE tests SET title=?, university=?, access_type=? WHERE id=?`
-  ).run(
-    title || test.title,
-    university !== undefined ? String(university || '').trim() : test.university,
-    (canChangeAccess(test, req.user) && access_type) || test.access_type,
-    test.id
-  );
-  logRequest(req, 'test.update', { title: title || test.title }, test.id);
+  ).run(after.title, after.university, after.access_type, test.id);
+  logRequest(req, 'test.update', { title: after.title }, test.id);
+  logFieldEdit(req, 'test.update', { test, before: test, after });
+  if (access_type && access_type !== test.access_type && !mayChangeAccess) {
+    logModRequest(req, 'denied', {
+      test, details: { method: req.method, path: req.originalUrl, error: 'Нет права менять доступ к тесту' },
+    });
+  }
 
   res.json({ message: 'Тест обновлён' });
 });
@@ -599,8 +609,10 @@ router.delete('/:id', authenticateToken, (req, res) => {
   if (!canDeleteTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
+  const before = testSnapshot(test.id);
   db.prepare('DELETE FROM tests WHERE id = ?').run(test.id);
   logRequest(req, 'test.delete', { title: test.title }, test.id);
+  logModRequest(req, 'test.delete', { test, before, details: { questions: before.questions.length } });
   res.json({ message: 'Тест удалён' });
 });
 
@@ -669,6 +681,9 @@ router.post('/:id/questions', authenticateToken, (req, res) => {
     );
   syncTestType(db, test.id);
   logRequest(req, 'question.add', { question_id: Number(result.lastInsertRowid) }, test.id);
+  logModRequest(req, 'question.add', {
+    test, after: question, details: { question_id: Number(result.lastInsertRowid), question: cut(question.text) },
+  });
 
   res.status(201).json({ id: result.lastInsertRowid, question });
 });
@@ -707,6 +722,7 @@ router.put('/:id/questions/:qId', authenticateToken, (req, res) => {
     question_id: q.id,
     answer_changed: correctAnswers !== q.correct_answers || (question.type === 'text' && options !== q.options),
   }, test.id);
+  logQuestionEdit(req, test, q.id, questionContent(q), question);
 
   res.json({ message: 'Вопрос обновлён', question });
 });
@@ -719,13 +735,14 @@ router.delete('/:id/questions/:qId', authenticateToken, (req, res) => {
   if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
-  const del = db.prepare('DELETE FROM questions WHERE id = ? AND test_id = ?').run(
-    req.params.qId,
-    req.params.id
-  );
-  if (del.changes) {
+  const q = db.prepare('SELECT * FROM questions WHERE id = ? AND test_id = ?').get(req.params.qId, test.id);
+  if (q) {
+    db.prepare('DELETE FROM questions WHERE id = ?').run(q.id);
     syncTestType(db, test.id);
-    logRequest(req, 'question.delete', { question_id: Number(req.params.qId) }, test.id);
+    logRequest(req, 'question.delete', { question_id: q.id }, test.id);
+    logModRequest(req, 'question.delete', {
+      test, before: questionContent(q), details: { question_id: q.id, question: cut(q.text), order_num: q.order_num },
+    });
   }
   res.json({ message: 'Вопрос удалён' });
 });

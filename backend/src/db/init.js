@@ -245,6 +245,9 @@ function initDB() {
     );
   `);
 
+  // Rights the admin gave a person: services/permissions.js. Before migrateEventLog(), which reads them.
+  try { db.exec(`ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]'`); } catch {}
+
   migrateEventLog();
 
   // «Задайте вопрос по теме»: chat with the AI about one question, one per user and question.
@@ -299,9 +302,6 @@ function initDB() {
   try { db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_token TEXT'); } catch {}
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_expires DATETIME'); } catch {}
-
-  // Rights the admin gave a person: services/permissions.js
-  try { db.exec(`ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]'`); } catch {}
 
   // Seed admin (email always verified)
   const adminEmail = process.env.ADMIN_EMAIL || 'admin@testpad.com';
@@ -359,6 +359,50 @@ function migrateEventLog() {
 
   migrateAiUsage();
   migrateQuestionTypes();
+  createModLog();
+}
+
+// What moderators did, with full content before and after (services/modLog.js). No foreign keys: entries outlive
+// the person, the test and the question. user_logs.is_staff hides the same work from the journal moderators see.
+function createModLog() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS mod_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      user_name TEXT NOT NULL,
+      action TEXT NOT NULL,
+      test_id INTEGER,
+      test_title TEXT,
+      is_foreign INTEGER NOT NULL DEFAULT 0, -- someone else's test
+      details TEXT NOT NULL DEFAULT '{}',
+      before TEXT,
+      after TEXT,
+      ip TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      restored_at DATETIME
+    );
+    CREATE INDEX IF NOT EXISTS idx_mod_log_created ON mod_log(created_at);
+    CREATE INDEX IF NOT EXISTS idx_mod_log_user ON mod_log(user_id, created_at);
+  `);
+
+  if (db.prepare("SELECT 1 FROM pragma_table_info('user_logs') WHERE name = 'is_staff'").get()) return;
+  // Older events: everything from the admin panel and the edits of people who are or were moderators
+  db.exec(`
+    BEGIN;
+    ALTER TABLE user_logs ADD COLUMN is_staff INTEGER NOT NULL DEFAULT 0;
+    UPDATE user_logs SET is_staff = 1
+    WHERE action LIKE 'admin\\_%' ESCAPE '\\'
+       OR (json_valid(details) AND (json_extract(details, '$.by_admin') OR (
+         (action IN ('test.update', 'test.delete', 'question.add', 'question.edit', 'question.delete', 'append_test')
+           OR json_extract(details, '$.mode') = 'append' OR json_extract(details, '$.stage') = 'append')
+         AND user_id IN (
+           SELECT id FROM users WHERE role != 'admin' AND permissions != '[]'
+           UNION
+           SELECT json_extract(details, '$.target_id') FROM user_logs
+           WHERE action = 'admin_set_permissions' AND json_valid(details) AND json_extract(details, '$.target_id') IS NOT NULL
+         ))));
+    COMMIT;
+  `);
 }
 
 // Each question has its own type (services/questionTypes.js). Before, one type was set for the whole

@@ -162,6 +162,7 @@ router.post('/:id/test', authenticateToken, (req, res) => {
 router.post('/:id/append', authenticateToken, (req, res) => {
   const { status, error } = startTestAppend({
     user: req.user,
+    ip: req.ip,
     compareId: req.params.id,
     testId: Number(req.body.test_id),
   });
