@@ -1,6 +1,7 @@
 const OpenAI = require('openai');
 const { recordUsage } = require('./aiUsage');
 const { allIndexes, cleanAccepted, typeOf } = require('./questionTypes');
+const { cutMarked, findMarkedOptions, stripMarks } = require('./textMarks');
 
 /**
  * Normalize question text for deduplication while preserving Unicode letters (Cyrillic, Kazakh, Latin) and digits.
@@ -92,6 +93,19 @@ const ONLY_TYPE_RULES = {
 - Keep gaps (____) in the text`,
 };
 
+/** The kind of marking for formatting found without the AI, e.g. «bold» or «bg yellow». */
+const markerOf = (attr) => (attr.includes('bold') ? 'bold' : attr.includes('underline') ? 'underline' : 'highlight');
+
+/** The AI sometimes overlooks a mark: take the answers the file shows by formatting alone. */
+function addMarkedByFormatting(text, questions, onlyType) {
+  const withOptions = questions.filter((q) => q.type !== 'text');
+  for (const [q, { answers, attr }] of findMarkedOptions(text, withOptions)) {
+    if (q.has_marked_answer || (answers.length > 1 && onlyType === 'single')) continue;
+    if (answers.length > 1) q.type = 'multiple';
+    Object.assign(q, { has_marked_answer: true, correct_answers: answers, confidence: 90, marker: markerOf(attr) });
+  }
+}
+
 /**
  * PHASE 1 (Luna): extract & structure questions from one document.
  * Returns questions with their type (services/questionTypes.js), any answer explicitly marked in
@@ -100,7 +114,8 @@ const ONLY_TYPE_RULES = {
  */
 async function extractQuestionsPhase1(text, docMode = 'with_answers', meter = null, onlyType = null) {
   const client = getClient();
-  const truncatedText = text.length > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
+  const source = docMode === 'with_answers' ? text : stripMarks(text);
+  const { text: truncatedText, truncated } = cutMarked(source, MAX_TEXT_LENGTH);
 
   const phase1System = `You are an assistant that extracts and structures test questions from educational documents.
 
@@ -116,10 +131,16 @@ ${onlyType ? ONLY_TYPE_RULES[onlyType] : `- One document can mix question types.
 ${
   docMode === 'with_answers'
     ? `
-The document MAY contain marked correct answers (*, +, ✓, bold/underlined text, a letter/number in parentheses, answer key, etc.), OR some/all questions may have NO marked answer.
+The document MAY contain marked correct answers (*, +, ✓, bold/underlined/coloured/highlighted text, a letter/number in parentheses, answer key, etc.), OR some/all questions may have NO marked answer.
 Your ONLY task in this phase is extraction — NEVER guess or infer answers from your own knowledge!
+
+Formatting of the original file is shown with marks: ⟦bold⟧text⟦/⟧, ⟦red⟧text⟦/⟧, ⟦underline, bg yellow⟧text⟦/⟧ (a plain colour is the colour of the letters, "bg" is the background). Text without marks looks like the rest of the document.
+- Check the marks of EVERY question. If one option (or several) is formatted differently from the other options of the same question — bold, underlined, another colour, highlighted, italic, or the only one WITHOUT the formatting the others have — it is the marked correct answer. Do not skip it, even if only a part of the option or only its letter/number is formatted.
+- Formatting of the question itself, headings, or of ALL options equally marks nothing. If two different formattings single out different options, use the one that works as the answer mark in the rest of the document.
+- NEVER copy the marks ⟦…⟧ into "text", "options" or "accepted_answers".
+
 - If a correct answer is EXPLICITLY and CLEARLY marked in the document → set "has_marked_answer": true, "correct_answers": [0-based index...], "confidence": 90–100, and "marker" = how it was marked:
-  "plus" (+ sign), "asterisk" (*), "check" (✓, ✔, v), "bold", "underline", "highlight", "letter" (the right letter/number written after the question, e.g. "Ответ: Б"), "key" (an answer key table/list elsewhere in the document), "written" (the answer itself is written after the question, for type "text"), "other".
+  "plus" (+ sign), "asterisk" (*), "check" (✓, ✔, v), "bold", "underline", "highlight" (background or another colour of the letters), "letter" (the right letter/number written after the question, e.g. "Ответ: Б"), "key" (an answer key table/list elsewhere in the document), "written" (the answer itself is written after the question, for type "text"), "other".
 - For type "text" the answer written in the document goes to "accepted_answers" instead of "correct_answers": the answer without words like "Ответ:", then other variants ONLY if the document itself gives them ("или", "/", in parentheses). Do not include the answer in "text". No answer in the document → "accepted_answers": [].
 - If NO answer is marked in the document, or the marking is ambiguous/unclear → set "has_marked_answer": false, "correct_answers": [], "confidence": 0, "marker": null.
 (All questions with has_marked_answer: false will be solved in a second pass by the answer-finding model.)`
@@ -173,7 +194,10 @@ Return ONLY a valid JSON object:
     throw new Error('No questions found in the document');
   }
 
+  const clean = (value) => (Array.isArray(value) ? value.map(stripMarks) : value);
   const questions = rawQuestions
+    .filter((q) => q && q.text)
+    .map((q) => ({ ...q, text: stripMarks(q.text), options: clean(q.options), accepted_answers: clean(q.accepted_answers) }))
     .filter((q) => q.text && ((onlyType || q.type) === 'text' || (Array.isArray(q.options) && q.options.length >= 2)))
     .map((q) => {
       const hasOptions = Array.isArray(q.options) && q.options.length >= 2;
@@ -210,10 +234,12 @@ Return ONLY a valid JSON object:
     throw new Error('Could not extract any valid questions');
   }
 
+  if (docMode === 'with_answers') addMarkedByFormatting(truncatedText, questions, onlyType);
+
   const usage = createUsageBucket();
   addUsage(usage, phase1Response.usage);
 
-  return { questions, usage, truncated: text.length > MAX_TEXT_LENGTH };
+  return { questions, usage, truncated };
 }
 
 const ANSWER_KIND = { single: 'ONE option', multiple: 'SEVERAL options', text: 'WRITTEN' };
