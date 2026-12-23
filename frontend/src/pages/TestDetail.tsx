@@ -7,7 +7,7 @@ import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
-import { canEditTest, isOwnerOrAdmin } from '../lib/roles';
+import { canDeleteTest, canEditTest } from '../lib/permissions';
 import { usePageTitle } from '../hooks/usePageTitle';
 import StartPanel, { type StartMode } from '../components/StartPanel';
 import ExamThemeSwitch from '../examThemes/ExamThemeSwitch';
@@ -134,7 +134,7 @@ export default function TestDetail() {
   if (!test) return null;
 
   const canEdit = canEditTest(test, user);
-  const canDelete = isOwnerOrAdmin(test, user);
+  const canDelete = canDeleteTest(test, user);
   const canTake = questions.length > 0;
   const hasSprint = questions.length >= 30;
   const hasExam = questions.length >= EXAM_MIN;

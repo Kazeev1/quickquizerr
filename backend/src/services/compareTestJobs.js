@@ -98,7 +98,7 @@ function startTestAppend({ user, compareId, testId }) {
   const test = sourceIndex < 0 ? null : getDB().prepare('SELECT * FROM tests WHERE id = ?').get(testId);
   if (!test) return { status: 404, error: 'Тест не найден' };
   if (!canEditTest(test, user)) {
-    return { status: 403, error: 'Дополнять тест могут только его автор, модератор и администратор' };
+    return { status: 403, error: 'Дополнять тест могут только его автор и модератор' };
   }
   if (isRunning(compareId)) return BUSY;
 

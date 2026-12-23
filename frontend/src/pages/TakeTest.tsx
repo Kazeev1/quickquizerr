@@ -17,7 +17,7 @@ import Modal from '../components/Modal';
 import Toast from '../components/Toast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../contexts/AuthContext';
-import { canEditTest } from '../lib/roles';
+import { canEditTest } from '../lib/permissions';
 import { useExamTheme } from '../examThemes/registry';
 import ExamThemePicker from '../examThemes/ExamThemePicker';
 import '../examThemes/picker.css';

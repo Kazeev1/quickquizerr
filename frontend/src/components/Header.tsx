@@ -4,7 +4,7 @@ import { LogOut, Plus, Sun, Moon, Menu, X, ChevronDown, Code2 } from 'lucide-rea
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { authUrl, nextPath } from '../lib/returnTo';
-import { isStaff } from '../lib/roles';
+import { isStaff } from '../lib/permissions';
 import Logo from './Logo';
 import ExperimentalSwitch from './ExperimentalSwitch';
 import CompareMark from './CompareMark';

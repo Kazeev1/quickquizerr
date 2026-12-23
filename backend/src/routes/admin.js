@@ -1,22 +1,23 @@
 const express = require('express');
 const { getDB } = require('../db/init');
-const { authenticateToken, requireAdmin, requireModerator } = require('../middleware/auth');
+const { authenticateToken, requireAdmin, requirePermission } = require('../middleware/auth');
 const { overview, listEvents, parseTz } = require('../services/adminStats');
 const { logRequest } = require('../services/eventLog');
 const { countedAttempt } = require('../services/countedAttempts');
 const { listUniversities, addUniversity, removeUniversity } = require('../services/universities');
-const { canEditTest } = require('../services/testAccess');
+const { can, isAdmin, cleanPermissions, readPermissions } = require('../services/permissions');
+const { canBlockTest, canDeleteTest } = require('../services/testAccess');
 
 const router = express.Router();
-router.use(authenticateToken, requireModerator);
+// Every route names the right it needs; the admin has them all.
+router.use(authenticateToken);
 
 // GET /api/admin/tests
-router.get('/tests', (req, res) => {
+router.get('/tests', requirePermission('tests.block', 'tests.edit', 'tests.delete', 'tests.private'), (req, res) => {
   const { page = 1, limit = 20, search } = req.query;
   const db = getDB();
 
-  // Moderators don't get tests «По ссылке»: see services/testAccess.js
-  let where = req.user.role === 'admin' ? 'WHERE 1=1' : `WHERE t.access_type = 'public'`;
+  let where = can(req.user, 'tests.private') ? 'WHERE 1=1' : `WHERE t.access_type = 'public'`;
   const params = [];
   if (search) {
     where += ' AND (INSTR(FOLD(t.title), FOLD(?)) > 0 OR INSTR(FOLD(t.university), FOLD(?)) > 0)';
@@ -40,36 +41,38 @@ router.get('/tests', (req, res) => {
 });
 
 // PUT /api/admin/tests/:id/block
-router.put('/tests/:id/block', (req, res) => {
+router.put('/tests/:id/block', requirePermission('tests.block'), (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
-  if (!test || !canEditTest(test, req.user)) return res.status(404).json({ error: 'Тест не найден' });
+  if (!test || !canBlockTest(test, req.user)) return res.status(404).json({ error: 'Тест не найден' });
 
   db.prepare('UPDATE tests SET is_blocked = ? WHERE id = ?').run(test.is_blocked ? 0 : 1, test.id);
   logRequest(req, 'admin_block_test', { title: test.title, blocked: !test.is_blocked }, test.id);
   res.json({ is_blocked: !test.is_blocked });
 });
 
-// Everything below is for the admin only.
-router.use(requireAdmin);
-
 // GET /api/admin/overview?days=30&tz=300 — numbers for «Обзор» (tz: minutes to add to UTC)
-router.get('/overview', (req, res) => {
+router.get('/overview', requirePermission('overview'), (req, res) => {
   const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
-  res.json(overview(getDB(), { days, tz: parseTz(req.query.tz) }));
+  const data = overview(getDB(), { days, tz: parseTz(req.query.tz) });
+  if (!can(req.user, 'ai')) data.ai_cost = null;
+  res.json(data);
 });
 
 // GET /api/admin/events — event journal with filters and pagination (see services/adminStats.js)
-router.get('/events', (req, res) => {
+router.get('/events', requirePermission('events'), (req, res) => {
   res.json(listEvents(getDB(), req.query, parseTz(req.query.tz)));
 });
 
+// Moderators (and themselves) are out of each other's reach
+const isProtected = (target, actor) => !isAdmin(actor) && readPermissions(target.permissions).length > 0;
+
 // GET /api/admin/users?search=&role=moderator
-router.get('/users', (req, res) => {
+router.get('/users', requirePermission('users.view'), (req, res) => {
   const { page = 1, limit = 20, search, role } = req.query;
   const db = getDB();
 
-  let where = role === 'moderator' ? `WHERE role = 'moderator'` : `WHERE role != 'admin'`;
+  let where = role === 'moderator' ? `WHERE role != 'admin' AND permissions != '[]'` : `WHERE role != 'admin'`;
   const params = [];
   if (search) {
     where += ' AND (INSTR(FOLD(email), FOLD(?)) > 0 OR INSTR(FOLD(username), FOLD(?)) > 0)';
@@ -80,7 +83,7 @@ router.get('/users', (req, res) => {
   const offset = (parseInt(page) - 1) * parseInt(limit);
   const users = db
     .prepare(
-      `SELECT id, email, username, role, is_blocked, email_verified, created_at, last_seen_at,
+      `SELECT id, email, username, role, permissions, is_blocked, email_verified, created_at, last_seen_at,
          (SELECT COUNT(*) FROM test_results r WHERE r.user_id = users.id AND ${countedAttempt('r')}) AS attempts,
          (SELECT ROUND(AVG(CASE WHEN r.total > 0 THEN r.score * 100.0 / r.total END)) FROM test_results r WHERE r.user_id = users.id AND ${countedAttempt('r')}) AS avg_pct,
          (SELECT COUNT(*) FROM tests t WHERE t.author_id = users.id) AS tests_created,
@@ -90,15 +93,16 @@ router.get('/users', (req, res) => {
     )
     .all(...params, parseInt(limit), offset);
 
-  res.json({ users, total });
+  res.json({ users: users.map((u) => ({ ...u, permissions: readPermissions(u.permissions) })), total });
 });
 
 // PUT /api/admin/users/:id/block
-router.put('/users/:id/block', (req, res) => {
+router.put('/users/:id/block', requirePermission('users.block'), (req, res) => {
   const db = getDB();
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
   if (!user) return res.status(404).json({ error: 'Пользователь не найден' });
-  if (user.role === 'admin') return res.status(403).json({ error: 'Нельзя заблокировать администратора' });
+  if (isAdmin(user)) return res.status(403).json({ error: 'Нельзя заблокировать администратора' });
+  if (isProtected(user, req.user)) return res.status(403).json({ error: 'Модератора может заблокировать только администратор' });
 
   db.prepare('UPDATE users SET is_blocked = ? WHERE id = ?').run(user.is_blocked ? 0 : 1, user.id);
   logRequest(req, 'admin_block_user', { target_id: user.id, target_name: user.username, blocked: !user.is_blocked });
@@ -106,31 +110,32 @@ router.put('/users/:id/block', (req, res) => {
   res.json({ is_blocked: !user.is_blocked });
 });
 
-// PUT /api/admin/users/:id/role { role: 'moderator' | 'user' }. The admin role can't be given or taken here.
-router.put('/users/:id/role', (req, res) => {
-  const role = req.body?.role;
-  if (!['user', 'moderator'].includes(role)) return res.status(400).json({ error: 'Неизвестная роль' });
-
+// PUT /api/admin/users/:id/permissions { permissions: ['tests.edit', …] }: the full new list, [] takes everything away
+router.put('/users/:id/permissions', requireAdmin, (req, res) => {
+  if (!Array.isArray(req.body?.permissions)) return res.status(400).json({ error: 'Не указан список прав' });
   const db = getDB();
-  const user = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(req.params.id);
+  const user = db.prepare('SELECT id, username, role, permissions FROM users WHERE id = ?').get(req.params.id);
   if (!user) return res.status(404).json({ error: 'Пользователь не найден' });
-  if (user.role === 'admin') return res.status(403).json({ error: 'Нельзя изменить роль администратора' });
+  if (isAdmin(user)) return res.status(403).json({ error: 'У администратора уже есть все права' });
 
-  if (user.role !== role) {
-    db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, user.id);
-    logRequest(req, role === 'moderator' ? 'admin_add_moderator' : 'admin_remove_moderator', {
-      target_id: user.id, target_name: user.username,
-    });
+  const before = readPermissions(user.permissions);
+  const permissions = cleanPermissions(req.body.permissions);
+  const granted = permissions.filter((p) => !before.includes(p));
+  const revoked = before.filter((p) => !permissions.includes(p));
+  if (granted.length || revoked.length) {
+    db.prepare('UPDATE users SET permissions = ? WHERE id = ?').run(JSON.stringify(permissions), user.id);
+    logRequest(req, 'admin_set_permissions', { target_id: user.id, target_name: user.username, granted, revoked });
   }
-  res.json({ role });
+  res.json({ permissions });
 });
 
 // DELETE /api/admin/users/:id
-router.delete('/users/:id', (req, res) => {
+router.delete('/users/:id', requirePermission('users.delete'), (req, res) => {
   const db = getDB();
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
   if (!user) return res.status(404).json({ error: 'Пользователь не найден' });
-  if (user.role === 'admin') return res.status(403).json({ error: 'Нельзя удалить администратора' });
+  if (isAdmin(user)) return res.status(403).json({ error: 'Нельзя удалить администратора' });
+  if (isProtected(user, req.user)) return res.status(403).json({ error: 'Модератора может удалить только администратор' });
 
   db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
   logRequest(req, 'admin_delete_user', { target_id: user.id, target_name: user.username, target_email: user.email });
@@ -139,17 +144,17 @@ router.delete('/users/:id', (req, res) => {
 });
 
 // DELETE /api/admin/tests/:id
-router.delete('/tests/:id', (req, res) => {
+router.delete('/tests/:id', requirePermission('tests.delete'), (req, res) => {
   const db = getDB();
-  const test = db.prepare('SELECT id, title FROM tests WHERE id = ?').get(req.params.id);
-  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+  const test = db.prepare('SELECT id, title, author_id, access_type FROM tests WHERE id = ?').get(req.params.id);
+  if (!test || !canDeleteTest(test, req.user)) return res.status(404).json({ error: 'Тест не найден' });
   db.prepare('DELETE FROM tests WHERE id = ?').run(test.id);
   logRequest(req, 'admin_delete_test', { title: test.title }, test.id);
   res.json({ message: 'Тест удалён' });
 });
 
 // GET /api/admin/ai-logs
-router.get('/ai-logs', (req, res) => {
+router.get('/ai-logs', requirePermission('ai'), (req, res) => {
   const { page = 1, limit = 30 } = req.query;
   const db = getDB();
   const total = db.prepare('SELECT COUNT(*) as cnt FROM ai_logs').get().cnt;
@@ -168,14 +173,14 @@ router.get('/ai-logs', (req, res) => {
 });
 
 // GET /api/admin/patch-notes
-router.get('/patch-notes', (req, res) => {
+router.get('/patch-notes', requirePermission('patch_notes'), (req, res) => {
   const db = getDB();
   const notes = db.prepare('SELECT * FROM patch_notes ORDER BY published_at DESC').all();
   res.json({ notes });
 });
 
 // POST /api/admin/patch-notes
-router.post('/patch-notes', (req, res) => {
+router.post('/patch-notes', requirePermission('patch_notes'), (req, res) => {
   const { title, body, is_visible } = req.body;
   if (!title?.trim() || !body?.trim()) {
     return res.status(400).json({ error: 'Заголовок и текст обязательны' });
@@ -190,7 +195,7 @@ router.post('/patch-notes', (req, res) => {
 });
 
 // PUT /api/admin/patch-notes/:id
-router.put('/patch-notes/:id', (req, res) => {
+router.put('/patch-notes/:id', requirePermission('patch_notes'), (req, res) => {
   const { title, body, is_visible } = req.body;
   const db = getDB();
 
@@ -208,19 +213,19 @@ router.put('/patch-notes/:id', (req, res) => {
 });
 
 // DELETE /api/admin/patch-notes/:id
-router.delete('/patch-notes/:id', (req, res) => {
+router.delete('/patch-notes/:id', requirePermission('patch_notes'), (req, res) => {
   const db = getDB();
   db.prepare('DELETE FROM patch_notes WHERE id = ?').run(req.params.id);
   res.json({ message: 'Запись удалена' });
 });
 
 // GET /api/admin/universities — default universities (see services/universities.js)
-router.get('/universities', (req, res) => {
+router.get('/universities', requirePermission('universities'), (req, res) => {
   res.json({ universities: listUniversities() });
 });
 
 // POST /api/admin/universities
-router.post('/universities', (req, res) => {
+router.post('/universities', requirePermission('universities'), (req, res) => {
   const { university, error, status } = addUniversity(req.body.name);
   if (error) return res.status(status).json({ error });
   logRequest(req, 'admin_add_university', { name: university.name });
@@ -228,7 +233,7 @@ router.post('/universities', (req, res) => {
 });
 
 // DELETE /api/admin/universities/:id
-router.delete('/universities/:id', (req, res) => {
+router.delete('/universities/:id', requirePermission('universities'), (req, res) => {
   const removed = removeUniversity(req.params.id);
   if (!removed) return res.status(404).json({ error: 'Университет не найден' });
   logRequest(req, 'admin_delete_university', { name: removed.name });
@@ -236,7 +241,7 @@ router.delete('/universities/:id', (req, res) => {
 });
 
 // GET /api/admin/pending
-router.get('/pending', (req, res) => {
+router.get('/pending', requireAdmin, (req, res) => {
   const db = getDB();
   const pending = db
     .prepare(

@@ -1,8 +1,12 @@
+import type { Permission } from '../lib/permissions';
+
 export interface User {
   id: number;
   email: string;
   username: string;
-  role: 'user' | 'moderator' | 'admin';
+  role: 'user' | 'admin';
+  /** What the admin allowed (lib/permissions.ts). Missing in a session saved before rights existed. */
+  permissions?: Permission[];
   email_verified: boolean;
   hide_from_feed?: boolean;
 }

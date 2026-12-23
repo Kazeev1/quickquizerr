@@ -1,6 +1,9 @@
 // How a folder looks to a viewer, and the folders shown in the catalog.
 
-const isAdmin = (user) => !!user && user.role === 'admin';
+const { can, isAdmin } = require('./permissions');
+
+/** Someone else's folder: any for the admin, a public one for a person with the right. */
+const canRenameFolder = (folder, user) => isAdmin(user) || (!!folder.is_public && can(user, 'folders'));
 
 // Which of the folder's tests a viewer sees: the owner all of them; anyone else only
 // public tests (and their own), so a public folder never reveals a private test.
@@ -31,7 +34,7 @@ function folderView(db, folder, viewer) {
     created_at: folder.created_at,
     is_public: !!folder.is_public,
     is_own: isOwn,
-    can_rename: isOwn || isAdmin(viewer),
+    can_rename: isOwn || canRenameFolder(folder, viewer),
     owner_name: folder.owner_name ?? null,
     test_count: cnt,
     // Its place in the catalog when sorted by date: the newest test the viewer sees in it.
@@ -67,4 +70,4 @@ function hiddenFolders(db, user) {
   return rows.map((f) => folderView(db, f, user));
 }
 
-module.exports = { isAdmin, visibleItemsSql, folderView, catalogFolders, hiddenFolders };
+module.exports = { canRenameFolder, visibleItemsSql, folderView, catalogFolders, hiddenFolders };

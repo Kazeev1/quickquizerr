@@ -12,7 +12,8 @@ const { invalidate: invalidateFeed } = require('../services/finishFeed');
 const { MAX_ANSWER_CHARS, cleanQuestion, syncTestType } = require('../services/questionTypes');
 const { checkAnswers, forgetChecks } = require('../services/answerCheck');
 const { costUsd, MODEL_LUNA, MODEL_SOL } = require('../services/aiUsage');
-const { isOwnerOrAdmin, canEditTest } = require('../services/testAccess');
+const { can } = require('../services/permissions');
+const { canEditTest, canDeleteTest, canChangeAccess } = require('../services/testAccess');
 
 const router = express.Router();
 
@@ -428,7 +429,7 @@ router.post(
     // Check access before accepting up to 100 MB of files
     const test = getDB().prepare('SELECT id, author_id, access_type FROM tests WHERE id = ?').get(req.params.id);
     if (!test) return res.status(404).json({ error: 'Тест не найден' });
-    if (!canEditTest(test, req.user)) return res.status(403).json({ error: 'Дополнять тест могут только его автор, модератор и администратор' });
+    if (!canEditTest(test, req.user)) return res.status(403).json({ error: 'Дополнять тест могут только его автор и модератор' });
     req.targetTest = test;
     next();
   },
@@ -582,8 +583,7 @@ router.put('/:id', authenticateToken, (req, res) => {
   ).run(
     title || test.title,
     university !== undefined ? String(university || '').trim() : test.university,
-    // A moderator does not decide who sees someone else's test
-    (isOwnerOrAdmin(test, req.user) && access_type) || test.access_type,
+    (canChangeAccess(test, req.user) && access_type) || test.access_type,
     test.id
   );
   logRequest(req, 'test.update', { title: title || test.title }, test.id);
@@ -596,7 +596,7 @@ router.delete('/:id', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (!isOwnerOrAdmin(test, req.user)) {
+  if (!canDeleteTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
   db.prepare('DELETE FROM tests WHERE id = ?').run(test.id);
@@ -735,7 +735,7 @@ router.get('/:id/token-usage', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (!isOwnerOrAdmin(test, req.user)) {
+  if (test.author_id !== req.user.id && !can(req.user, 'ai')) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 

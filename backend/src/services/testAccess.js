@@ -1,16 +1,21 @@
+const { isAdmin, can } = require('./permissions');
+
 /**
- * Who may do what with someone else's test.
- *
- * A moderator works only with public tests: a test «По ссылке» belongs to its author.
- * Deleting is left to the author and the admin, because it also deletes everyone's results.
+ * Who may do what with a test. The author and the admin may do everything. Others need the right
+ * from the admin (services/permissions.js), and for a test «По ссылке» also 'tests.private'.
+ * `test` needs author_id and access_type.
  */
 
-const PUBLIC = 'public';
+const isOwnerOrAdmin = (test, user) => test.author_id === user.id || isAdmin(user);
 
-const isOwnerOrAdmin = (test, user) => test.author_id === user.id || user.role === 'admin';
+const allowed = (test, user, key) => can(user, key) && (test.access_type === 'public' || can(user, 'tests.private'));
 
-/** `test` needs author_id and access_type. */
-const canEditTest = (test, user) =>
-  isOwnerOrAdmin(test, user) || (user.role === 'moderator' && test.access_type === PUBLIC);
+const canEditTest = (test, user) => isOwnerOrAdmin(test, user) || allowed(test, user, 'tests.edit');
+const canDeleteTest = (test, user) => isOwnerOrAdmin(test, user) || allowed(test, user, 'tests.delete');
+/** Blocking is not for authors: they would lift a block from their own test. */
+const canBlockTest = (test, user) => allowed(test, user, 'tests.block');
+/** Public or «По ссылке» */
+const canChangeAccess = (test, user) =>
+  isOwnerOrAdmin(test, user) || (can(user, 'tests.edit') && can(user, 'tests.private'));
 
-module.exports = { isOwnerOrAdmin, canEditTest };
+module.exports = { isOwnerOrAdmin, canEditTest, canDeleteTest, canBlockTest, canChangeAccess };

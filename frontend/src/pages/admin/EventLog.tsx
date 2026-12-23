@@ -5,6 +5,7 @@ import {
   CircleSlash, User, BookOpen, CalendarDays,
 } from 'lucide-react';
 import api from '../../api/client';
+import { permissionName } from '../../lib/permissions';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import {
   GROUPS, MODE_LABELS, TZ, actionMeta, fmtDuration, fmtNum, fullTime, plural, relTime,
@@ -268,7 +269,7 @@ const DETAIL_LABELS: Record<string, string> = {
   question: 'Вопрос', user_question: 'Вопрос пользователя', question_id: 'ID вопроса', folder_id: 'ID папки',
   name: 'Название', task: 'Задача', passed: 'Пройдено проверок', reason: 'Причина', email: 'Email',
   kind: 'Тип', target_id: 'ID пользователя', target_name: 'Пользователь', target_email: 'Email', blocked: 'Заблокирован',
-  answer_changed: 'Изменён ответ', test_id: 'ID теста', test_title: 'Тест',
+  granted: 'Выданы права', revoked: 'Сняты права', answer_changed: 'Изменён ответ', test_id: 'ID теста', test_title: 'Тест',
 };
 
 const REASONS: Record<string, string> = { user_not_found: 'нет такого email', wrong_password: 'неверный пароль' };
@@ -279,6 +280,7 @@ function detailValue(k: string, v: any): string {
   if (k === 'time_spent') return fmtDuration(Number(v) || 0);
   if (k === 'pct') return `${v}%`;
   if (k === 'reason') return REASONS[v] || String(v);
+  if ((k === 'granted' || k === 'revoked') && Array.isArray(v)) return v.map(permissionName).join(', ') || 'нет';
   if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
   if (v && typeof v === 'object') return JSON.stringify(v);
   return String(v);

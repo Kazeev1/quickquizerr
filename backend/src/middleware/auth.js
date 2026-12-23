@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { getDB } = require('../db/init');
 const { touchActivity } = require('../services/eventLog');
+const { canAny, readPermissions } = require('../services/permissions');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'change-this-secret-in-production';
 
@@ -16,14 +17,14 @@ function authenticateToken(req, res, next) {
     const decoded = jwt.verify(token, JWT_SECRET);
     const db = getDB();
     const user = db
-      .prepare('SELECT id, email, username, role, is_blocked, email_verified, hide_from_feed FROM users WHERE id = ?')
+      .prepare('SELECT id, email, username, role, permissions, is_blocked, email_verified, hide_from_feed FROM users WHERE id = ?')
       .get(decoded.userId);
 
     if (!user || user.is_blocked) {
       return res.status(401).json({ error: 'Пользователь не найден или заблокирован' });
     }
 
-    req.user = user;
+    req.user = { ...user, permissions: readPermissions(user.permissions) };
     touchActivity(user.id);
     next();
   } catch {
@@ -41,12 +42,12 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-/** The part of the admin panel open to moderators. The admin passes too. */
-function requireModerator(req, res, next) {
-  if (!req.user || !['admin', 'moderator'].includes(req.user.role)) {
-    return res.status(403).json({ error: 'Требуются права модератора' });
-  }
-  next();
+/** For routes the admin may open to others: one of these rights is enough (services/permissions.js). */
+function requirePermission(...keys) {
+  return (req, res, next) => {
+    if (!canAny(req.user, keys)) return res.status(403).json({ error: 'У вас нет прав на это действие' });
+    next();
+  };
 }
 
 function requireEmailVerified(req, res, next) {
@@ -70,9 +71,9 @@ function optionalAuth(req, res, next) {
     const decoded = jwt.verify(token, JWT_SECRET);
     const db = getDB();
     const user = db
-      .prepare('SELECT id, email, username, role, is_blocked, email_verified, hide_from_feed FROM users WHERE id = ?')
+      .prepare('SELECT id, email, username, role, permissions, is_blocked, email_verified, hide_from_feed FROM users WHERE id = ?')
       .get(decoded.userId);
-    req.user = user && !user.is_blocked ? user : null;
+    req.user = user && !user.is_blocked ? { ...user, permissions: readPermissions(user.permissions) } : null;
     if (req.user) touchActivity(req.user.id);
   } catch {
     req.user = null;
@@ -80,4 +81,4 @@ function optionalAuth(req, res, next) {
   next();
 }
 
-module.exports = { authenticateToken, requireAdmin, requireModerator, requireEmailVerified, optionalAuth, JWT_SECRET };
+module.exports = { authenticateToken, requireAdmin, requirePermission, requireEmailVerified, optionalAuth, JWT_SECRET };

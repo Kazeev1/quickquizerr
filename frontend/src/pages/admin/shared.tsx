@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Play, RotateCw, CheckCircle2, LogIn, UserPlus, ShieldAlert, MailCheck, Upload, FilePlus2, FileX2,
   Sparkles, MessageCircleQuestion, Languages, AlertTriangle, Star, StarOff, Folder, FolderOpen,
-  Code2, Shield, ShieldCheck, ShieldOff, Download, Pencil, Trash2, GitCompare, Plus, type LucideIcon,
+  Code2, Shield, ShieldCheck, Download, Pencil, Trash2, GitCompare, Plus, type LucideIcon,
 } from 'lucide-react';
 
 /* ── Formatting ─────────────────────────────────────────── */
@@ -143,8 +143,7 @@ export const ACTIONS: Record<string, ActionMeta> = {
   'practice.complete':   { label: 'Решил задачу', group: 'personal', Icon: Code2, tone: 'success' },
   admin_block_user:      { label: 'Блокировка пользователя', group: 'admin', Icon: Shield, tone: 'danger' },
   admin_delete_user:     { label: 'Удаление пользователя', group: 'admin', Icon: Shield, tone: 'danger' },
-  admin_add_moderator:   { label: 'Назначил модератора', group: 'admin', Icon: ShieldCheck, tone: 'success' },
-  admin_remove_moderator: { label: 'Снял модератора', group: 'admin', Icon: ShieldOff, tone: 'danger' },
+  admin_set_permissions: { label: 'Изменил права', group: 'admin', Icon: ShieldCheck },
   admin_block_test:      { label: 'Блокировка теста', group: 'admin', Icon: Shield, tone: 'danger' },
   admin_add_university:  { label: 'Добавил университет', group: 'admin', Icon: Plus },
   admin_delete_university: { label: 'Удалил университет', group: 'admin', Icon: Trash2, tone: 'danger' },
