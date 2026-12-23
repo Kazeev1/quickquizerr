@@ -1,10 +1,62 @@
 const express = require('express');
 const { getDB } = require('../db/init');
 const { authenticateToken } = require('../middleware/auth');
+const { countedAttempt } = require('../services/countedAttempts');
 
 const router = express.Router();
 
 const MAX_ATTEMPTS = 2000;
+
+const HARD_HISTORY = 500;
+const HARD_LIMIT = 6;
+
+/**
+ * Questions the user got wrong the last time, longest run of mistakes first.
+ * Built from saved attempts, not question_stats: that table also holds answers from
+ * «Работа над ошибками», which must not affect the statistics.
+ */
+function findHardQuestions(db, userId) {
+  const rows = db
+    .prepare(
+      `SELECT r.answers FROM test_results r
+       WHERE r.user_id = ? AND ${countedAttempt('r')}
+       ORDER BY r.created_at DESC, r.id DESC LIMIT ?`
+    )
+    .all(userId, HARD_HISTORY);
+
+  const byQuestion = new Map();
+  for (const row of rows) {
+    let answers;
+    try { answers = JSON.parse(row.answers); } catch { continue; }
+    if (!Array.isArray(answers)) continue;
+    for (const a of answers) {
+      // Skipped questions are neither an answer nor a mistake
+      if (!a || !(a.selected?.length || a.text)) continue;
+      const s = byQuestion.get(a.question_id) || { wrong_streak: 0, total_answers: 0, open: true };
+      s.total_answers += 1;
+      // Newest first: the run of mistakes ends at the latest correct answer
+      if (a.correct) s.open = false;
+      else if (s.open) s.wrong_streak += 1;
+      byQuestion.set(a.question_id, s);
+    }
+  }
+
+  const findQuestion = db.prepare(
+    `SELECT q.id AS question_id, q.test_id, t.title AS test_title, q.text
+     FROM questions q JOIN tests t ON t.id = q.test_id AND t.is_blocked = 0
+     WHERE q.id = ?`
+  );
+  const hard = [];
+  const ranked = [...byQuestion]
+    .filter(([, s]) => s.wrong_streak > 0)
+    .sort(([, a], [, b]) => b.wrong_streak - a.wrong_streak || b.total_answers - a.total_answers);
+  for (const [id, s] of ranked) {
+    const q = findQuestion.get(id); // gone if the question or test was deleted
+    if (q) hard.push({ ...q, total_answers: s.total_answers, wrong_streak: s.wrong_streak });
+    if (hard.length >= HARD_LIMIT) break;
+  }
+  return hard;
+}
 
 // GET /api/progress — the signed-in user's attempt history plus the questions they miss most.
 // Aggregation by day/week happens on the client, so days follow the user's own time zone.
@@ -17,7 +69,7 @@ router.get('/', authenticateToken, (req, res) => {
               t.title AS test_title, t.is_blocked AS test_blocked
        FROM test_results r
        LEFT JOIN tests t ON t.id = r.test_id
-       WHERE r.user_id = ?
+       WHERE r.user_id = ? AND ${countedAttempt('r')}
        ORDER BY r.created_at DESC, r.id DESC
        LIMIT ?`
     )
@@ -35,28 +87,7 @@ router.get('/', authenticateToken, (req, res) => {
       created_at: a.created_at ? `${String(a.created_at).replace(' ', 'T')}Z` : null,
     }));
 
-  // Questions answered at least twice, ranked by error rate. question_stats keeps only streaks,
-  // so the error rate is estimated from total answers and the current streaks.
-  const hardQuestions = db
-    .prepare(
-      `SELECT qs.question_id, qs.total_answers, qs.wrong_streak, qs.correct_streak, qs.last_correct,
-              q.text, q.test_id, t.title AS test_title
-       FROM question_stats qs
-       JOIN questions q ON q.id = qs.question_id
-       JOIN tests t ON t.id = q.test_id AND t.is_blocked = 0
-       WHERE qs.user_id = ? AND qs.last_correct = 0 AND qs.total_answers >= 1
-       ORDER BY qs.wrong_streak DESC, qs.total_answers DESC
-       LIMIT 6`
-    )
-    .all(req.user.id)
-    .map((q) => ({
-      question_id: q.question_id,
-      test_id: q.test_id,
-      test_title: q.test_title,
-      text: q.text,
-      total_answers: q.total_answers,
-      wrong_streak: q.wrong_streak,
-    }));
+  const hardQuestions = findHardQuestions(db, req.user.id);
 
   res.json({ attempts, hard_questions: hardQuestions, truncated: attempts.length >= MAX_ATTEMPTS });
 });

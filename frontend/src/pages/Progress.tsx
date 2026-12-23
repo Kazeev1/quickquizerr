@@ -2,13 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, Clock, Flame,
-  ListChecks, Target, Trophy, TrendingUp, Zap, GraduationCap, BookOpen, RotateCcw,
+  ListChecks, Target, Trophy, TrendingUp, Zap, GraduationCap, BookOpen,
   Filter, Search, Check, X, ChevronDown, ArrowUpDown,
 } from 'lucide-react';
 import api from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
 
-type Mode = 'normal' | 'sprint' | 'exam' | 'mistakes';
+type Mode = 'normal' | 'sprint' | 'exam';
 
 interface Attempt {
   id: number;
@@ -48,7 +48,6 @@ const MODES: { key: Mode; label: string; Icon: typeof BookOpen; hint: string }[]
   { key: 'normal', label: 'Полный тест', Icon: BookOpen, hint: 'все вопросы с разбором' },
   { key: 'sprint', label: 'Быстрый тест', Icon: Zap, hint: 'короткие подходы' },
   { key: 'exam', label: 'Экзамен', Icon: GraduationCap, hint: 'без подсказок' },
-  { key: 'mistakes', label: 'Работа над ошибками', Icon: RotateCcw, hint: 'повтор неверных' },
 ];
 
 const DAY = 86400000;

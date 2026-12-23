@@ -16,22 +16,16 @@ import type { TestProgressSummary } from '../types';
 import { testTypeLabel } from '../lib/questionTypes';
 import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
 import { fetchMistakes, mistakesUrl, MISTAKES_LIMIT } from '../lib/mistakes';
-
-interface QuestionStat {
-  correct_streak: number;
-  wrong_streak: number;
-  total_answers: number;
-  last_correct: number | null;
-}
+import { type QuestionStat, isLearned, isNew } from '../lib/questionWeight';
 
 /** How well a question is known; the list goes from the ones to repeat to the learned ones. */
 type Known = 'mistake' | 'new' | 'answered' | 'learned';
 const KNOWN_ORDER: Known[] = ['mistake', 'new', 'answered', 'learned'];
 
 function knownState(stat: QuestionStat | undefined): Known {
-  if (!stat || stat.total_answers === 0) return 'new';
+  if (!stat || isNew(stat)) return 'new';
   if (stat.last_correct === 0) return 'mistake';
-  return stat.correct_streak >= 3 ? 'learned' : 'answered';
+  return isLearned(stat) ? 'learned' : 'answered';
 }
 
 const KNOWN_LABEL: Record<Known, { text: string; cls: string } | null> = {
@@ -155,7 +149,7 @@ export default function TestDetail() {
       title: 'Быстрый тест',
       name: 'Быстрый',
       note: countOf(30),
-      desc: hasStats ? '30 вопросов, чаще попадаются те, где вы ошибались.' : '30 случайных вопросов.',
+      desc: hasStats ? '30 вопросов: сначала новые, потом чаще те, где вы ошибались.' : '30 случайных вопросов.',
       cta: 'Начать быстрый тест',
       icon: <Zap size={15} />,
     }] : []),

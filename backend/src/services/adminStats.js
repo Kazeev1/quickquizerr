@@ -4,9 +4,11 @@
  * All timestamps in the DB are UTC ('YYYY-MM-DD HH:MM:SS'). The admin's browser sends its UTC offset
  * (tz, minutes to add to UTC), so days are the admin's local days.
  * Admin accounts are left out of user statistics.
+ * «Работа над ошибками» is left out of every count of attempts (countedAttempts.js), but stays in the journal.
  */
 
 const { costStats } = require('./aiUsage');
+const { countedAttempt, countedEvent } = require('./countedAttempts');
 
 // Event types grouped for the journal filter
 const EVENT_GROUPS = {
@@ -146,7 +148,7 @@ function overview(db, { days, tz, now = Date.now() }) {
   const attempts = perDay(
     `SELECT date(created_at, ?) AS day, COUNT(*) AS n,
             AVG(CASE WHEN total > 0 THEN score * 100.0 / total END) AS pct
-     FROM test_results WHERE created_at >= ? GROUP BY day`,
+     FROM test_results WHERE created_at >= ? AND ${countedAttempt()} GROUP BY day`,
     [mod, H]
   );
   const allAi = [...AI_ACTIONS.explain, ...AI_ACTIONS.ask, ...AI_ACTIONS.translate];
@@ -157,7 +159,7 @@ function overview(db, { days, tz, now = Date.now() }) {
   );
   const starts = perDay(
     `SELECT date(created_at, ?) AS day, COUNT(*) AS n FROM user_logs
-     WHERE created_at >= ? AND action = 'test.start' GROUP BY day`,
+     WHERE created_at >= ? AND action = 'test.start' AND ${countedEvent()} GROUP BY day`,
     [mod, H]
   );
 
@@ -206,16 +208,16 @@ function overview(db, { days, tz, now = Date.now() }) {
             AVG(CASE WHEN created_at >= ? AND total > 0 THEN score * 100.0 / total END) AS avg_period,
             AVG(CASE WHEN created_at >= ? AND created_at < ? AND total > 0 THEN score * 100.0 / total END) AS avg_prev,
             SUM(CASE WHEN created_at >= ? THEN time_spent ELSE 0 END) AS time_period
-     FROM test_results`,
+     FROM test_results WHERE ${countedAttempt()}`,
     P, PP, P, P, PP, P, P
   );
   const startCounts = one(
     `SELECT SUM(created_at >= ?) AS period, SUM(created_at >= ? AND created_at < ?) AS prev
-     FROM user_logs WHERE action = 'test.start' AND created_at >= ?`,
+     FROM user_logs WHERE action = 'test.start' AND created_at >= ? AND ${countedEvent()}`,
     P, PP, P, PP
   );
   const finishPeriod = one(
-    `SELECT COUNT(*) AS n FROM user_logs WHERE action = 'test.finish' AND created_at >= ?`, P
+    `SELECT COUNT(*) AS n FROM user_logs WHERE action = 'test.finish' AND created_at >= ? AND ${countedEvent()}`, P
   ).n;
 
   // ---- Popular tests ---------------------------------------------------------------
@@ -224,10 +226,10 @@ function overview(db, { days, tz, now = Date.now() }) {
       `SELECT r.test_id, t.title, t.university, t.is_blocked,
               COUNT(*) AS attempts, COUNT(DISTINCT r.user_id) AS users,
               ROUND(AVG(CASE WHEN r.total > 0 THEN r.score * 100.0 / r.total END)) AS avg_pct,
-              (SELECT COUNT(*) FROM user_logs l WHERE l.test_id = r.test_id AND l.action = 'test.start' AND l.created_at >= ?) AS starts,
+              (SELECT COUNT(*) FROM user_logs l WHERE l.test_id = r.test_id AND l.action = 'test.start' AND l.created_at >= ? AND ${countedEvent('l')}) AS starts,
               MAX(r.created_at) AS last_at
        FROM test_results r JOIN tests t ON t.id = r.test_id
-       WHERE r.created_at >= ?
+       WHERE r.created_at >= ? AND ${countedAttempt('r')}
        GROUP BY r.test_id
        ORDER BY attempts DESC, users DESC
        LIMIT 10`
@@ -238,7 +240,7 @@ function overview(db, { days, tz, now = Date.now() }) {
     .prepare(
       `SELECT mode, COUNT(*) AS attempts,
               ROUND(AVG(CASE WHEN total > 0 THEN score * 100.0 / total END)) AS avg_pct
-       FROM test_results WHERE created_at >= ? GROUP BY mode ORDER BY attempts DESC`
+       FROM test_results WHERE created_at >= ? AND ${countedAttempt()} GROUP BY mode ORDER BY attempts DESC`
     )
     .all(P);
 
@@ -273,7 +275,7 @@ function overview(db, { days, tz, now = Date.now() }) {
               ROUND(AVG(CASE WHEN r.total > 0 THEN r.score * 100.0 / r.total END)) AS avg_pct,
               COUNT(DISTINCT r.test_id) AS tests, MAX(r.created_at) AS last_at
        FROM test_results r JOIN users u ON u.id = r.user_id AND u.role != 'admin'
-       WHERE r.created_at >= ?
+       WHERE r.created_at >= ? AND ${countedAttempt('r')}
        GROUP BY u.id ORDER BY attempts DESC LIMIT 8`
     )
     .all(P);
@@ -292,7 +294,7 @@ function overview(db, { days, tz, now = Date.now() }) {
     P
   );
   const pending = one('SELECT COUNT(*) AS n FROM pending_questions').n;
-  const inProgress = one('SELECT COUNT(*) AS n FROM test_progress').n;
+  const inProgress = one(`SELECT COUNT(*) AS n FROM test_progress WHERE ${countedAttempt()}`).n;
 
   return {
     range: { days, tz, from: localDayKey(periodStart + 12 * 3600000, tz), to: localDayKey(todayStart + 12 * 3600000, tz) },

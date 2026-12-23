@@ -1,4 +1,5 @@
 const { getDB } = require('../db/init');
+const { countedAttempt } = require('./countedAttempts');
 
 // Public «just finished» ticker: who finished which public test in the last 24 h.
 // Only the nickname is exposed (never email), only public, unblocked tests,
@@ -18,6 +19,7 @@ function load() {
          JOIN tests t ON t.id = r.test_id
         WHERE r.created_at >= datetime('now', '-1 day')
           AND r.total > 0
+          AND ${countedAttempt('r')}
           AND u.is_blocked = 0
           AND COALESCE(u.hide_from_feed, 0) = 0
           AND t.is_blocked = 0
