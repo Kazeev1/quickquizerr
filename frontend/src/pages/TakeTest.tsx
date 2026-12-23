@@ -17,7 +17,6 @@ import Modal from '../components/Modal';
 import Toast from '../components/Toast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../contexts/AuthContext';
-import { useExperimental } from '../contexts/ExperimentalContext';
 import { useExamTheme } from '../examThemes/registry';
 import ExamThemePicker from '../examThemes/ExamThemePicker';
 import '../examThemes/picker.css';
@@ -97,8 +96,7 @@ export default function TakeTest() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  // Дизайн экзамена (Стандарт / Platonus / …) — пока только с «Экспериментальными функциями».
-  const { enabled: experimental } = useExperimental();
+  // Дизайн экзамена (Стандарт / Platonus / …), выбор доступен всем.
   const { theme: examTheme, setTheme: setExamTheme } = useExamTheme();
   const rawMode = params.get('mode');
   const mode = rawMode === 'exam' ? 'exam' : rawMode === 'sprint' ? 'sprint' : rawMode === 'mistakes' ? 'mistakes' : 'normal';
@@ -739,7 +737,7 @@ export default function TakeTest() {
   const currentTransLoading = transLoading[current];
   const showConfirm = mode !== 'exam' && isMultiple && !isConfirmed && selected.length > 0;
 
-  const themeChoice = mode === 'exam' && experimental;
+  const themeChoice = mode === 'exam';
   const ThemeView = themeChoice ? examTheme.view : null;
   if (ThemeView) {
     return (
