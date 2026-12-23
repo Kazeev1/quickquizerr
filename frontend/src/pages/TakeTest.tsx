@@ -17,6 +17,7 @@ import Modal from '../components/Modal';
 import Toast from '../components/Toast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../contexts/AuthContext';
+import { canEditTest } from '../lib/permissions';
 import { useExamTheme } from '../examThemes/registry';
 import ExamThemePicker from '../examThemes/ExamThemePicker';
 import '../examThemes/picker.css';
@@ -296,7 +297,7 @@ export default function TakeTest() {
   const selected = answers[current] || [];
   const isConfirmed = mode !== 'exam' ? !!confirmed[current] : false;
 
-  const canEditAnswers = !!user && !!test && (user.role === 'admin' || user.id === test.author_id);
+  const canEditAnswers = !!test && canEditTest(test, user);
   const isEditing = editing !== null && editing.idx === current;
 
   const startEdit = () => {

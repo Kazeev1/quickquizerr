@@ -61,7 +61,7 @@ function pctChange(cur: number, prev: number) {
 }
 
 export default function AiCost({ cost, periodWord, onOpenLogs }: {
-  cost: AiCostData; periodWord: string; onOpenLogs: (params: Record<string, string>) => void;
+  cost: AiCostData; periodWord: string; onOpenLogs?: (params: Record<string, string>) => void;
 }) {
   const c = cost;
   const totalKindUsd = c.by_kind.reduce((s, k) => s + k.usd, 0) || 1;
@@ -182,9 +182,10 @@ export default function AiCost({ cost, periodWord, onOpenLogs }: {
               {c.top_users.map((u, i) => (
                 <li key={u.id ?? 'anon'}>
                   <button
-                    onClick={() => onOpenLogs(u.id ? { user_id: String(u.id), group: 'ai' } : { anon: '1', group: 'ai' })}
-                    className="w-full flex items-center gap-3 py-2 px-1.5 -mx-1.5 rounded-lg hover:bg-atlas-surface-2 text-left"
-                    title="Запросы к ИИ в журнале"
+                    disabled={!onOpenLogs}
+                    onClick={() => onOpenLogs?.(u.id ? { user_id: String(u.id), group: 'ai' } : { anon: '1', group: 'ai' })}
+                    className="w-full flex items-center gap-3 py-2 px-1.5 -mx-1.5 rounded-lg enabled:hover:bg-atlas-surface-2 text-left"
+                    title={onOpenLogs && 'Запросы к ИИ в журнале'}
                   >
                     <span className="num-badge">{i + 1}</span>
                     <span className="min-w-0 flex-1">

@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const { getDB } = require('../db/init');
 const { JWT_SECRET, authenticateToken } = require('../middleware/auth');
 const { sendVerificationEmail } = require('../services/emailService');
+const { readPermissions } = require('../services/permissions');
 
 const router = express.Router();
 
@@ -71,6 +72,7 @@ router.post('/register', async (req, res) => {
         email: email.toLowerCase(),
         username: username.trim(),
         role: 'user',
+        permissions: [],
         email_verified: false,
         hide_from_feed: false,
       },
@@ -121,6 +123,7 @@ router.post('/login', loginLimiter, async (req, res) => {
         email: user.email,
         username: user.username,
         role: user.role,
+        permissions: readPermissions(user.permissions),
         email_verified: !!user.email_verified,
         hide_from_feed: !!user.hide_from_feed,
       },

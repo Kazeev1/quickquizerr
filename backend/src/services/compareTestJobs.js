@@ -1,3 +1,4 @@
+const { canEditTest } = require('./testAccess');
 const { getDB } = require('../db/init');
 const { findAnswersPhase2, normalizeQuestionText, CONFIDENCE_THRESHOLD } = require('./aiService');
 const { typeOf, syncTestType } = require('./questionTypes');
@@ -41,14 +42,14 @@ function missingQuestions(report, sourceIndex, testId) {
   );
 }
 
-/** Compared tests this user may edit (author or admin), with the number of questions each one lacks. */
+/** Compared tests this user may edit (author, moderator or admin), with the number of questions each one lacks. */
 function appendTargets(report, user) {
   if (!report) return [];
   const targets = [];
   report.files.forEach((source, index) => {
     if (source.kind !== 'test' || !source.id) return;
-    const test = getDB().prepare('SELECT id, title, author_id FROM tests WHERE id = ?').get(source.id);
-    if (!test || (test.author_id !== user.id && user.role !== 'admin')) return;
+    const test = getDB().prepare('SELECT id, title, author_id, access_type FROM tests WHERE id = ?').get(source.id);
+    if (!test || !canEditTest(test, user)) return;
     targets.push({ id: test.id, title: test.title, missing: missingQuestions(report, index, test.id).length });
   });
   return targets;
@@ -96,8 +97,8 @@ function startTestAppend({ user, compareId, testId }) {
   const sourceIndex = report.files.findIndex((s) => s.kind === 'test' && s.id === testId);
   const test = sourceIndex < 0 ? null : getDB().prepare('SELECT * FROM tests WHERE id = ?').get(testId);
   if (!test) return { status: 404, error: 'Тест не найден' };
-  if (test.author_id !== user.id && user.role !== 'admin') {
-    return { status: 403, error: 'Дополнять тест могут только его автор и администратор' };
+  if (!canEditTest(test, user)) {
+    return { status: 403, error: 'Дополнять тест могут только его автор и модератор' };
   }
   if (isRunning(compareId)) return BUSY;
 
