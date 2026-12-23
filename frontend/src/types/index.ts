@@ -18,8 +18,9 @@ export interface Test {
   id: number;
   title: string;
   university: string;
-  author_id: number;
-  author_name: string;
+  /** null: the author's account was deleted */
+  author_id: number | null;
+  author_name: string | null;
   access_type: 'public' | 'private';
   /** The type of its questions, 'mixed' when they differ. */
   question_type: QuestionType | 'mixed';

@@ -59,7 +59,7 @@ export default function TestCard({ test, featured = false, onToggleFavorite, onT
           )}
           <div className="flex items-center gap-1.5 min-w-0">
             <User size={11} className="shrink-0" />
-            <span className="truncate">{formatDate(test.created_at)} · {test.author_name}</span>
+            <span className="truncate">{[formatDate(test.created_at), test.author_name].filter(Boolean).join(' · ')}</span>
           </div>
           <div className={`card-facts flex items-center border-t border-atlas-border pt-2.5 mt-1 text-[12.5px] leading-snug text-atlas-ink-2 ${
             onToggleHidden && onToggleFavorite ? 'has-2' : onToggleHidden || onToggleFavorite ? 'has-1' : ''

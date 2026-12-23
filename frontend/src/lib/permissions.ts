@@ -23,7 +23,7 @@ export const PERMISSION_GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { key: 'users.view', label: 'Видеть список', note: 'С email каждого' },
       { key: 'users.block', label: 'Блокировать', needs: 'users.view' },
-      { key: 'users.delete', label: 'Удалять', note: 'Без восстановления', needs: 'users.view' },
+      { key: 'users.delete', label: 'Удалять', note: 'Без восстановления, их тесты остаются', needs: 'users.view' },
     ],
   },
   {
