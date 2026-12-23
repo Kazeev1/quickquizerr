@@ -13,6 +13,8 @@ import StartPanel, { type StartMode } from '../components/StartPanel';
 import ExamThemeSwitch from '../examThemes/ExamThemeSwitch';
 import { useExamTheme } from '../examThemes/registry';
 import Modal from '../components/Modal';
+import Toast from '../components/Toast';
+import { downloadTestBank } from '../lib/exportTest';
 import type { TestProgressSummary } from '../types';
 import { testTypeLabel } from '../lib/questionTypes';
 import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
@@ -56,6 +58,8 @@ export default function TestDetail() {
   const [error, setError] = useState('');
   const [deleteModal, setDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const [questionStats, setQuestionStats] = useState<Record<number, QuestionStat>>({});
   const [showAll, setShowAll] = useState(false);
   const [mistakeCount, setMistakeCount] = useState(0);
@@ -120,6 +124,18 @@ export default function TestDetail() {
     } catch (err: any) {
       setError(err.response?.data?.error || 'Ошибка удаления');
       setDeleting(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    setExportFailed(false);
+    try {
+      await downloadTestBank(id!);
+    } catch {
+      setExportFailed(true);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -205,9 +221,9 @@ export default function TestDetail() {
       <div className="eyebrow mb-2">Действия</div>
       <div className="flex flex-col">
         {canTake && (
-          <a href={`/api/tests/${id}/export`} download className="btn-ghost justify-start w-full min-h-[44px]">
+          <button type="button" onClick={handleExport} disabled={exporting} className="btn-ghost justify-start w-full min-h-[44px]">
             <Download size={16} /> Скачать базу
-          </a>
+          </button>
         )}
         {user && test.question_count > 0 && (
           <Link to={`/compare?test=${id}`} className="btn-ghost justify-start w-full min-h-[44px]">
@@ -235,6 +251,14 @@ export default function TestDetail() {
 
   return (
     <div className="screen-in container-atlas pt-9 pb-14">
+      {exportFailed && (
+        <Toast
+          tone="error"
+          text="Не удалось скачать базу."
+          action={{ label: 'Повторить', onClick: handleExport }}
+          onClose={() => setExportFailed(false)}
+        />
+      )}
       <Link to="/" className="btn-ghost btn-sm pl-0 mb-[18px]">
         <ArrowLeft size={14} /> Каталог
       </Link>
