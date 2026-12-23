@@ -35,6 +35,9 @@ const isAdmin = (user) => !!user && user.role === 'admin';
 /** `user.permissions` is an array, as in req.user. */
 const can = (user, key) => isAdmin(user) || !!user?.permissions?.includes(key);
 
+/** Has at least one right but is not the admin. */
+const isModerator = (user) => !!user && !isAdmin(user) && user.permissions?.length > 0;
+
 const canAny = (user, keys) => keys.some((k) => can(user, k));
 
-module.exports = { PERMISSIONS, cleanPermissions, readPermissions, isAdmin, can, canAny };
+module.exports = { PERMISSIONS, cleanPermissions, readPermissions, isAdmin, isModerator, can, canAny };

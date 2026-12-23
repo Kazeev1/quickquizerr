@@ -11,6 +11,7 @@ const {
 const { questionKey, mapAnswers, sameSet, testQuestionKeys } = require('./questionDedupe');
 const { TYPES, allIndexes, cleanAccepted, normalizeAnswer, syncTestType } = require('./questionTypes');
 const { logEvent } = require('./eventLog');
+const { logAppend } = require('./modLog');
 
 /**
  * Background jobs that turn one or more uploaded files into a single test.
@@ -158,9 +159,11 @@ function failJob(job, err) {
 /**
  * Continue an append job the user confirmed after the preview.
  * The test may have changed meanwhile, so duplicates are checked again before saving.
+ * actor: { user, ip } of the confirming request, for the log of moderators' actions.
  */
-function confirmJob(job) {
+function confirmJob(job, actor) {
   if (job.status !== 'preview' || !job.stash) return false;
+  job.actor = actor;
   touch(job, { status: 'running', stage: 'answers', message: 'Готовлю вопросы…' });
   const { unique, occurrences, perFile, lunaUsage } = job.stash;
   job.stash = null;
@@ -506,6 +509,7 @@ function saveAppend(job, { confirmed, pending, usage }) {
       tokens: usage?.total_tokens || 0,
     },
   });
+  logAppend({ ...job.actor, testId, confirmed, pending, details: { files: job.files.map((f) => f.name) } });
 
   touch(job, {
     status: 'done',

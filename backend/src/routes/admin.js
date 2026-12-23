@@ -9,6 +9,9 @@ const { universityStats } = require('../services/universityStats');
 const { can, isAdmin, cleanPermissions, readPermissions } = require('../services/permissions');
 const { invalidate: invalidateFeed } = require('../services/finishFeed');
 const { canBlockTest, canDeleteTest } = require('../services/testAccess');
+const {
+  cut, testSnapshot, logModRequest, logRights, logFieldEdit, logView, markDenied, listModLog, getModEntry, restoreModEntry,
+} = require('../services/modLog');
 
 const router = express.Router();
 const periodDays = (v) => ([7, 30, 90, 365].includes(Number(v)) ? Number(v) : 30);
@@ -16,7 +19,7 @@ const periodDays = (v) => ([7, 30, 90, 365].includes(Number(v)) ? Number(v) : 30
 router.use(authenticateToken);
 
 // GET /api/admin/tests
-router.get('/tests', requirePermission('tests.block', 'tests.edit', 'tests.delete', 'tests.private'), (req, res) => {
+router.get('/tests', requirePermission('tests.block', 'tests.edit', 'tests.delete', 'tests.private'), logView('tests'), (req, res) => {
   const { page = 1, limit = 20, search } = req.query;
   const db = getDB();
 
@@ -47,30 +50,58 @@ router.get('/tests', requirePermission('tests.block', 'tests.edit', 'tests.delet
 router.put('/tests/:id/block', requirePermission('tests.block'), (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
-  if (!test || !canBlockTest(test, req.user)) return res.status(404).json({ error: 'Тест не найден' });
+  if (!test || !canBlockTest(test, req.user)) {
+    if (test) markDenied(res);
+    return res.status(404).json({ error: 'Тест не найден' });
+  }
 
   db.prepare('UPDATE tests SET is_blocked = ? WHERE id = ?').run(test.is_blocked ? 0 : 1, test.id);
   logRequest(req, 'admin_block_test', { title: test.title, blocked: !test.is_blocked }, test.id);
+  logModRequest(req, test.is_blocked ? 'test.unblock' : 'test.block', { test });
   res.json({ is_blocked: !test.is_blocked });
 });
 
 // GET /api/admin/overview?days=30&tz=300 — numbers for «Обзор» (tz: minutes to add to UTC)
-router.get('/overview', requirePermission('overview'), (req, res) => {
+router.get('/overview', requirePermission('overview'), logView('overview'), (req, res) => {
   const data = overview(getDB(), { days: periodDays(req.query.days), tz: parseTz(req.query.tz) });
   if (!can(req.user, 'ai')) data.ai_cost = null;
   res.json(data);
 });
 
 // GET /api/admin/events — event journal with filters and pagination (see services/adminStats.js)
-router.get('/events', requirePermission('events'), (req, res) => {
-  res.json(listEvents(getDB(), req.query, parseTz(req.query.tz)));
+router.get('/events', requirePermission('events'), logView('events'), (req, res) => {
+  // Moderators don't see each other's work here
+  res.json(listEvents(getDB(), req.query, parseTz(req.query.tz), { hideStaff: !isAdmin(req.user) }));
+});
+
+// GET /api/admin/mod-log?group=&user_id=&foreign=1&from=&to=&page= — what moderators did (services/modLog.js).
+// Admin only: there is deliberately no right that opens it and no way to delete entries.
+router.get('/mod-log', requireAdmin, (req, res) => {
+  res.json(listModLog(req.query, parseTz(req.query.tz)));
+});
+
+// GET /api/admin/mod-log/:id — with the full content before and after
+router.get('/mod-log/:id', requireAdmin, (req, res) => {
+  const entry = getModEntry(req.params.id);
+  if (!entry) return res.status(404).json({ error: 'Запись не найдена' });
+  res.json({ entry });
+});
+
+// POST /api/admin/mod-log/:id/restore { force? } — «Вернуть как было».
+// 409 with code CONFIRM: something newer would be lost, ask and send force.
+router.post('/mod-log/:id/restore', requireAdmin, (req, res) => {
+  const { entry, status, error, code } = restoreModEntry(req.params.id, req.body?.force === true);
+  if (error) return res.status(status).json({ error, code });
+  if (entry.action === 'test.update') invalidateFeed();
+  logRequest(req, 'admin_restore', { log_id: entry.id, target_name: entry.user.username, title: entry.test?.title }, entry.test?.id);
+  res.json({ entry });
 });
 
 // Moderators (and themselves) are out of each other's reach
 const isProtected = (target, actor) => !isAdmin(actor) && readPermissions(target.permissions).length > 0;
 
 // GET /api/admin/users?search=&role=moderator
-router.get('/users', requirePermission('users.view'), (req, res) => {
+router.get('/users', requirePermission('users.view'), logView('users'), (req, res) => {
   const { page = 1, limit = 20, search, role } = req.query;
   const db = getDB();
 
@@ -108,6 +139,9 @@ router.put('/users/:id/block', requirePermission('users.block'), (req, res) => {
 
   db.prepare('UPDATE users SET is_blocked = ? WHERE id = ?').run(user.is_blocked ? 0 : 1, user.id);
   logRequest(req, 'admin_block_user', { target_id: user.id, target_name: user.username, blocked: !user.is_blocked });
+  logModRequest(req, user.is_blocked ? 'user.unblock' : 'user.block', {
+    details: { target_id: user.id, target_name: user.username, target_email: user.email },
+  });
 
   res.json({ is_blocked: !user.is_blocked });
 });
@@ -163,6 +197,7 @@ router.put('/users/:id/permissions', requireAdmin, (req, res) => {
   if (granted.length || revoked.length) {
     db.prepare('UPDATE users SET permissions = ? WHERE id = ?').run(JSON.stringify(permissions), user.id);
     logRequest(req, 'admin_set_permissions', { target_id: user.id, target_name: user.username, granted, revoked });
+    logRights(req, { target_id: user.id, target_name: user.username, granted, revoked });
   }
   res.json({ permissions });
 });
@@ -177,6 +212,10 @@ router.delete('/users/:id', requirePermission('users.delete'), (req, res) => {
 
   db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
   logRequest(req, 'admin_delete_user', { target_id: user.id, target_name: user.username, target_email: user.email });
+  logModRequest(req, 'user.delete', {
+    details: { target_id: user.id, target_name: user.username, target_email: user.email },
+    before: { username: user.username, email: user.email, created_at: user.created_at, is_blocked: user.is_blocked },
+  });
 
   res.json({ message: 'Пользователь удалён' });
 });
@@ -185,14 +224,19 @@ router.delete('/users/:id', requirePermission('users.delete'), (req, res) => {
 router.delete('/tests/:id', requirePermission('tests.delete'), (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT id, title, author_id, access_type FROM tests WHERE id = ?').get(req.params.id);
-  if (!test || !canDeleteTest(test, req.user)) return res.status(404).json({ error: 'Тест не найден' });
+  if (!test || !canDeleteTest(test, req.user)) {
+    if (test) markDenied(res);
+    return res.status(404).json({ error: 'Тест не найден' });
+  }
+  const before = testSnapshot(test.id);
   db.prepare('DELETE FROM tests WHERE id = ?').run(test.id);
   logRequest(req, 'admin_delete_test', { title: test.title }, test.id);
+  logModRequest(req, 'test.delete', { test, before, details: { questions: before.questions.length } });
   res.json({ message: 'Тест удалён' });
 });
 
 // GET /api/admin/ai-logs
-router.get('/ai-logs', requirePermission('ai'), (req, res) => {
+router.get('/ai-logs', requirePermission('ai'), logView('ai-logs'), (req, res) => {
   const { page = 1, limit = 30 } = req.query;
   const db = getDB();
   const total = db.prepare('SELECT COUNT(*) as cnt FROM ai_logs').get().cnt;
@@ -211,7 +255,7 @@ router.get('/ai-logs', requirePermission('ai'), (req, res) => {
 });
 
 // GET /api/admin/patch-notes
-router.get('/patch-notes', requirePermission('patch_notes'), (req, res) => {
+router.get('/patch-notes', requirePermission('patch_notes'), logView('patch-notes'), (req, res) => {
   const db = getDB();
   const notes = db.prepare('SELECT * FROM patch_notes ORDER BY published_at DESC').all();
   res.json({ notes });
@@ -229,6 +273,11 @@ router.post('/patch-notes', requirePermission('patch_notes'), (req, res) => {
     .prepare('INSERT INTO patch_notes (title, body, is_visible) VALUES (?, ?, ?)')
     .run(title.trim(), body.trim(), is_visible !== false ? 1 : 0);
 
+  logModRequest(req, 'patch_note.add', {
+    details: { note_id: Number(result.lastInsertRowid), title: cut(title.trim()) },
+    after: { title: title.trim(), body: body.trim(), is_visible: is_visible !== false ? 1 : 0 },
+  });
+
   res.status(201).json({ id: result.lastInsertRowid });
 });
 
@@ -240,12 +289,15 @@ router.put('/patch-notes/:id', requirePermission('patch_notes'), (req, res) => {
   const note = db.prepare('SELECT * FROM patch_notes WHERE id = ?').get(req.params.id);
   if (!note) return res.status(404).json({ error: 'Запись не найдена' });
 
+  const after = {
+    title: title !== undefined ? title.trim() : note.title,
+    body: body !== undefined ? body.trim() : note.body,
+    is_visible: is_visible !== undefined ? (is_visible ? 1 : 0) : note.is_visible,
+  };
   db.prepare('UPDATE patch_notes SET title = ?, body = ?, is_visible = ? WHERE id = ?').run(
-    title !== undefined ? title.trim() : note.title,
-    body !== undefined ? body.trim() : note.body,
-    is_visible !== undefined ? (is_visible ? 1 : 0) : note.is_visible,
-    note.id
+    after.title, after.body, after.is_visible, note.id
   );
+  logFieldEdit(req, 'patch_note.edit', { before: note, after, details: { note_id: note.id, title: cut(after.title) } });
 
   res.json({ message: 'Запись обновлена' });
 });
@@ -253,12 +305,19 @@ router.put('/patch-notes/:id', requirePermission('patch_notes'), (req, res) => {
 // DELETE /api/admin/patch-notes/:id
 router.delete('/patch-notes/:id', requirePermission('patch_notes'), (req, res) => {
   const db = getDB();
+  const note = db.prepare('SELECT * FROM patch_notes WHERE id = ?').get(req.params.id);
   db.prepare('DELETE FROM patch_notes WHERE id = ?').run(req.params.id);
+  if (note) {
+    logModRequest(req, 'patch_note.delete', {
+      details: { note_id: note.id, title: cut(note.title) },
+      before: { title: note.title, body: note.body, is_visible: note.is_visible, published_at: note.published_at },
+    });
+  }
   res.json({ message: 'Запись удалена' });
 });
 
 // GET /api/admin/universities — default universities (see services/universities.js)
-router.get('/universities', requirePermission('universities'), (req, res) => {
+router.get('/universities', requirePermission('universities'), logView('universities'), (req, res) => {
   res.json({ universities: listUniversities() });
 });
 
@@ -274,6 +333,7 @@ router.post('/universities', requirePermission('universities'), (req, res) => {
   const { university, error, status } = addUniversity(req.body.name);
   if (error) return res.status(status).json({ error });
   logRequest(req, 'admin_add_university', { name: university.name });
+  logModRequest(req, 'university.add', { details: { name: university.name } });
   res.status(201).json({ university });
 });
 
@@ -282,6 +342,7 @@ router.delete('/universities/:id', requirePermission('universities'), (req, res)
   const removed = removeUniversity(req.params.id);
   if (!removed) return res.status(404).json({ error: 'Университет не найден' });
   logRequest(req, 'admin_delete_university', { name: removed.name });
+  logModRequest(req, 'university.delete', { details: { name: removed.name } });
   res.json({ message: 'Университет удалён из списка' });
 });
 

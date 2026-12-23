@@ -17,6 +17,7 @@ const folderRoutes = require('./routes/folders');
 const progressRoutes = require('./routes/progress');
 const feedRoutes = require('./routes/feed');
 const { resumeCompareJobs } = require('./services/compareJobs');
+const { logDenials, startModLogPurge } = require('./services/modLog');
 const { getOgData, injectOgTags, requestOrigin } = require('./services/ogMeta');
 
 const app = express();
@@ -53,6 +54,8 @@ const globalLimiter = rateLimit({
 app.use('/api/', globalLimiter);
 
 initDB();
+
+app.use('/api/', logDenials);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/tests', testRoutes);
@@ -126,4 +129,5 @@ app.use((err, req, res, next) => {
 app.listen(PORT, () => {
   console.log(`\n✓ Atlas backend running on port ${PORT}`);
   resumeCompareJobs();
+  startModLogPurge();
 });

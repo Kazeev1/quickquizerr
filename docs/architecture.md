@@ -35,7 +35,7 @@
 
 SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы создаются через `CREATE TABLE IF NOT EXISTS`, новые колонки добавляются через `ALTER TABLE` в `try/catch`. Отдельной системы версий нет.
 
-- Пользователи и активность: `users`, `user_activity`, `user_logs`.
+- Пользователи и активность: `users`, `user_activity`, `user_logs`, `mod_log` (действия модераторов).
 - Тесты: `tests`, `questions`, `pending_questions`, `question_stats`, `test_results`.
 - Личное: `test_progress` (одна незаконченная попытка на пользователя и тест), `test_favorites`, `test_hidden`, `test_folders`, `test_folder_items`, `test_folder_hidden`.
 - ИИ: `ai_logs`, `ai_usage` (строка на каждый вызов OpenAI), `ai_chats`.
@@ -49,6 +49,12 @@ SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы
 Права: у админа (`users.role = 'admin'`) есть все. Остальным он выдаёт отдельные права, список ключей лежит в `users.permissions` (`services/permissions.js`, на фронтенде `lib/permissions.ts` с подписями). Проверяй через `can(user, 'ключ')`, а действия с чужим тестом через `services/testAccess.js`. Новое право добавляй в оба файла.
 
 `LOWER()` в SQLite не понимает кириллицу. Если регистр русских букв важен, сравнивай в JS (пример в `services/universities.js`).
+
+### Действия модераторов
+
+`services/modLog.js` пишет в `mod_log` всё, что модератор меняет, удаляет и открывает в админке, его отказы (403) и выдачу прав. Содержимое до и после хранится целиком, поэтому через `logEvent` (режет строки) его не передавай. Новое действие модератора: вызови `logModRequest` в маршруте, добавь ключ в `MOD_GROUPS` и подпись в `pages/admin/modActions.ts`. Отказы пишутся сами (`logDenials`), а если нехватка прав отвечает «не найдено», вызови `markDenied(res)`. «Вернуть как было» описано в `RESTORE` и берёт данные из той же записи. Просмотры хранятся 90 дней, остальное год.
+
+В общем журнале работа админа и модераторов помечена `user_logs.is_staff`, её видит только админ. Новое действие модератора, которое пишется и туда, добавь в `MODERATION` (`services/eventLog.js`).
 
 ### Начальные данные
 

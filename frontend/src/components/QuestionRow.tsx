@@ -10,7 +10,6 @@ export default function QuestionRow({ question, number, label }: {
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const isText = question.type === 'text';
 
   return (
     <div>
@@ -33,34 +32,42 @@ export default function QuestionRow({ question, number, label }: {
         />
       </button>
       <div id={panelId} hidden={!open} className="px-4 pb-4">
-        {open && (
-          <ul className="m-0 p-0 list-none space-y-1.5 text-sm" aria-label={isText ? 'Правильный ответ' : 'Варианты ответа'}>
-            {question.options.map((option, i) => {
-              // Every accepted answer of a typed question is right; the first one is the main
-              const correct = isText || question.correct_answers.includes(i);
-              return (
-                <li
-                  key={i}
-                  className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 ${
-                    correct
-                      ? 'border-atlas-success bg-atlas-success-soft text-atlas-success'
-                      : 'border-atlas-border text-atlas-ink-2'
-                  }`}
-                >
-                  <span className="shrink-0 w-4 h-5 flex items-center" aria-hidden>
-                    {correct && <Check size={16} />}
-                  </span>
-                  <span className="min-w-0 flex-1 break-words">
-                    {isText && i > 0 && <span className="text-atlas-ink-2">Тоже верно: </span>}
-                    {option}
-                    {correct && !isText && <span className="sr-only"> (правильный ответ)</span>}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {open && <QuestionOptions question={question} />}
       </div>
     </div>
+  );
+}
+
+type Content = Pick<Question, 'type' | 'options'> & { correct_answers?: number[] };
+
+/** The options with the right ones marked, or the accepted answers of a typed question. */
+export function QuestionOptions({ question }: { question: Content }) {
+  const isText = question.type === 'text';
+  return (
+    <ul className="m-0 p-0 list-none space-y-1.5 text-sm" aria-label={isText ? 'Правильный ответ' : 'Варианты ответа'}>
+      {question.options.map((option, i) => {
+        // Every accepted answer of a typed question is right; the first one is the main
+        const correct = isText || !!question.correct_answers?.includes(i);
+        return (
+          <li
+            key={i}
+            className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 ${
+              correct
+                ? 'border-atlas-success bg-atlas-success-soft text-atlas-success'
+                : 'border-atlas-border text-atlas-ink-2'
+            }`}
+          >
+            <span className="shrink-0 w-4 h-5 flex items-center" aria-hidden>
+              {correct && <Check size={16} />}
+            </span>
+            <span className="min-w-0 flex-1 break-words">
+              {isText && i > 0 && <span className="text-atlas-ink-2">Тоже верно: </span>}
+              {option}
+              {correct && !isText && <span className="sr-only"> (правильный ответ)</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

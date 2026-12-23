@@ -8,6 +8,7 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 // grid and are shown only inside it, and anyone signed in can hide it from their
 // own catalog. An admin can rename any folder.
 const { logRequest } = require('../services/eventLog');
+const { logFieldEdit, markDenied } = require('../services/modLog');
 const { canRenameFolder, visibleItemsSql, folderView, catalogFolders, hiddenFolders } = require('../services/folders');
 
 const router = express.Router();
@@ -151,7 +152,10 @@ router.patch('/:id', authenticateToken, (req, res) => {
   const db = getDB();
   const folder = db.prepare('SELECT * FROM test_folders WHERE id = ?').get(req.params.id);
   const isOwn = !!folder && folder.user_id === req.user.id;
-  if (!folder || (!isOwn && !canRenameFolder(folder, req.user))) return res.status(404).json({ error: 'Папка не найдена' });
+  if (!folder || (!isOwn && !canRenameFolder(folder, req.user))) {
+    if (folder) markDenied(res);
+    return res.status(404).json({ error: 'Папка не найдена' });
+  }
   if (!isOwn && req.body.is_public !== undefined) {
     return res.status(403).json({ error: 'Открыть или закрыть папку может только её владелец' });
   }
@@ -161,6 +165,11 @@ router.patch('/:id', authenticateToken, (req, res) => {
     db.prepare('UPDATE test_folders SET name = ? WHERE id = ?').run(name, folder.id);
     if (name !== folder.name) {
       logRequest(req, 'folder.rename', { folder_id: folder.id, from: folder.name, name, ...(isOwn ? {} : { by_admin: true }) });
+      if (!isOwn) {
+        logFieldEdit(req, 'folder.rename', {
+          before: { name: folder.name }, after: { name }, details: { folder_id: folder.id, name },
+        });
+      }
     }
   }
   if (req.body.is_public !== undefined) {
