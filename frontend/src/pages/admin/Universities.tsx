@@ -8,17 +8,17 @@ import UniversityStats from './UniversityStats';
 interface University { id: number; name: string }
 
 export default function Universities() {
+  const [version, setVersion] = useState(0);
   return (
     <>
-      <UniversityStats />
-      <h2 className="text-[22px] text-atlas-ink mt-9 mb-2">Список вузов</h2>
-      <UniversityList />
+      <UniversityList onChange={() => setVersion((v) => v + 1)} />
+      <UniversityStats version={version} />
     </>
   );
 }
 
 /** Default universities: what everyone sees in the university field and the catalog filter. */
-function UniversityList() {
+function UniversityList({ onChange }: { onChange: () => void }) {
   const [items, setItems] = useState<University[] | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,6 +40,7 @@ function UniversityList() {
     try {
       await api.post('/admin/universities', { name });
       setName('');
+      onChange();
       await load();
     } catch (err: any) {
       setError(err.response?.data?.error || 'Не удалось добавить университет');
@@ -53,6 +54,7 @@ function UniversityList() {
     setError('');
     try {
       await api.delete(`/admin/universities/${u.id}`);
+      onChange();
     } catch {
       setError('Не удалось удалить университет');
     }

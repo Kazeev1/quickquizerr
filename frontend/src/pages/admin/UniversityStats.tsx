@@ -19,11 +19,20 @@ const METRICS: { key: Metric; label: string }[] = [
   { key: 'tests', label: 'Тесты' },
 ];
 const TOP = 7;
+const TIP_ROWS = 5;
 
 const attemptsText = (n: number) => `${fmtNum(n)} ${plural(n, 'прохождение', 'прохождения', 'прохождений')}`;
 const usersText = (n: number) => `${fmtNum(n)} ${plural(n, 'человек', 'человека', 'человек')}`;
 const testsText = (n: number) => `${fmtNum(n)} ${plural(n, 'тест', 'теста', 'тестов')}`;
 const uniName = (u: University) => u.name ?? 'Вуз не указан';
+
+/** Eight colours, then a shade of each, then grey. Tests without a university are always grey. */
+const SERIES = 8;
+function colorAt(i: number) {
+  if (i >= SERIES * 2) return 'var(--series-other)';
+  const base = `var(--series-${(i % SERIES) + 1})`;
+  return i < SERIES ? base : `color-mix(in srgb, ${base} 55%, var(--ink))`;
+}
 
 /** The other numbers of the row, so nothing is hidden behind the switch. */
 function details(u: University, metric: Metric) {
@@ -35,8 +44,8 @@ function details(u: University, metric: Metric) {
   ].filter(Boolean).join(' · ');
 }
 
-/** Charts of the «Вузы» tab: universities side by side, and attempts by day for all of them or the one picked. */
-export default function UniversityStats() {
+/** Charts of the «Вузы» tab: universities side by side, and attempts by day for all of them or the one picked. `version` changes when the list does. */
+export default function UniversityStats({ version }: { version: number }) {
   const [days, setDays] = useState<Days>(() => (localStorage.getItem('adminDays') as Days) || '30');
   const [data, setData] = useState<StatsData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -54,18 +63,31 @@ export default function UniversityStats() {
       .catch(() => { if (alive) setFailed(true); });
     localStorage.setItem('adminDays', days);
     return () => { alive = false; };
-  }, [days, attempt]);
+  }, [days, attempt, version]);
 
   const sorted = useMemo(
     () => [...(data?.universities || [])].sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1) || b.attempts - a.attempts || b.tests - a.tests),
     [data, metric]
   );
+  // The server's order does not depend on the period, so a university keeps its colour
+  const colors = useMemo(
+    () => new Map((data?.universities || []).filter((u) => u.name).map((u, i) => [u.key, colorAt(i)])),
+    [data]
+  );
+  const colorOf = (u: University) => colors.get(u.key) || 'var(--series-other)';
   const current = data?.universities.find((u) => u.key === picked) || null;
   const shown: Stats | undefined = current || data?.all;
   const series = useMemo(() => {
     const byDay = new Map(shown?.by_day.map((p) => [p.day, p]));
-    return (data?.days || []).map((day) => byDay.get(day) || { day, attempts: 0, users: 0, avg_pct: null });
-  }, [data, shown]);
+    const split = new Map<string, { u: University; n: number }[]>();
+    for (const u of current ? [current] : data?.universities || []) {
+      for (const p of u.by_day) split.set(p.day, [...(split.get(p.day) || []), { u, n: p.attempts }]);
+    }
+    return (data?.days || []).map((day) => ({
+      ...(byDay.get(day) || { day, attempts: 0, users: 0, avg_pct: null }),
+      split: split.get(day) || [],
+    }));
+  }, [data, shown, current]);
 
   if (failed) return <LoadError title="Не удалось загрузить статистику" text="Проверьте интернет и попробуйте ещё раз." onRetry={() => setAttempt((n) => n + 1)} />;
   if (!data || !shown) return <LoadingSpinner />;
@@ -82,7 +104,8 @@ export default function UniversityStats() {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-3 flex-wrap mt-10">
+        <h2 className="text-[24px] text-atlas-ink m-0">Статистика</h2>
         <Segmented value={days} options={RANGES} onChange={setDays} label="Период" />
       </div>
       <div className="grid lg:grid-cols-2 gap-4 items-start">
@@ -112,7 +135,7 @@ export default function UniversityStats() {
                         {!!v && (
                           <span
                             key={metric}
-                            style={{ width: `${Math.max(1.5, (v / max) * 100)}%`, background: 'var(--accent)', opacity: dim ? 0.45 : 1 }}
+                            style={{ width: `${Math.max(1.5, (v / max) * 100)}%`, background: colorOf(u), opacity: dim ? 0.45 : 1 }}
                           />
                         )}
                       </span>
@@ -138,6 +161,7 @@ export default function UniversityStats() {
           <DayBars
             key={`${days}-${picked}`}
             series={series} value={(p) => p.attempts} label="Прохождения"
+            parts={(p) => p.split.map(({ u, n }) => ({ key: u.key, value: n, color: colorOf(u) }))}
             tip={(p) => (
               <>
                 <div className="text-[12px] text-atlas-ink-2 mb-1.5 first-letter:uppercase">{fmtLongDay.format(dayDate(p.day))}</div>
@@ -145,14 +169,39 @@ export default function UniversityStats() {
                 {p.attempts > 0 && (
                   <div className="text-[12px] text-atlas-ink-2">{usersText(p.users)}{p.avg_pct != null && ` · ср. ${p.avg_pct}%`}</div>
                 )}
+                {!current && p.split.length > 0 && (
+                  <div className="mt-1.5 space-y-0.5 text-[12px] text-atlas-ink-2">
+                    {[...p.split].sort((a, b) => b.n - a.n).slice(0, TIP_ROWS).map(({ u, n }) => (
+                      <div key={u.key} className="flex items-center gap-2">
+                        <Dot color={colorOf(u)} />
+                        <span className="truncate flex-1">{uniName(u)}</span>
+                        <span className="metric text-atlas-ink">{fmtNum(n)}</span>
+                      </div>
+                    ))}
+                    {p.split.length > TIP_ROWS && <div>и ещё {p.split.length - TIP_ROWS}</div>}
+                  </div>
+                )}
               </>
             )}
           />
           <div className="mt-2 text-[12px] text-atlas-ink-2">
             Всего: {attemptsText(shown.attempts)} · {usersText(shown.users)}{shown.avg_pct != null && ` · ср. ${shown.avg_pct}%`}
           </div>
+          {!current && (
+            <ul className="m-0 mt-3 p-0 list-none flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-atlas-ink-2">
+              {data.universities.filter((u) => u.attempts > 0).map((u) => (
+                <li key={u.key} className="flex items-center gap-1.5 min-w-0 max-w-full">
+                  <Dot color={colorOf(u)} /> <span className="truncate">{uniName(u)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </div>
   );
+}
+
+function Dot({ color }: { color: string }) {
+  return <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: color }} aria-hidden />;
 }

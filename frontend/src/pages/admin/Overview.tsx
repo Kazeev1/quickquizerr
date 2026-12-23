@@ -465,9 +465,10 @@ function DailyBars({ series, metric }: { series: DayPoint[]; metric: Metric }) {
   );
 }
 
-/** One bar per day, with a tooltip for the day under the pointer. */
-export function DayBars<P extends { day: string }>({ series, value, label, tip }: {
+/** One bar per day, with a tooltip for the day under the pointer. `parts` splits a bar into coloured pieces, bottom first. */
+export function DayBars<P extends { day: string }>({ series, value, label, tip, parts }: {
   series: P[]; value: (p: P) => number; label: string; tip: (p: P) => React.ReactNode;
+  parts?: (p: P) => { key: string; value: number; color: string }[];
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -514,19 +515,32 @@ export function DayBars<P extends { day: string }>({ series, value, label, tip }
           {series.map((p, i) => {
             const v = values[i];
             if (!v) return null;
-            const top = y(v);
-            const hgt = PAD.top + ih - top;
-            const r = Math.min(4, bw / 2, hgt);
             const x0 = PAD.left + i * slot + gap / 2;
+            const pieces = (parts?.(p) ?? [{ key: 'all', value: v, color: 'var(--accent)' }]).filter((s) => s.value > 0);
+            let below = 0;
             return (
-              <path
+              <g
                 key={`${label}-${p.day}`}
                 className="progress-bar"
                 style={{ animationDelay: `${Math.min(i, 60) * 6}ms` }}
-                d={`M${x0},${PAD.top + ih}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + bw - r}Q${x0 + bw},${top} ${x0 + bw},${top + r}V${PAD.top + ih}Z`}
-                fill="var(--accent)"
                 fillOpacity={hover === null || hover === i ? 1 : 0.45}
-              />
+              >
+                {pieces.map((s, k) => {
+                  const base = y(below);
+                  below += s.value;
+                  const last = k === pieces.length - 1;
+                  const full = base - y(below);
+                  // Pieces are kept apart by a thin gap; only the top one is rounded
+                  const top = y(below) + (last ? 0 : full > 6 ? 2 : full > 2 ? 1 : 0);
+                  const r = last ? Math.min(4, bw / 2, base - top) : 0;
+                  return (
+                    <path
+                      key={s.key} fill={s.color}
+                      d={`M${x0},${base}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + bw - r}Q${x0 + bw},${top} ${x0 + bw},${top + r}V${base}Z`}
+                    />
+                  );
+                })}
+              </g>
             );
           })}
           {h && hover !== null && !value(h) && (
