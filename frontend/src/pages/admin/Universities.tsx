@@ -3,11 +3,22 @@ import type { FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import api from '../../api/client';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import UniversityStats from './UniversityStats';
 
 interface University { id: number; name: string }
 
-/** Default universities: what everyone sees in the university field and the catalog filter. */
 export default function Universities() {
+  const [version, setVersion] = useState(0);
+  return (
+    <>
+      <UniversityList onChange={() => setVersion((v) => v + 1)} />
+      <UniversityStats version={version} />
+    </>
+  );
+}
+
+/** Default universities: what everyone sees in the university field and the catalog filter. */
+function UniversityList({ onChange }: { onChange: () => void }) {
   const [items, setItems] = useState<University[] | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,6 +40,7 @@ export default function Universities() {
     try {
       await api.post('/admin/universities', { name });
       setName('');
+      onChange();
       await load();
     } catch (err: any) {
       setError(err.response?.data?.error || 'Не удалось добавить университет');
@@ -42,6 +54,7 @@ export default function Universities() {
     setError('');
     try {
       await api.delete(`/admin/universities/${u.id}`);
+      onChange();
     } catch {
       setError('Не удалось удалить университет');
     }

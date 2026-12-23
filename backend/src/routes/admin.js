@@ -5,11 +5,13 @@ const { overview, listEvents, parseTz } = require('../services/adminStats');
 const { logRequest } = require('../services/eventLog');
 const { countedAttempt } = require('../services/countedAttempts');
 const { listUniversities, addUniversity, removeUniversity } = require('../services/universities');
+const { universityStats } = require('../services/universityStats');
 const { can, isAdmin, cleanPermissions, readPermissions } = require('../services/permissions');
 const { invalidate: invalidateFeed } = require('../services/finishFeed');
 const { canBlockTest, canDeleteTest } = require('../services/testAccess');
 
 const router = express.Router();
+const periodDays = (v) => ([7, 30, 90, 365].includes(Number(v)) ? Number(v) : 30);
 // Every route names the right it needs; the admin has them all.
 router.use(authenticateToken);
 
@@ -54,8 +56,7 @@ router.put('/tests/:id/block', requirePermission('tests.block'), (req, res) => {
 
 // GET /api/admin/overview?days=30&tz=300 — numbers for «Обзор» (tz: minutes to add to UTC)
 router.get('/overview', requirePermission('overview'), (req, res) => {
-  const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
-  const data = overview(getDB(), { days, tz: parseTz(req.query.tz) });
+  const data = overview(getDB(), { days: periodDays(req.query.days), tz: parseTz(req.query.tz) });
   if (!can(req.user, 'ai')) data.ai_cost = null;
   res.json(data);
 });
@@ -259,6 +260,13 @@ router.delete('/patch-notes/:id', requirePermission('patch_notes'), (req, res) =
 // GET /api/admin/universities — default universities (see services/universities.js)
 router.get('/universities', requirePermission('universities'), (req, res) => {
   res.json({ universities: listUniversities() });
+});
+
+// GET /api/admin/universities/stats?days=30&tz=300 — numbers per university, from its tests
+router.get('/universities/stats', requirePermission('universities'), (req, res) => {
+  res.json(universityStats(getDB(), {
+    days: periodDays(req.query.days), tz: parseTz(req.query.tz), withPrivate: can(req.user, 'tests.private'),
+  }));
 });
 
 // POST /api/admin/universities

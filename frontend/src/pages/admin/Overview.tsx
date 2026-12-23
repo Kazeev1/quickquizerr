@@ -44,8 +44,8 @@ interface OverviewData {
   recent_users: { id: number; username: string; email_verified: number; created_at: string }[];
 }
 
-type Days = '7' | '30' | '90' | '365';
-const RANGES: { key: Days; label: string }[] = [
+export type Days = '7' | '30' | '90' | '365';
+export const RANGES: { key: Days; label: string }[] = [
   { key: '7', label: '7 дней' },
   { key: '30', label: '30 дней' },
   { key: '90', label: '90 дней' },
@@ -432,82 +432,15 @@ function niceMax(v: number) {
 }
 
 function DailyBars({ series, metric }: { series: DayPoint[]; metric: Metric }) {
-  const [ref, width] = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
-  const height = width < 520 ? 200 : 240;
-  const iw = Math.max(0, width - PAD.left - PAD.right);
-  const ih = height - PAD.top - PAD.bottom;
-  const n = series.length;
-  const values = series.map((p) => p[metric]);
-  const max = niceMax(Math.max(...values, 0));
-  const slot = n ? iw / n : 0;
-  const gap = slot > 8 ? 2 : slot > 3 ? 1 : 0;
-  const bw = Math.max(1, slot - gap);
-  const y = (v: number) => PAD.top + ih - (v / max) * ih;
-  const ticks = [0, max / 2, max];
   const meta = METRICS.find((m) => m.key === metric)!;
-
-  // X labels: about one per 70px
-  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 70))));
-  const total = values.reduce((a, b) => a + b, 0);
-
-  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
-    const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
-    const i = Math.floor((e.clientX - box.left - PAD.left) / slot);
-    setHover(Math.min(n - 1, Math.max(0, i)));
-  };
-
-  const h = hover !== null ? series[hover] : null;
+  const total = series.reduce((sum, p) => sum + p[metric], 0);
 
   return (
     <div>
-      <div ref={ref} className="relative select-none" style={{ height }}>
-        {width > 0 && (
-          <svg width={width} height={height} className="block overflow-visible" role="img" aria-label={`${meta.label} по дням`}>
-            {ticks.map((t) => (
-              <g key={t}>
-                <line x1={PAD.left} x2={PAD.left + iw} y1={y(t)} y2={y(t)} stroke="var(--border)" />
-                <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="progress-axis">
-                  {Number.isInteger(t) ? t : t.toFixed(1)}
-                </text>
-              </g>
-            ))}
-            {series.map((p, i) => (i % every === 0 || i === n - 1) && (i === n - 1 || n - 1 - i >= every * 0.6) ? (
-              <text key={p.day} x={PAD.left + i * slot + slot / 2} y={height - 6} textAnchor="middle" className="progress-axis">
-                {fmtDay.format(dayDate(p.day)).replace('.', '')}
-              </text>
-            ) : null)}
-            {series.map((p, i) => {
-              const v = p[metric];
-              if (!v) return null;
-              const top = y(v);
-              const hgt = PAD.top + ih - top;
-              const r = Math.min(4, bw / 2, hgt);
-              const x0 = PAD.left + i * slot + gap / 2;
-              return (
-                <path
-                  key={`${metric}-${p.day}`}
-                  className="progress-bar"
-                  style={{ animationDelay: `${Math.min(i, 60) * 6}ms` }}
-                  d={`M${x0},${PAD.top + ih}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + bw - r}Q${x0 + bw},${top} ${x0 + bw},${top + r}V${PAD.top + ih}Z`}
-                  fill="var(--accent)"
-                  fillOpacity={hover === null || hover === i ? 1 : 0.45}
-                />
-              );
-            })}
-            {h && hover !== null && !h[metric] && (
-              <line x1={PAD.left + hover * slot + slot / 2} x2={PAD.left + hover * slot + slot / 2} y1={PAD.top} y2={PAD.top + ih} stroke="var(--border-strong)" strokeDasharray="3 3" />
-            )}
-            <rect
-              x={PAD.left} y={0} width={iw} height={height} fill="transparent"
-              style={{ touchAction: 'pan-y' }}
-              onPointerMove={onMove} onPointerDown={onMove}
-              onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
-            />
-          </svg>
-        )}
-        {h && hover !== null && (
-          <Tip x={PAD.left + hover * slot + slot / 2} y={y(h[metric])} width={width}>
+      <DayBars
+        series={series} value={(p) => p[metric]} label={meta.label}
+        tip={(h) => (
+          <>
             <div className="text-[12px] text-atlas-ink-2 mb-1.5 first-letter:uppercase">{fmtLongDay.format(dayDate(h.day))}</div>
             <div className="metric text-[18px] font-semibold text-atlas-ink mb-1.5">
               {h[metric]} <span className="text-[12px] font-normal text-atlas-ink-2">{plural(h[metric], ...meta.unit)}</span>
@@ -520,14 +453,110 @@ function DailyBars({ series, metric }: { series: DayPoint[]; metric: Metric }) {
               <span>Начато: <b className="text-atlas-ink font-medium">{h.starts}</b></span>
               {h.avg_pct != null && <span>Ср. балл: <b className="text-atlas-ink font-medium">{h.avg_pct}%</b></span>}
             </div>
-          </Tip>
+          </>
         )}
-      </div>
+      />
       <div className="mt-2 text-[12px] text-atlas-ink-2">
         {metric === 'active'
           ? 'Наведите на столбец, чтобы увидеть все показатели дня'
           : <>Всего: <span className="metric text-atlas-ink font-medium">{fmtNum(total)}</span> {plural(total, ...meta.unit)}</>}
       </div>
+    </div>
+  );
+}
+
+/** One bar per day, with a tooltip for the day under the pointer. `parts` splits a bar into coloured pieces, bottom first. */
+export function DayBars<P extends { day: string }>({ series, value, label, tip, parts }: {
+  series: P[]; value: (p: P) => number; label: string; tip: (p: P) => React.ReactNode;
+  parts?: (p: P) => { key: string; value: number; color: string }[];
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const height = width < 520 ? 200 : 240;
+  const iw = Math.max(0, width - PAD.left - PAD.right);
+  const ih = height - PAD.top - PAD.bottom;
+  const n = series.length;
+  const values = series.map(value);
+  const max = niceMax(Math.max(...values, 0));
+  const slot = n ? iw / n : 0;
+  const gap = slot > 8 ? 2 : slot > 3 ? 1 : 0;
+  const bw = Math.max(1, slot - gap);
+  const y = (v: number) => PAD.top + ih - (v / max) * ih;
+  const ticks = [0, max / 2, max];
+
+  // X labels: about one per 70px
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 70))));
+
+  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
+    const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
+    const i = Math.floor((e.clientX - box.left - PAD.left) / slot);
+    setHover(Math.min(n - 1, Math.max(0, i)));
+  };
+
+  const h = hover !== null ? series[hover] : null;
+
+  return (
+    <div ref={ref} className="relative select-none" style={{ height }}>
+      {width > 0 && (
+        <svg width={width} height={height} className="block overflow-visible" role="img" aria-label={`${label} по дням`}>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={PAD.left} x2={PAD.left + iw} y1={y(t)} y2={y(t)} stroke="var(--border)" />
+              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="progress-axis">
+                {Number.isInteger(t) ? t : t.toFixed(1)}
+              </text>
+            </g>
+          ))}
+          {series.map((p, i) => (i % every === 0 || i === n - 1) && (i === n - 1 || n - 1 - i >= every * 0.6) ? (
+            <text key={p.day} x={PAD.left + i * slot + slot / 2} y={height - 6} textAnchor="middle" className="progress-axis">
+              {fmtDay.format(dayDate(p.day)).replace('.', '')}
+            </text>
+          ) : null)}
+          {series.map((p, i) => {
+            const v = values[i];
+            if (!v) return null;
+            const x0 = PAD.left + i * slot + gap / 2;
+            const pieces = (parts?.(p) ?? [{ key: 'all', value: v, color: 'var(--accent)' }]).filter((s) => s.value > 0);
+            let below = 0;
+            return (
+              <g
+                key={`${label}-${p.day}`}
+                className="progress-bar"
+                style={{ animationDelay: `${Math.min(i, 60) * 6}ms` }}
+                fillOpacity={hover === null || hover === i ? 1 : 0.45}
+              >
+                {pieces.map((s, k) => {
+                  const base = y(below);
+                  below += s.value;
+                  const last = k === pieces.length - 1;
+                  const full = base - y(below);
+                  // Pieces are kept apart by a thin gap; only the top one is rounded
+                  const top = y(below) + (last ? 0 : full > 6 ? 2 : full > 2 ? 1 : 0);
+                  const r = last ? Math.min(4, bw / 2, base - top) : 0;
+                  return (
+                    <path
+                      key={s.key} fill={s.color}
+                      d={`M${x0},${base}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + bw - r}Q${x0 + bw},${top} ${x0 + bw},${top + r}V${base}Z`}
+                    />
+                  );
+                })}
+              </g>
+            );
+          })}
+          {h && hover !== null && !value(h) && (
+            <line x1={PAD.left + hover * slot + slot / 2} x2={PAD.left + hover * slot + slot / 2} y1={PAD.top} y2={PAD.top + ih} stroke="var(--border-strong)" strokeDasharray="3 3" />
+          )}
+          <rect
+            x={PAD.left} y={0} width={iw} height={height} fill="transparent"
+            style={{ touchAction: 'pan-y' }}
+            onPointerMove={onMove} onPointerDown={onMove}
+            onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
+          />
+        </svg>
+      )}
+      {h && hover !== null && (
+        <Tip x={PAD.left + hover * slot + slot / 2} y={y(value(h))} width={width}>{tip(h)}</Tip>
+      )}
     </div>
   );
 }
