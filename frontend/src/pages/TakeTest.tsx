@@ -90,7 +90,7 @@ export default function TakeTest() {
   const [loadingExplain, setLoadingExplain] = useState<Record<number, boolean>>({});
   const [translations, setTranslations] = useState<Record<number, Partial<Record<TranslationLang, string>>>>({});
   const [transLoading, setTransLoading] = useState<Record<number, TranslationLang | null>>({});
-  const [activeLang, setActiveLang] = useState<Record<number, 'original' | TranslationLang>>({});
+  const [activeLang, setActiveLang] = useState<Record<number, TranslationLang>>({});
   // «Задайте вопрос по теме»: chats by question id (kept ones come from the server, see AskChat)
   const [chats, setChats] = useState<Record<number, ChatState>>({});
   const [loading, setLoading] = useState(true);
@@ -547,22 +547,16 @@ export default function TakeTest() {
   };
 
   const fetchTranslation = async (idx: number, lang: TranslationLang) => {
-    const existing = translations[idx]?.[lang];
-    if (existing) {
+    // The explanation itself is in Russian, so RU needs no translation
+    if (lang === 'RU' || translations[idx]?.[lang]) {
       setActiveLang((a) => ({ ...a, [idx]: lang }));
       return;
     }
 
-    const currentLang = activeLang[idx] || 'original';
-    const sourceText =
-      currentLang !== 'original' && translations[idx]?.[currentLang as TranslationLang]
-        ? translations[idx]![currentLang as TranslationLang]!
-        : explanations[idx];
-
     setTransLoading((t) => ({ ...t, [idx]: lang }));
     try {
       const { data } = await api.post('/ai/translate', {
-        text: sourceText, lang, test_id: Number(id), question_id: questions[idx]?.id,
+        text: explanations[idx], lang, test_id: Number(id), question_id: questions[idx]?.id,
       });
       setTranslations((t) => ({ ...t, [idx]: { ...(t[idx] || {}), [lang]: data.translated } }));
       setActiveLang((a) => ({ ...a, [idx]: lang }));
@@ -575,9 +569,7 @@ export default function TakeTest() {
   };
 
   const getDisplayedExplanation = (idx: number): string => {
-    const lang = activeLang[idx] || 'original';
-    if (lang === 'original') return explanations[idx] || '';
-    return translations[idx]?.[lang as TranslationLang] || explanations[idx] || '';
+    return translations[idx]?.[activeLang[idx] || 'RU'] || explanations[idx] || '';
   };
 
   const handleSubmit = async () => {
@@ -688,7 +680,7 @@ export default function TakeTest() {
   const answeredCount = questions.length - unanswered;
   const currentIsCorrect = isConfirmed && isRight(current);
   const explanationText = getDisplayedExplanation(current);
-  const currentActiveLang = activeLang[current] || 'original';
+  const currentActiveLang = activeLang[current] || 'RU';
   const currentTransLoading = transLoading[current];
   const showConfirm = mode !== 'exam' && isMultiple && !isConfirmed && selected.length > 0;
 
@@ -1002,15 +994,6 @@ export default function TakeTest() {
                         {currentTransLoading === lang ? <Loader2 size={10} className="animate-spin inline" /> : lang}
                       </button>
                     ))}
-                    {currentActiveLang !== 'original' && (
-                      <button
-                        onClick={() => setActiveLang((a) => ({ ...a, [current]: 'original' }))}
-                        className="text-xs px-1.5 py-0.5 rounded text-atlas-ink-3 hover:text-atlas-ink-2 transition-colors"
-                        title="Показать оригинал"
-                      >
-                        ↩
-                      </button>
-                    )}
                   </div>
                 </div>
                 <RichText text={explanationText} className="text-[14px] leading-[1.65]" />

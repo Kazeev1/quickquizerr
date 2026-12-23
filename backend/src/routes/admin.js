@@ -6,6 +6,7 @@ const { logRequest } = require('../services/eventLog');
 const { countedAttempt } = require('../services/countedAttempts');
 const { listUniversities, addUniversity, removeUniversity } = require('../services/universities');
 const { can, isAdmin, cleanPermissions, readPermissions } = require('../services/permissions');
+const { invalidate: invalidateFeed } = require('../services/finishFeed');
 const { canBlockTest, canDeleteTest } = require('../services/testAccess');
 
 const router = express.Router();
@@ -108,6 +109,42 @@ router.put('/users/:id/block', requirePermission('users.block'), (req, res) => {
   logRequest(req, 'admin_block_user', { target_id: user.id, target_name: user.username, blocked: !user.is_blocked });
 
   res.json({ is_blocked: !user.is_blocked });
+});
+
+// PUT /api/admin/users/:id { username?, email? }. Admin only: whoever sets the email controls the account.
+router.put('/users/:id', requireAdmin, (req, res) => {
+  const db = getDB();
+  const user = db.prepare('SELECT id, username, email, role FROM users WHERE id = ?').get(req.params.id);
+  if (!user) return res.status(404).json({ error: 'Пользователь не найден' });
+  // The admin account is found by ADMIN_EMAIL on start (db/init.js)
+  if (isAdmin(user)) return res.status(403).json({ error: 'Данные администратора здесь не меняются' });
+
+  const username = req.body?.username === undefined ? user.username : String(req.body.username).trim();
+  const email = req.body?.email === undefined ? user.email : String(req.body.email).trim().toLowerCase();
+  if (username.length < 2) return res.status(400).json({ error: 'Имя пользователя слишком короткое' });
+  if (username.length > 60) return res.status(400).json({ error: 'Имя пользователя слишком длинное' });
+  if (email !== user.email) {
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Неверный формат email' });
+    if (db.prepare('SELECT 1 FROM users WHERE email = ? AND id != ?').get(email, user.id)) {
+      return res.status(409).json({ error: 'Этот email уже занят другим пользователем' });
+    }
+    // The new address is not confirmed, and the link sent to the old one must not confirm it
+    db.prepare(
+      'UPDATE users SET email = ?, email_verified = 0, email_verify_token = NULL, email_verify_expires = NULL WHERE id = ?'
+    ).run(email, user.id);
+  }
+  if (username !== user.username) {
+    db.prepare('UPDATE users SET username = ? WHERE id = ?').run(username, user.id);
+    invalidateFeed();
+  }
+  if (email !== user.email || username !== user.username) {
+    logRequest(req, 'admin_edit_user', {
+      target_id: user.id, target_name: username,
+      ...(username !== user.username && { old_name: user.username }),
+      ...(email !== user.email && { target_email: email, old_email: user.email }),
+    });
+  }
+  res.json({ username, email });
 });
 
 // PUT /api/admin/users/:id/permissions { permissions: ['tests.edit', …] }: the full new list, [] takes everything away

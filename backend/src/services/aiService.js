@@ -379,7 +379,8 @@ async function explainQuestion({ type, text, options, correctAnswers }, meter = 
       {
         role: 'system',
         content:
-          'You are a teacher. Give a brief explanation (2-4 sentences) of why the given answer is correct. Reply in the same language as the question. Do not repeat the question. ' +
+          'You are a teacher. Give a brief explanation (2-4 sentences) of why the given answer is correct. Always reply in Russian, whatever the language of the question; ' +
+          'keep terms and quotes from the question in their original language where the translation would lose the point. Do not repeat the question. ' +
           FORMAT_RULES,
       },
       {

@@ -11,6 +11,7 @@ import Toast from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import { can, type Permission } from '../lib/permissions';
 import PermissionsDialog from './admin/PermissionsDialog';
+import EditUserDialog from './admin/EditUserDialog';
 import Overview from './admin/Overview';
 import Universities from './admin/Universities';
 import EventLog, { type LogFilters } from './admin/EventLog';
@@ -37,7 +38,7 @@ const TAB_RIGHTS: Record<Tab, Permission[]> = {
   'patch-notes': ['patch_notes'],
 };
 const errorText = (err: any, fallback: string): string => err.response?.data?.error || fallback;
-const LOG_KEYS = ['group', 'action', 'user_id', 'user', 'anon', 'test_id', 'test', 'from', 'to', 'page'];
+const LOG_KEYS = ['group', 'kind', 'action', 'user_id', 'user', 'anon', 'test_id', 'test', 'from', 'to', 'page'];
 
 export default function Admin() {
   const [params, setParams] = useSearchParams();
@@ -111,6 +112,7 @@ function UsersTab({ onOpenLogs }: { onOpenLogs?: (f: LogFilters) => void }) {
   const { user: me } = useAuth();
   const isAdmin = me?.role === 'admin';
   const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [renaming, setRenaming] = useState<AdminUser | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -230,6 +232,11 @@ function UsersTab({ onOpenLogs }: { onOpenLogs?: (f: LogFilters) => void }) {
                           {u.permissions.length > 0 && <span className="metric text-atlas-accent">{u.permissions.length}</span>}
                         </button>
                       )}
+                      {isAdmin && (
+                        <button onClick={() => setRenaming(u)} className="btn-secondary btn-sm text-xs" title="Изменить ник и email" aria-label="Изменить ник и email">
+                          <Edit2 size={12} />
+                        </button>
+                      )}
                       {can(me, 'users.block') && mayTouch(u) && (
                         <button onClick={() => toggleBlock(u.id)} className="btn-secondary btn-sm text-xs" title={u.is_blocked ? 'Разблокировать' : 'Заблокировать'}>
                           <Ban size={12} />
@@ -254,6 +261,12 @@ function UsersTab({ onOpenLogs }: { onOpenLogs?: (f: LogFilters) => void }) {
           <span className="text-[12.5px] text-atlas-ink-2 metric">{page} / {pages}</span>
           <button className="log-page" disabled={page >= pages} onClick={() => setPage(page + 1)}>›</button>
         </div>
+      )}
+      {renaming && (
+        <EditUserDialog
+          person={renaming} onClose={() => setRenaming(null)}
+          onSaved={() => { setRenaming(null); fetchUsers(); }}
+        />
       )}
       {editing && (
         <PermissionsDialog

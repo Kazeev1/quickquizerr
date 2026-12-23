@@ -8,7 +8,7 @@ import api from '../../api/client';
 import { permissionName } from '../../lib/permissions';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import {
-  GROUPS, MODE_LABELS, TZ, actionMeta, fmtDuration, fmtNum, fullTime, plural, relTime,
+  AI_KINDS, GROUPS, MODE_LABELS, TZ, actionMeta, fmtDuration, fmtNum, fullTime, plural, relTime,
 } from './shared';
 
 interface EventItem {
@@ -33,6 +33,7 @@ interface EventsResponse {
   pages: number;
   limit: number;
   groups: Record<string, number>;
+  ai_kinds: Record<string, number>;
   actions: string[];
   filter_user: { id: number; username: string | null; email?: string } | null;
   filter_test: { id: number; title: string | null } | null;
@@ -40,7 +41,7 @@ interface EventsResponse {
 
 export type LogFilters = Record<string, string>;
 
-/** Filter keys kept in the URL: group, action, user_id, user, anon, test_id, test, from, to, page */
+/** Filter keys kept in the URL: group, kind, action, user_id, user, anon, test_id, test, from, to, page */
 export default function EventLog({ filters, onChange }: { filters: LogFilters; onChange: (f: LogFilters) => void }) {
   const [data, setData] = useState<EventsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,7 +104,7 @@ export default function EventLog({ filters, onChange }: { filters: LogFilters; o
           return (
             <button
               key={g.key}
-              onClick={() => set({ group: g.key === 'all' ? '' : g.key, action: '' })}
+              onClick={() => set({ group: g.key === 'all' ? '' : g.key, kind: '', action: '' })}
               className={`log-chip ${active ? 'is-active' : ''}`}
             >
               {g.label}
@@ -112,6 +113,30 @@ export default function EventLog({ filters, onChange }: { filters: LogFilters; o
           );
         })}
       </div>
+
+      {/* Kinds of AI requests */}
+      {group === 'ai' && (
+        <div
+          className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}
+          role="group" aria-label="Тип обращения к ИИ"
+        >
+          {AI_KINDS.map((k) => {
+            const count = (k.key ? data?.ai_kinds[k.key] : data?.groups.ai) ?? null;
+            const active = (filters.kind || '') === k.key;
+            return (
+              <button
+                key={k.key}
+                onClick={() => set({ kind: k.key })}
+                aria-pressed={active}
+                className={`log-chip ${active ? 'is-active' : ''}`}
+              >
+                {k.label}
+                {count != null && <span className="metric log-chip-count">{fmtNum(count)}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="result-panel grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto_auto] gap-2.5 items-center">
@@ -207,7 +232,7 @@ export default function EventLog({ filters, onChange }: { filters: LogFilters; o
                   key={ev.id} ev={ev} open={open.has(ev.id)} onToggle={() => toggle(ev.id)}
                   onUser={(id) => { setUserText(''); set({ user_id: String(id), user: '', anon: '' }); }}
                   onTest={(id) => { setTestText(''); set({ test_id: String(id), test: '' }); }}
-                  onAction={(a) => set({ action: a, group: '' })}
+                  onAction={(a) => set({ action: a, group: '', kind: '' })}
                 />
               ))}
             </ul>
@@ -269,7 +294,7 @@ const DETAIL_LABELS: Record<string, string> = {
   question: 'Вопрос', user_question: 'Вопрос пользователя', question_id: 'ID вопроса', folder_id: 'ID папки',
   name: 'Название', task: 'Задача', passed: 'Пройдено проверок', reason: 'Причина', email: 'Email',
   kind: 'Тип', target_id: 'ID пользователя', target_name: 'Пользователь', target_email: 'Email', blocked: 'Заблокирован',
-  granted: 'Выданы права', revoked: 'Сняты права', answer_changed: 'Изменён ответ', test_id: 'ID теста', test_title: 'Тест',
+  old_name: 'Прежний ник', old_email: 'Прежний email', granted: 'Выданы права', revoked: 'Сняты права', answer_changed: 'Изменён ответ', test_id: 'ID теста', test_title: 'Тест',
 };
 
 const REASONS: Record<string, string> = { user_not_found: 'нет такого email', wrong_password: 'неверный пароль' };
