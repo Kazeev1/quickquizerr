@@ -21,50 +21,14 @@ import { useExamTheme } from '../examThemes/registry';
 import ExamThemePicker from '../examThemes/ExamThemePicker';
 import '../examThemes/picker.css';
 import { wrongIdsFromResult, frequentMistakeIds } from '../lib/mistakes';
+import { SPRINT_COUNT, pickSprint, shuffle } from '../lib/sprintPick';
 import {
   type SavedAttempt, type Verdict, loadAttempt, saveAttempt, saveAttemptOnExit, writeLocal, clearLocal,
   setAttemptSafe, consumeQuietResume,
 } from '../lib/testProgress';
 
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-function weightedSample<T>(items: T[], weights: number[], count: number): T[] {
-  const result: T[] = [];
-  const rem = [...items];
-  const remW = [...weights];
-
-  for (let i = 0; i < Math.min(count, items.length); i++) {
-    const total = remW.reduce((a, b) => a + b, 0);
-    let r = Math.random() * total;
-    let idx = 0;
-    for (; idx < remW.length - 1; idx++) {
-      r -= remW[idx];
-      if (r <= 0) break;
-    }
-    result.push(rem[idx]);
-    rem.splice(idx, 1);
-    remW.splice(idx, 1);
-  }
-
-  return result;
-}
-
 function isAnswerCorrect(selected: number[], correct: number[]) {
   return selected.length === correct.length && selected.every((s) => correct.includes(s));
-}
-
-interface QuestionStat {
-  correct_streak: number;
-  wrong_streak: number;
-  total_answers: number;
-  last_correct: number;
 }
 
 type TranslationLang = 'RU' | 'KZ' | 'EN';
@@ -186,19 +150,9 @@ export default function TakeTest() {
         if (mode === 'sprint' && user) {
           try {
             const { data: statsData } = await api.get(`/tests/${id}/question-stats`);
-            const stats: Record<number, QuestionStat> = statsData.stats;
-
-            const weights = allQs.map((q) => {
-              const s = stats[q.id];
-              if (!s) return 15;
-              if (s.total_answers > 0 && !s.last_correct) return 20;
-              if (s.correct_streak >= 3) return Math.max(10 / 4, 0.5);
-              return 10;
-            });
-
-            allQs = weightedSample(allQs, weights, 30);
+            allQs = pickSprint(allQs, statsData.stats, statsData.previous_sprint);
           } catch {
-            allQs = allQs.slice(0, 30);
+            allQs = allQs.slice(0, SPRINT_COUNT);
           }
         } else if (mode === 'exam') {
           allQs = allQs.slice(0, examCount);

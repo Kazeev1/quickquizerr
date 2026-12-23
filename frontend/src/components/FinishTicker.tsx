@@ -22,7 +22,6 @@ const FRESH_MS = 2 * 60 * 1000;
 const MODE_LABEL: Record<string, string> = {
   sprint: 'быстрый',
   exam: 'экзамен',
-  mistakes: 'ошибки',
 };
 
 function ago(iso: string, now: number) {

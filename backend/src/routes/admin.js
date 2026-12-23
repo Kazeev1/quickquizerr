@@ -3,6 +3,7 @@ const { getDB } = require('../db/init');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const { overview, listEvents, parseTz } = require('../services/adminStats');
 const { logRequest } = require('../services/eventLog');
+const { countedAttempt } = require('../services/countedAttempts');
 const { listUniversities, addUniversity, removeUniversity } = require('../services/universities');
 
 const router = express.Router();
@@ -36,8 +37,8 @@ router.get('/users', (req, res) => {
   const users = db
     .prepare(
       `SELECT id, email, username, role, is_blocked, email_verified, created_at, last_seen_at,
-         (SELECT COUNT(*) FROM test_results r WHERE r.user_id = users.id) AS attempts,
-         (SELECT ROUND(AVG(CASE WHEN r.total > 0 THEN r.score * 100.0 / r.total END)) FROM test_results r WHERE r.user_id = users.id) AS avg_pct,
+         (SELECT COUNT(*) FROM test_results r WHERE r.user_id = users.id AND ${countedAttempt('r')}) AS attempts,
+         (SELECT ROUND(AVG(CASE WHEN r.total > 0 THEN r.score * 100.0 / r.total END)) FROM test_results r WHERE r.user_id = users.id AND ${countedAttempt('r')}) AS avg_pct,
          (SELECT COUNT(*) FROM tests t WHERE t.author_id = users.id) AS tests_created,
          (SELECT MAX(created_at) FROM user_logs l WHERE l.user_id = users.id AND l.action NOT IN ('login_failed', 'login_blocked')) AS last_event_at
        FROM users ${where}

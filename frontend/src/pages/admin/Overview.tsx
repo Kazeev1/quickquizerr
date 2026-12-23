@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, BookOpen, CalendarDays, CheckCircle2,
-  Clock, Coins, Flame, GraduationCap, Hourglass, Languages, MessageCircleQuestion, RotateCcw, ShieldAlert,
+  Clock, Coins, Flame, GraduationCap, Hourglass, Languages, MessageCircleQuestion, ShieldAlert,
   Sparkles, Target, Trophy, Upload, UserPlus, Users, UserX, Zap, AlertTriangle,
 } from 'lucide-react';
 import api from '../../api/client';
@@ -59,7 +59,7 @@ const METRICS: { key: Metric; label: string; unit: [string, string, string] }[] 
   { key: 'ai', label: 'Запросы к ИИ', unit: ['запрос', 'запроса', 'запросов'] },
 ];
 
-const MODE_ICONS: Record<string, typeof BookOpen> = { normal: BookOpen, sprint: Zap, exam: GraduationCap, mistakes: RotateCcw };
+const MODE_ICONS: Record<string, typeof BookOpen> = { normal: BookOpen, sprint: Zap, exam: GraduationCap };
 
 export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<string, string>) => void }) {
   const [days, setDays] = useState<Days>(() => (localStorage.getItem('adminDays') as Days) || '30');
