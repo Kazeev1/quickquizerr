@@ -34,6 +34,9 @@ const AI_ACTIONS = {
   translate: ['translate.request', 'anon_translate'],
 };
 
+// Second filter level inside the «ИИ» group of the journal
+const AI_KINDS = { ...AI_ACTIONS, error: ['ai.error'] };
+
 // Not a sign that the person used the app
 const NOT_ACTIVITY = ['login_failed', 'login_blocked'];
 
@@ -354,7 +357,7 @@ function parseDetails(raw) {
 }
 
 /**
- * Filters: group (EVENT_GROUPS key or 'admin'), action, user_id, user (name/email text), anon,
+ * Filters: group (EVENT_GROUPS key or 'admin'), kind (AI_KINDS key, only with group=ai), action, user_id, user (name/email text), anon,
  * test_id, test (title text), from/to (local dates).
  */
 function buildEventFilter(q, tz, { skipGroup = false } = {}) {
@@ -367,8 +370,9 @@ function buildEventFilter(q, tz, { skipGroup = false } = {}) {
     } else if (q.group === 'admin') {
       where.push("ul.action LIKE 'admin\\_%' ESCAPE '\\'");
     } else if (q.group && EVENT_GROUPS[q.group]) {
-      where.push(`ul.action IN (${placeholders(EVENT_GROUPS[q.group])})`);
-      params.push(...EVENT_GROUPS[q.group]);
+      const actions = (q.group === 'ai' && Object.hasOwn(AI_KINDS, q.kind) && AI_KINDS[q.kind]) || EVENT_GROUPS[q.group];
+      where.push(`ul.action IN (${placeholders(actions)})`);
+      params.push(...actions);
     }
   }
   const uid = parseInt(q.user_id, 10);
@@ -492,10 +496,13 @@ function listEvents(db, q, tz) {
     .all(...facetFilter.params);
   const groups = { all: 0, admin: 0 };
   for (const g of Object.keys(EVENT_GROUPS)) groups[g] = 0;
+  const aiKinds = {};
+  for (const k of Object.keys(AI_KINDS)) aiKinds[k] = 0;
   for (const { action, n } of byAction) {
     groups.all += n;
     if (action.startsWith('admin_')) groups.admin += n;
     for (const [g, list] of Object.entries(EVENT_GROUPS)) if (list.includes(action)) groups[g] += n;
+    for (const [k, list] of Object.entries(AI_KINDS)) if (list.includes(action)) aiKinds[k] += n;
   }
 
   // Names for the active user/test filter chips
@@ -515,6 +522,7 @@ function listEvents(db, q, tz) {
     pages: Math.max(1, Math.ceil(total / limit)),
     limit,
     groups,
+    ai_kinds: aiKinds,
     actions: byAction.map((a) => a.action).sort(),
     filter_user: filterUser,
     filter_test: filterTest,

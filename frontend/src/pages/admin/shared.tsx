@@ -99,6 +99,15 @@ export const GROUPS: { key: EventGroup | 'all'; label: string }[] = [
   { key: 'admin', label: 'Админ' },
 ];
 
+/** Second filter level inside «ИИ»; keys match AI_KINDS on the server. */
+export const AI_KINDS: { key: string; label: string }[] = [
+  { key: '', label: 'Все обращения' },
+  { key: 'ask', label: 'Вопросы' },
+  { key: 'explain', label: 'Объяснения' },
+  { key: 'translate', label: 'Переводы' },
+  { key: 'error', label: 'Ошибки' },
+];
+
 interface ActionMeta { label: string; group: EventGroup; Icon: LucideIcon; tone?: 'danger' | 'success' }
 
 export const ACTIONS: Record<string, ActionMeta> = {

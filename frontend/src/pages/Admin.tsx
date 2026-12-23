@@ -21,7 +21,7 @@ const TABS: [Tab, string, typeof Users][] = [
   ['ai-logs', 'Логи ИИ', AlertTriangle],
   ['patch-notes', 'Патч-ноты', Megaphone],
 ];
-const LOG_KEYS = ['group', 'action', 'user_id', 'user', 'anon', 'test_id', 'test', 'from', 'to', 'page'];
+const LOG_KEYS = ['group', 'kind', 'action', 'user_id', 'user', 'anon', 'test_id', 'test', 'from', 'to', 'page'];
 
 export default function Admin() {
   const [params, setParams] = useSearchParams();
