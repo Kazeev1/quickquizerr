@@ -3,12 +3,15 @@ import type { FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import api from '../../api/client';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import { fmtNum, plural } from './shared';
 
-interface University { id: number; name: string }
+interface Stats { tests: number; attempts: number; users: number; avg_pct: number | null }
+interface University extends Stats { id: number; name: string }
+interface Data { universities: University[]; others: (Stats & { name: string })[]; none: Stats | null }
 
-/** Default universities: what everyone sees in the university field and the catalog filter. */
+/** Default universities (what everyone sees in the university field and the catalog filter) and numbers from their tests. */
 export default function Universities() {
-  const [items, setItems] = useState<University[] | null>(null);
+  const [data, setData] = useState<Data | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -16,8 +19,8 @@ export default function Universities() {
   const load = () =>
     api
       .get('/admin/universities')
-      .then(({ data }) => setItems(data.universities))
-      .catch(() => { setItems((u) => u ?? []); setError('Не удалось загрузить список'); });
+      .then(({ data }) => setData(data))
+      .catch(() => { setData((d) => d ?? { universities: [], others: [], none: null }); setError('Не удалось загрузить список'); });
 
   useEffect(() => { load(); }, []);
 
@@ -48,14 +51,16 @@ export default function Universities() {
     await load();
   };
 
-  if (!items) return <LoadingSpinner />;
+  if (!data) return <LoadingSpinner />;
+
+  const { universities, others, none } = data;
 
   return (
-    <div className="max-w-xl">
+    <div className="max-w-3xl">
       <p className="text-sm text-atlas-ink-2 mb-4">
         Эти университеты видят все при выборе. На главной показываются только те, у которых есть тесты. Если пользователь впишет свой, он останется только в его тесте.
       </p>
-      <form onSubmit={add} className="flex gap-2 mb-4">
+      <form onSubmit={add} className="flex gap-2 mb-4 max-w-xl">
         <input
           className="input flex-1 min-w-0"
           placeholder="Название университета"
@@ -70,20 +75,69 @@ export default function Universities() {
         </button>
       </form>
       {error && <p role="alert" className="text-sm text-atlas-danger mb-4">{error}</p>}
-      {items.length === 0 ? (
-        <div className="card p-8 text-center text-atlas-ink-2">Список пуст. Добавьте первый университет.</div>
-      ) : (
-        <ul className="card m-0 p-0 list-none divide-y divide-atlas-border">
-          {items.map((u) => (
-            <li key={u.id} className="flex items-center justify-between gap-3 pl-4 pr-2 py-2">
-              <span className="min-w-0 break-words text-atlas-ink">{u.name}</span>
-              <button onClick={() => remove(u)} className="btn-ghost p-2.5 shrink-0 text-atlas-danger" aria-label={`Удалить ${u.name}`}>
-                <Trash2 size={16} />
-              </button>
-            </li>
-          ))}
-        </ul>
+      {universities.length === 0 && (
+        <div className="card p-8 mb-4 text-center text-atlas-ink-2">Список пуст. Добавьте первый университет.</div>
+      )}
+      {(universities.length > 0 || others.length > 0 || none) && (
+        <div className="card overflow-hidden">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="text-[12px] text-atlas-ink-2">
+                <th scope="col" className="font-medium text-left pl-4 pr-2 py-2.5 w-full">Вуз</th>
+                <th scope="col" className={`${NUM} font-medium`}>Тесты</th>
+                <th scope="col" className={`${NUM} font-medium`}>Прохождения</th>
+                <th scope="col" className={`${NUM} font-medium`}>Люди</th>
+                <th scope="col" className="font-medium text-right px-2 whitespace-nowrap">Ср. балл</th>
+                <th><span className="sr-only">Действия</span></th>
+              </tr>
+            </thead>
+            {universities.length > 0 && (
+              <tbody>
+                {universities.map((u) => <Row key={u.id} name={u.name} stats={u} onRemove={() => remove(u)} />)}
+              </tbody>
+            )}
+            {(others.length > 0 || none) && (
+              <tbody>
+                <tr className="border-t border-atlas-border bg-atlas-surface-2">
+                  <th scope="rowgroup" colSpan={6} className="px-4 py-2 text-left text-[12px] font-medium text-atlas-ink-2">Не из списка</th>
+                </tr>
+                {others.map((u) => <Row key={u.name} name={u.name} stats={u} />)}
+                {none && <Row name="Вуз не указан" stats={none} />}
+              </tbody>
+            )}
+          </table>
+        </div>
       )}
     </div>
+  );
+}
+
+const NUM = 'hidden sm:table-cell text-right px-3';
+
+/** On a phone the counts go under the name instead of their own columns. */
+function Row({ name, stats, onRemove }: { name: string; stats: Stats; onRemove?: () => void }) {
+  const { tests, attempts, users, avg_pct } = stats;
+  return (
+    <tr className="border-t border-atlas-border">
+      <th scope="row" className="pl-4 pr-2 py-2.5 text-left font-medium text-atlas-ink [overflow-wrap:anywhere]">
+        {name}
+        <span className="sm:hidden block mt-0.5 text-[12px] font-normal text-atlas-ink-2">
+          {fmtNum(tests)} {plural(tests, 'тест', 'теста', 'тестов')}
+          {attempts > 0 && <> · {fmtNum(attempts)} {plural(attempts, 'прохождение', 'прохождения', 'прохождений')}</>}
+          {users > 0 && <> · {fmtNum(users)} {plural(users, 'человек', 'человека', 'человек')}</>}
+        </span>
+      </th>
+      <td className={`${NUM} metric text-atlas-ink`}>{fmtNum(tests)}</td>
+      <td className={`${NUM} metric text-atlas-ink`}>{fmtNum(attempts)}</td>
+      <td className={`${NUM} metric text-atlas-ink`}>{fmtNum(users)}</td>
+      <td className="px-2 text-right metric text-atlas-ink">{avg_pct != null ? `${avg_pct}%` : '—'}</td>
+      <td className="pr-2 py-1 text-right">
+        {onRemove && (
+          <button onClick={onRemove} className="btn-ghost p-3 text-atlas-danger" aria-label={`Удалить ${name}`}>
+            <Trash2 size={16} />
+          </button>
+        )}
+      </td>
+    </tr>
   );
 }

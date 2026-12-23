@@ -4,7 +4,7 @@ const { authenticateToken, requireAdmin, requirePermission } = require('../middl
 const { overview, listEvents, parseTz } = require('../services/adminStats');
 const { logRequest } = require('../services/eventLog');
 const { countedAttempt } = require('../services/countedAttempts');
-const { listUniversities, addUniversity, removeUniversity } = require('../services/universities');
+const { universityStats, addUniversity, removeUniversity } = require('../services/universities');
 const { can, isAdmin, cleanPermissions, readPermissions } = require('../services/permissions');
 const { invalidate: invalidateFeed } = require('../services/finishFeed');
 const { canBlockTest, canDeleteTest } = require('../services/testAccess');
@@ -256,9 +256,9 @@ router.delete('/patch-notes/:id', requirePermission('patch_notes'), (req, res) =
   res.json({ message: 'Запись удалена' });
 });
 
-// GET /api/admin/universities — default universities (see services/universities.js)
+// GET /api/admin/universities — default universities and numbers for each (see services/universities.js)
 router.get('/universities', requirePermission('universities'), (req, res) => {
-  res.json({ universities: listUniversities() });
+  res.json(universityStats({ withPrivate: can(req.user, 'tests.private') }));
 });
 
 // POST /api/admin/universities
