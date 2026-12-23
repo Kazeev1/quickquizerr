@@ -12,6 +12,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import StartPanel, { type StartMode } from '../components/StartPanel';
 import ExamThemeSwitch from '../examThemes/ExamThemeSwitch';
 import { useExamTheme } from '../examThemes/registry';
+import QuestionRow from '../components/QuestionRow';
 import Modal from '../components/Modal';
 import Toast from '../components/Toast';
 import { downloadTestBank } from '../lib/exportTest';
@@ -321,16 +322,14 @@ export default function TestDetail() {
                 {hasStats && <span className="text-[13px] text-atlas-ink-2">Сначала то, где вы ошибались</span>}
               </div>
               <div className="card divide-y divide-atlas-border overflow-hidden">
-                {(showAll ? sorted : sorted.slice(0, PREVIEW_COUNT)).map((q, i) => {
-                  const known = hasStats ? KNOWN_LABEL[knownState(questionStats[q.id])] : null;
-                  return (
-                    <div key={q.id} className="flex gap-3 text-sm items-start px-4 py-3">
-                      <span className="num-badge">{i + 1}</span>
-                      <p className="text-atlas-ink-2 line-clamp-2 flex-1 pt-0.5">{q.text}</p>
-                      {known && <span className={`shrink-0 pt-0.5 text-[12.5px] font-medium ${known.cls}`}>{known.text}</span>}
-                    </div>
-                  );
-                })}
+                {(showAll ? sorted : sorted.slice(0, PREVIEW_COUNT)).map((q, i) => (
+                  <QuestionRow
+                    key={q.id}
+                    question={q}
+                    number={i + 1}
+                    label={hasStats ? KNOWN_LABEL[knownState(questionStats[q.id])] : null}
+                  />
+                ))}
                 {questions.length > PREVIEW_COUNT && (
                   <button
                     type="button"
