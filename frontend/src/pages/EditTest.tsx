@@ -11,6 +11,7 @@ import { type QuestionBody, acceptedBody, bodyError, changeType } from '../lib/q
 import Toast from '../components/Toast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../contexts/AuthContext';
+import { canChangeAccess, canEditTest } from '../lib/permissions';
 
 const UNDO_MS = 7000;
 const errorText = (err: any, fallback: string): string => err.response?.data?.error || fallback;
@@ -54,7 +55,7 @@ export default function EditTest() {
         ]);
         if (testRes.status === 'fulfilled') {
           const { data } = testRes.value;
-          if (data.test.author_id !== user?.id && user?.role !== 'admin') {
+          if (!canEditTest(data.test, user)) {
             navigate(`/tests/${id}`);
             return;
           }
@@ -227,10 +228,12 @@ export default function EditTest() {
         <div className="space-y-3">
           <input className="input" placeholder="Название" value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} />
           <UniversityField value={meta.university} onChange={(university) => setMeta((m) => ({ ...m, university }))} />
-          <select className="input" value={meta.access_type} onChange={(e) => setMeta((m) => ({ ...m, access_type: e.target.value }))}>
-            <option value="public">Публичный</option>
-            <option value="private">Приватный (по ссылке)</option>
-          </select>
+          {canChangeAccess(test, user) && (
+            <select className="input" value={meta.access_type} onChange={(e) => setMeta((m) => ({ ...m, access_type: e.target.value }))}>
+              <option value="public">Публичный</option>
+              <option value="private">Приватный (по ссылке)</option>
+            </select>
+          )}
           {metaError && <div role="alert" className="alert-error">{metaError}</div>}
           <button onClick={saveMeta} disabled={savingMeta} className="btn-primary btn-sm">
             <Save size={14} />

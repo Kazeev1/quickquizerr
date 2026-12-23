@@ -29,7 +29,8 @@ interface OverviewData {
     explain: number; ask: number; translate: number; errors: number; total_prev: number; anon: number;
     uploads_ok: number; uploads_error: number; upload_tokens: number;
   };
-  ai_cost: AiCostData;
+  /** null: no right to see the money */
+  ai_cost: AiCostData | null;
   security: { failed_logins: number; anon_actions: number; logins: number };
   pending: number;
   series: DayPoint[];
@@ -61,7 +62,10 @@ const METRICS: { key: Metric; label: string; unit: [string, string, string] }[] 
 
 const MODE_ICONS: Record<string, typeof BookOpen> = { normal: BookOpen, sprint: Zap, exam: GraduationCap };
 
-export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<string, string>) => void }) {
+export default function Overview({ onOpenLogs }: {
+  /** Missing when the person may not open the journal. */
+  onOpenLogs?: (params: Record<string, string>) => void;
+}) {
   const [days, setDays] = useState<Days>(() => (localStorage.getItem('adminDays') as Days) || '30');
   const [data, setData] = useState<OverviewData | null>(null);
   const [error, setError] = useState('');
@@ -170,12 +174,14 @@ export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<s
                         <td className="px-1 py-2.5 text-right metric text-atlas-ink">{t.avg_pct != null ? `${t.avg_pct}%` : '—'}</td>
                         <td className="px-1 py-2.5 text-right metric text-atlas-ink-2 hidden sm:table-cell">{finish != null ? `${finish}%` : '—'}</td>
                         <td className="px-1 py-2.5 text-right">
-                          <button
-                            className="progress-only-btn" title="Журнал по этому тесту"
-                            onClick={() => onOpenLogs({ test_id: String(t.test_id), group: 'tests' })}
-                          >
-                            <ArrowRight size={13} />
-                          </button>
+                          {onOpenLogs && (
+                            <button
+                              className="progress-only-btn" title="Журнал по этому тесту"
+                              onClick={() => onOpenLogs({ test_id: String(t.test_id), group: 'tests' })}
+                            >
+                              <ArrowRight size={13} />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -232,22 +238,24 @@ export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<s
             <div className="space-y-1.5 text-[13px]">
               <Line icon={Upload} label="Файлов разобрано" value={`${d.ai.uploads_ok}`} />
               <Line icon={Hourglass} label="Токенов на загрузки" value={fmtNum(d.ai.upload_tokens)} />
-              <Line
-                icon={Coins} label="Расход, оценка" value={fmtUsd(d.ai_cost.usd)}
-                onClick={() => document.getElementById('ai-cost-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-              />
+              {d.ai_cost && (
+                <Line
+                  icon={Coins} label="Расход, оценка" value={fmtUsd(d.ai_cost.usd)}
+                  onClick={() => document.getElementById('ai-cost-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                />
+              )}
               <Line
                 icon={AlertTriangle} label="Ошибки ИИ и загрузок"
                 value={`${d.ai.errors + d.ai.uploads_error}`}
                 danger={d.ai.errors + d.ai.uploads_error > 0}
-                onClick={() => onOpenLogs({ group: 'ai', action: 'ai.error' })}
+                onClick={onOpenLogs && (() => onOpenLogs({ group: 'ai', action: 'ai.error' }))}
               />
             </div>
           </section>
         </div>
       </div>
 
-      <AiCost cost={d.ai_cost} periodWord={periodWord} onOpenLogs={onOpenLogs} />
+      {d.ai_cost && <AiCost cost={d.ai_cost} periodWord={periodWord} onOpenLogs={onOpenLogs} />}
 
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
         <section className="result-panel up-fade-in min-w-0">
@@ -257,9 +265,9 @@ export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<s
               {d.top_users.map((u, i) => (
                 <li key={u.id}>
                   <button
-                    onClick={() => onOpenLogs({ user_id: String(u.id) })}
-                    className="w-full flex items-center gap-3 py-2 px-1.5 -mx-1.5 rounded-lg hover:bg-atlas-surface-2 text-left"
-                    title="Открыть журнал пользователя"
+                    onClick={() => onOpenLogs?.({ user_id: String(u.id) })} disabled={!onOpenLogs}
+                    className="w-full flex items-center gap-3 py-2 px-1.5 -mx-1.5 rounded-lg enabled:hover:bg-atlas-surface-2 text-left"
+                    title={onOpenLogs && 'Открыть журнал пользователя'}
                   >
                     <span className="num-badge">{i + 1}</span>
                     <span className="min-w-0 flex-1">
@@ -286,8 +294,8 @@ export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<s
               {d.recent_users.map((u) => (
                 <li key={u.id}>
                   <button
-                    onClick={() => onOpenLogs({ user_id: String(u.id) })}
-                    className="w-full flex items-center gap-3 py-2 px-1.5 -mx-1.5 rounded-lg hover:bg-atlas-surface-2 text-left"
+                    onClick={() => onOpenLogs?.({ user_id: String(u.id) })} disabled={!onOpenLogs}
+                    className="w-full flex items-center gap-3 py-2 px-1.5 -mx-1.5 rounded-lg enabled:hover:bg-atlas-surface-2 text-left"
                   >
                     <span className="w-7 h-7 rounded-full bg-atlas-accent-soft text-atlas-accent inline-flex items-center justify-center text-[12px] font-semibold shrink-0">
                       {(u.username || '?').slice(0, 1).toUpperCase()}
@@ -309,9 +317,9 @@ export default function Overview({ onOpenLogs }: { onOpenLogs: (params: Record<s
         <section className="result-panel up-fade-in min-w-0 md:col-span-2 lg:col-span-1">
           <PanelHead icon={ShieldAlert} title="Состояние" hint={periodWord} />
           <div className="space-y-1.5 text-[13px]">
-            <Line icon={Users} label="Входов в аккаунт" value={fmtNum(d.security.logins)} onClick={() => onOpenLogs({ action: 'login' })} />
-            <Line icon={ShieldAlert} label="Неудачных входов" value={fmtNum(d.security.failed_logins)} danger={d.security.failed_logins > 0} onClick={() => onOpenLogs({ action: 'login_failed' })} />
-            <Line icon={UserX} label="Действий анонимов" value={fmtNum(d.security.anon_actions)} onClick={() => onOpenLogs({ anon: '1' })} />
+            <Line icon={Users} label="Входов в аккаунт" value={fmtNum(d.security.logins)} onClick={onOpenLogs && (() => onOpenLogs({ action: 'login' }))} />
+            <Line icon={ShieldAlert} label="Неудачных входов" value={fmtNum(d.security.failed_logins)} danger={d.security.failed_logins > 0} onClick={onOpenLogs && (() => onOpenLogs({ action: 'login_failed' }))} />
+            <Line icon={UserX} label="Действий анонимов" value={fmtNum(d.security.anon_actions)} onClick={onOpenLogs && (() => onOpenLogs({ anon: '1' }))} />
             <Line icon={Clock} label="Время в тестах" value={fmtDuration(d.attempts.time_period)} />
             <Line icon={BookOpen} label="Заблокировано тестов" value={String(d.tests.blocked)} />
             <Line icon={UserX} label="Заблокировано людей" value={String(d.users.blocked)} />

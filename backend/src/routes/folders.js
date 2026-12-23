@@ -8,7 +8,7 @@ const { authenticateToken, optionalAuth } = require('../middleware/auth');
 // grid and are shown only inside it, and anyone signed in can hide it from their
 // own catalog. An admin can rename any folder.
 const { logRequest } = require('../services/eventLog');
-const { isAdmin, visibleItemsSql, folderView, catalogFolders, hiddenFolders } = require('../services/folders');
+const { canRenameFolder, visibleItemsSql, folderView, catalogFolders, hiddenFolders } = require('../services/folders');
 
 const router = express.Router();
 
@@ -146,12 +146,12 @@ router.get('/:id', optionalAuth, (req, res) => {
 });
 
 // PATCH /api/folders/:id — rename and/or make public: { name?, is_public? }.
-// An admin may rename anyone's folder; only the owner makes it public or private.
+// The admin may rename anyone's folder, a person with the 'folders' right any public one; only the owner makes it public or private.
 router.patch('/:id', authenticateToken, (req, res) => {
   const db = getDB();
   const folder = db.prepare('SELECT * FROM test_folders WHERE id = ?').get(req.params.id);
   const isOwn = !!folder && folder.user_id === req.user.id;
-  if (!folder || (!isOwn && !isAdmin(req.user))) return res.status(404).json({ error: 'Папка не найдена' });
+  if (!folder || (!isOwn && !canRenameFolder(folder, req.user))) return res.status(404).json({ error: 'Папка не найдена' });
   if (!isOwn && req.body.is_public !== undefined) {
     return res.status(403).json({ error: 'Открыть или закрыть папку может только её владелец' });
   }

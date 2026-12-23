@@ -4,6 +4,7 @@ import { ArrowLeft, AlertTriangle, ChevronDown, CopyX, FilePlus2, Lock, PlusCirc
 import api from '../api/client';
 import type { DocMode, Test, UploadFileReport, UploadJob } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { canEditTest } from '../lib/permissions';
 import { usePageTitle } from '../hooks/usePageTitle';
 import LoadingSpinner from '../components/LoadingSpinner';
 import UploadFilePicker, { type PickedFile, MAX_FILES, MAX_TOTAL_SIZE } from '../components/UploadFilePicker';
@@ -194,7 +195,7 @@ export default function AppendTest() {
   }
   if (!test) return <LoadingSpinner />;
 
-  const canEdit = !!user && (user.id === test.author_id || user.role === 'admin');
+  const canEdit = canEditTest(test, user);
   if (!canEdit) {
     return (
       <div className="screen-in w-full max-w-md mx-auto px-4 py-10 text-center">

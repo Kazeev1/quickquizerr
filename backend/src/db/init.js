@@ -300,6 +300,9 @@ function initDB() {
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_token TEXT'); } catch {}
   try { db.exec('ALTER TABLE users ADD COLUMN email_verify_expires DATETIME'); } catch {}
 
+  // Rights the admin gave a person: services/permissions.js
+  try { db.exec(`ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]'`); } catch {}
+
   // Seed admin (email always verified)
   const adminEmail = process.env.ADMIN_EMAIL || 'admin@testpad.com';
   const adminExists = db.prepare('SELECT id FROM users WHERE email = ?').get(adminEmail);
