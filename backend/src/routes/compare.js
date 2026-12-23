@@ -102,9 +102,10 @@ router.post('/', authenticateToken, upload.array('files', 10), async (req, res) 
     const test = db.prepare('SELECT id, title FROM tests WHERE id = ? AND is_blocked = 0').get(id);
     if (!test) return res.status(404).json({ error: `Тест #${id} не найден` });
     const questions = db
-      .prepare('SELECT text, options, correct_answers FROM questions WHERE test_id = ? ORDER BY order_num, id')
+      .prepare('SELECT type, text, options, correct_answers FROM questions WHERE test_id = ? ORDER BY order_num, id')
       .all(id)
       .map((q) => ({
+        type: q.type,
         text: q.text,
         options: JSON.parse(q.options),
         correct_answers: JSON.parse(q.correct_answers),

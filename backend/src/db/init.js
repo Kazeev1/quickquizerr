@@ -353,9 +353,45 @@ function migrateEventLog() {
   `);
 
   migrateAiUsage();
+  migrateQuestionTypes();
 }
 
-// One row per OpenAI call: who, what for (extract / compare / explain / ask / translate), model, tokens.
+// Each question has its own type (services/questionTypes.js). Before, one type was set for the whole
+// test, so the questions take it from there once, when the column is added.
+function migrateQuestionTypes() {
+  const hasType = (table) => db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'type'`).get();
+  for (const table of ['questions', 'pending_questions']) {
+    if (hasType(table)) continue;
+    db.exec('BEGIN');
+    try {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN type TEXT NOT NULL DEFAULT 'single'`);
+      db.exec(`UPDATE ${table} SET type = 'multiple' WHERE test_id IN (SELECT id FROM tests WHERE question_type = 'multiple')`);
+      if (table === 'questions') {
+        // Several right answers in a «one answer» test could never be answered: now they can
+        const several = "type = 'single' AND json_valid(correct_answers) AND json_array_length(correct_answers) > 1";
+        db.exec(`UPDATE tests SET question_type = 'mixed' WHERE id IN (SELECT test_id FROM questions WHERE ${several})`);
+        db.exec(`UPDATE questions SET type = 'multiple' WHERE ${several}`);
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  // AI verdicts on typed answers (services/answerCheck.js); answer is the normalized text
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS answer_checks (
+      question_id INTEGER NOT NULL,
+      answer TEXT NOT NULL,
+      correct INTEGER NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (question_id, answer),
+      FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+    );
+  `);
+}
+
+// One row per OpenAI call: who, what for (extract / compare / explain / ask / translate / check), model, tokens.
 // Money is computed at read time from services/aiUsage.js prices.
 function migrateAiUsage() {
   const existed = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_usage'").get();

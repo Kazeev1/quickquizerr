@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Plus, Trash2, Save, CheckCircle, X, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import api from '../api/client';
-import type { Test, Question, PendingQuestion } from '../types';
+import type { Test, Question, PendingQuestion, QuestionType } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import UniversityField from '../components/UniversityField';
+import AcceptedAnswers from '../components/AcceptedAnswers';
+import QuestionTypeSelect from '../components/QuestionTypeSelect';
+import { type QuestionBody, acceptedBody, bodyError, changeType } from '../lib/questionTypes';
 import Toast from '../components/Toast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../contexts/AuthContext';
@@ -27,7 +30,7 @@ export default function EditTest() {
   const [notice, setNotice] = useState('');
   const [adding, setAdding] = useState(false);
   usePageTitle(test && `Редактор: ${test.title}`);
-  const [meta, setMeta] = useState({ title: '', university: '', access_type: 'public', question_type: 'single' });
+  const [meta, setMeta] = useState({ title: '', university: '', access_type: 'public' });
   const [tokenUsage, setTokenUsage] = useState<{
     has_logs: boolean;
     prompt_tokens: number;
@@ -60,7 +63,6 @@ export default function EditTest() {
             title: data.test.title,
             university: data.test.university,
             access_type: data.test.access_type,
-            question_type: data.test.question_type,
           });
           setQuestions(data.questions);
         } else {
@@ -152,13 +154,18 @@ export default function EditTest() {
     navigate(`/tests/${id}`);
   };
 
-  /** Throws when the save fails: the question shows the error and stays marked as changed. */
-  const saveQuestion = async (q: Question) => {
-    await api.put(`/tests/${id}/questions/${q.id}`, {
+  /**
+   * Returns the question as the server stored it (without empty options).
+   * Throws when the save fails: the question shows the error and stays marked as changed.
+   */
+  const saveQuestion = async (q: Question): Promise<Question> => {
+    const { data } = await api.put(`/tests/${id}/questions/${q.id}`, {
+      type: q.type,
       text: q.text,
       options: q.options,
       correct_answers: q.correct_answers,
     });
+    return { ...q, ...data.question };
   };
 
   const addQuestion = async () => {
@@ -172,7 +179,7 @@ export default function EditTest() {
       });
       setQuestions((qs) => [
         ...qs,
-        { id: data.id, test_id: Number(id), text: 'Новый вопрос', options: ['Вариант А', 'Вариант Б', 'Вариант В', 'Вариант Г'], correct_answers: [0], order_num: qs.length },
+        { id: data.id, test_id: Number(id), type: 'single', text: 'Новый вопрос', options: ['Вариант А', 'Вариант Б', 'Вариант В', 'Вариант Г'], correct_answers: [0], order_num: qs.length },
       ]);
     } catch (err: any) {
       setNotice(errorText(err, 'Не удалось добавить вопрос. Попробуйте ещё раз.'));
@@ -181,9 +188,9 @@ export default function EditTest() {
     }
   };
 
-  const resolvePending = async (pq: PendingQuestion, correctAnswers: number[]) => {
+  const resolvePending = async (pq: PendingQuestion, body: QuestionBody) => {
     try {
-      await api.post(`/tests/${id}/pending/${pq.id}`, { correct_answers: correctAnswers });
+      await api.post(`/tests/${id}/pending/${pq.id}`, body);
       setPending((p) => p.filter((x) => x.id !== pq.id));
       const { data } = await api.get(`/tests/${id}`);
       setQuestions(data.questions);
@@ -220,16 +227,10 @@ export default function EditTest() {
         <div className="space-y-3">
           <input className="input" placeholder="Название" value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} />
           <UniversityField value={meta.university} onChange={(university) => setMeta((m) => ({ ...m, university }))} />
-          <div className="grid grid-cols-2 gap-3">
-            <select className="input" value={meta.access_type} onChange={(e) => setMeta((m) => ({ ...m, access_type: e.target.value }))}>
-              <option value="public">Публичный</option>
-              <option value="private">Приватный (по ссылке)</option>
-            </select>
-            <select className="input" value={meta.question_type} onChange={(e) => setMeta((m) => ({ ...m, question_type: e.target.value }))}>
-              <option value="single">Один ответ</option>
-              <option value="multiple">Несколько ответов</option>
-            </select>
-          </div>
+          <select className="input" value={meta.access_type} onChange={(e) => setMeta((m) => ({ ...m, access_type: e.target.value }))}>
+            <option value="public">Публичный</option>
+            <option value="private">Приватный (по ссылке)</option>
+          </select>
           {metaError && <div role="alert" className="alert-error">{metaError}</div>}
           <button onClick={saveMeta} disabled={savingMeta} className="btn-primary btn-sm">
             <Save size={14} />
@@ -245,10 +246,10 @@ export default function EditTest() {
             <AlertCircle size={18} className="text-atlas-accent" />
             <h2 className="font-semibold text-atlas-accent">Вопросы для проверки ({pending.length})</h2>
           </div>
-          <p className="text-sm text-atlas-accent mb-4">ИИ не смог с уверенностью определить правильные ответы. Выберите их вручную.</p>
+          <p className="text-sm text-atlas-accent mb-4">ИИ не смог с уверенностью определить правильные ответы. Укажите их вручную.</p>
           <div className="space-y-4">
             {pending.map((pq) => (
-              <PendingQuestionReview key={pq.id} pq={pq} questionType={meta.question_type} onResolve={resolvePending} onSkip={skipPending} />
+              <PendingQuestionReview key={pq.id} pq={pq} onResolve={resolvePending} onSkip={skipPending} />
             ))}
           </div>
         </div>
@@ -315,7 +316,6 @@ export default function EditTest() {
             index={numberOf.get(q.id) ?? 0}
             hidden={q.id === removedId}
             question={q}
-            questionType={meta.question_type}
             onSave={saveQuestion}
             onDelete={() => deleteQuestion(q.id)}
           />
@@ -337,13 +337,12 @@ export default function EditTest() {
   );
 }
 
-function EditableQuestion({ index, hidden, question, questionType, onSave, onDelete }: {
+function EditableQuestion({ index, hidden, question, onSave, onDelete }: {
   index: number;
   /** Deleted, but «Отменить» is still offered: keeps its unsaved edits. */
   hidden: boolean;
   question: Question;
-  questionType: string;
-  onSave: (q: Question) => Promise<void>;
+  onSave: (q: Question) => Promise<Question>;
   onDelete: () => void;
 }) {
   const [q, setQ] = useState(question);
@@ -353,19 +352,33 @@ function EditableQuestion({ index, hidden, question, questionType, onSave, onDel
   const [saveError, setSaveError] = useState('');
   const latest = useRef(q);
   latest.current = q;
+  const beforeType = useRef<QuestionBody>();
 
   const update = (changes: Partial<Question>) => {
     setQ((prev) => ({ ...prev, ...changes }));
     setDirty(true);
   };
 
+  const setType = (type: QuestionType) => {
+    const next = changeType(q, type, beforeType.current);
+    if ((type === 'text') !== (q.type === 'text')) {
+      beforeType.current = { type: q.type, options: q.options, correct_answers: q.correct_answers };
+    }
+    update(next);
+  };
+
   const handleSave = async () => {
+    const problem = bodyError(q);
+    if (problem) { setSaveError(problem); setExpanded(true); return; }
     setSaving(true);
     setSaveError('');
     try {
-      await onSave(q);
+      const saved = await onSave(q);
       // Typed something more while it was saving: still not saved.
-      if (latest.current === q) setDirty(false);
+      if (latest.current === q) {
+        setQ(saved);
+        setDirty(false);
+      }
     } catch (err: any) {
       setSaveError(errorText(err, 'Не удалось сохранить. Правки на месте, повторите.'));
     } finally {
@@ -374,7 +387,7 @@ function EditableQuestion({ index, hidden, question, questionType, onSave, onDel
   };
 
   const toggleCorrect = (oi: number) => {
-    if (questionType === 'single') {
+    if (q.type === 'single') {
       update({ correct_answers: [oi] });
     } else {
       const ca = q.correct_answers.includes(oi)
@@ -407,12 +420,16 @@ function EditableQuestion({ index, hidden, question, questionType, onSave, onDel
       </div>
 
       {expanded && (
-        <div className="mt-3 pl-8 space-y-2">
+        <div className="mt-3 sm:pl-8 space-y-2">
+          <QuestionTypeSelect value={q.type} onChange={setType} />
+          {q.type === 'text' ? (
+            <AcceptedAnswers value={q.options} onChange={(answers) => update(acceptedBody(answers))} />
+          ) : <>
           {q.options.map((opt, oi) => (
             <div key={oi} className="flex items-center gap-2">
               <button
                 onClick={() => toggleCorrect(oi)}
-                className={`w-5 h-5 rounded${questionType === 'single' ? '-full' : ''} border-2 flex items-center justify-center shrink-0 transition-colors ${
+                className={`w-5 h-5 rounded${q.type === 'single' ? '-full' : ''} border-2 flex items-center justify-center shrink-0 transition-colors ${
                   q.correct_answers.includes(oi) ? 'bg-atlas-success border-atlas-success text-white' : 'border-atlas-border-strong'
                 }`}
               >
@@ -445,6 +462,7 @@ function EditableQuestion({ index, hidden, question, questionType, onSave, onDel
               </button>
             )}
           </div>
+          </>}
         </div>
       )}
 
@@ -453,7 +471,7 @@ function EditableQuestion({ index, hidden, question, questionType, onSave, onDel
           {saveError && <span role="alert" className="flex-1 pl-8 text-[13px] text-atlas-danger">{saveError}</span>}
           <button onClick={handleSave} disabled={saving} className="btn-primary btn-sm max-sm:min-h-[44px] max-sm:px-4">
             <Save size={13} />
-            {saving ? 'Сохранение...' : saveError ? 'Повторить' : 'Сохранить'}
+            {saving ? 'Сохранение...' : 'Сохранить'}
           </button>
         </div>
       )}
@@ -461,24 +479,36 @@ function EditableQuestion({ index, hidden, question, questionType, onSave, onDel
   );
 }
 
-function PendingQuestionReview({ pq, questionType, onResolve, onSkip }: {
+function PendingQuestionReview({ pq, onResolve, onSkip }: {
   pq: PendingQuestion;
-  questionType: string;
-  onResolve: (pq: PendingQuestion, ca: number[]) => Promise<void>;
+  onResolve: (pq: PendingQuestion, body: QuestionBody) => Promise<void>;
   onSkip: (id: number) => Promise<void>;
 }) {
-  const [selected, setSelected] = useState<number[]>([]);
+  const [body, setBody] = useState<QuestionBody>(
+    pq.type === 'text' ? { type: 'text', ...acceptedBody(pq.options) } : { type: pq.type, options: pq.options, correct_answers: [] },
+  );
+  const beforeType = useRef<QuestionBody>();
+  const selected = body.correct_answers;
+  const ready = bodyError(body) === null;
   const [busy, setBusy] = useState(false);
 
   const toggle = (oi: number) => {
-    if (questionType === 'single') { setSelected([oi]); return; }
-    setSelected((s) => s.includes(oi) ? s.filter((x) => x !== oi) : [...s, oi]);
+    setBody((b) => ({
+      ...b,
+      correct_answers: b.type === 'single' ? [oi]
+        : b.correct_answers.includes(oi) ? b.correct_answers.filter((x) => x !== oi) : [...b.correct_answers, oi],
+    }));
+  };
+
+  const setType = (type: QuestionType) => {
+    if ((type === 'text') !== (body.type === 'text')) beforeType.current = body;
+    setBody(changeType(body, type, beforeType.current));
   };
 
   const handleResolve = async () => {
-    if (!selected.length || busy) return;
+    if (!ready || busy) return;
     setBusy(true);
-    try { await onResolve(pq, selected); } finally { setBusy(false); }
+    try { await onResolve(pq, body); } finally { setBusy(false); }
   };
 
   const handleSkip = async () => {
@@ -491,8 +521,11 @@ function PendingQuestionReview({ pq, questionType, onResolve, onSkip }: {
     <div className="bg-atlas-surface rounded-lg p-4 border border-atlas-accent-line">
       <p className="font-medium text-sm text-atlas-ink mb-3">{pq.text}</p>
       <p className="text-xs text-atlas-ink-3 mb-2">Уверенность ИИ: {Math.round(pq.confidence)}%</p>
+      <div className="mb-2"><QuestionTypeSelect value={body.type} onChange={setType} disabled={busy} /></div>
       <div className="space-y-1.5 mb-3">
-        {pq.options.map((opt, oi) => (
+        {body.type === 'text' ? (
+          <AcceptedAnswers value={body.options} onChange={(answers) => setBody({ type: 'text', ...acceptedBody(answers) })} disabled={busy} />
+        ) : body.options.map((opt, oi) => (
           <button
             key={oi}
             onClick={() => toggle(oi)}
@@ -511,7 +544,7 @@ function PendingQuestionReview({ pq, questionType, onResolve, onSkip }: {
         <button onClick={handleSkip} disabled={busy} className="btn-secondary btn-sm text-xs">Пропустить</button>
         <button
           onClick={handleResolve}
-          disabled={!selected.length || busy}
+          disabled={!ready || busy}
           className="btn-primary btn-sm text-xs"
         >
           Подтвердить ответ

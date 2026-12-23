@@ -1,9 +1,10 @@
 const { normalizeQuestionText } = require('./aiService');
 const { mapAnswers } = require('./questionDedupe');
+const { typeOf } = require('./questionTypes');
 
 /**
  * How the compared sources overlap, question by question (normalized text).
- * sources: [{ kind, id?, name, questions: [{ text, options, correct_answers, confidence }] }]
+ * sources: [{ kind, id?, name, questions: [{ type, text, options, correct_answers, confidence }] }]
  *
  * Per source: count, distinct (after its own repeats), only_here, shared (also in
  * another source), internal_dupes, overlaps [{ index, count }], contained_in
@@ -28,9 +29,12 @@ function analyzeSources(sources) {
         groups.set(key, g);
       } else if (!g.q.correct_answers.length && q.correct_answers.length) {
         // Another source has the answer marked: take it, if the options are the same
-        const answers = mapAnswers(q, g.q, q.correct_answers);
-        if (answers.length === q.correct_answers.length) {
-          g.q = { ...g.q, correct_answers: answers, confidence: q.confidence };
+        const isText = typeOf(q) === 'text';
+        const answers = isText ? [] : mapAnswers(q, g.q, q.correct_answers);
+        if (isText && typeOf(g.q) === 'text') {
+          g.q = q;
+        } else if (!isText && answers.length === q.correct_answers.length) {
+          g.q = { ...g.q, type: typeOf(q), correct_answers: answers, confidence: q.confidence };
         }
       }
       g.counts.set(si, (g.counts.get(si) || 0) + 1);
@@ -80,6 +84,7 @@ function analyzeSources(sources) {
     const src = sources[g.first];
     const indexes = [...g.counts.keys()].sort((a, b) => a - b);
     uniqueQuestions.push({
+      type: typeOf(g.q),
       text: g.q.text,
       options: g.q.options,
       correct_answers: g.q.correct_answers,

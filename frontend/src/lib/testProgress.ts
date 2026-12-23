@@ -1,6 +1,9 @@
 import api from '../api/client';
 import type { TestMode, TestProgressSummary } from '../types';
 
+/** Result of checking a typed answer. unchecked: the AI was unavailable, only the text was compared. */
+export interface Verdict { correct: boolean; unchecked?: boolean }
+
 /** What is stored for an unfinished attempt: enough to rebuild exactly the same screen. */
 export interface SavedAttempt {
   mode: TestMode;
@@ -8,6 +11,9 @@ export interface SavedAttempt {
   /** Questions in the order they were shown; order[i] = original index of the i-th shown option. */
   questions: { id: number; order: number[] }[];
   answers: Record<number, number[]>;
+  /** Typed answers of 'text' questions, and whether they were right once checked. */
+  typed?: Record<number, string>;
+  verdicts?: Record<number, Verdict>;
   confirmed: Record<number, boolean>;
   current: number;
   /** Seconds spent so far. */

@@ -10,6 +10,7 @@ import type { TestResult, Test, Question } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { mistakesUrl } from '../lib/mistakes';
+import TypedReview from '../components/TypedReview';
 
 export default function Results() {
   const { id, resultId } = useParams<{ id: string; resultId: string }>();
@@ -83,7 +84,7 @@ export default function Results() {
     : result.mode === 'mistakes' ? 'Работа над ошибками' : 'Полный тест';
   const isMistakesRun = result.mode === 'mistakes';
   const retryUrl = mistakesUrl(id!, result.id);
-  const skipped = wrongAnswers.filter((a) => a.selected.length === 0).length;
+  const skipped = wrongAnswers.filter((a) => a.selected.length === 0 && !a.text).length;
   const date = result.created_at
     ? new Date(result.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
     : '';
@@ -240,7 +241,7 @@ export default function Results() {
                 const q = questions.find((x) => x.id === ans.question_id);
                 if (!q) return null;
                 const qi = result.answers.indexOf(ans);
-                const multi = q.correct_answers.length > 1;
+                const multi = q.type === 'multiple';
                 return (
                   <div key={ans.question_id} id={`mistake-${ans.question_id}`} className="card p-[18px] up-fade-in scroll-mt-24" style={{ animationDelay: `${Math.min(wi, 8) * 40}ms` }}>
                     <div className="flex gap-3.5 items-start mb-3">
@@ -253,7 +254,9 @@ export default function Results() {
                       </div>
                     </div>
                     <div className="pl-10 flex flex-col gap-1.5">
-                      {q.options.map((opt, oi) => {
+                      {q.type === 'text' ? (
+                        <TypedReview typed={ans.text} accepted={q.options} unchecked={ans.unchecked} />
+                      ) : q.options.map((opt, oi) => {
                         const isCorrect = q.correct_answers.includes(oi);
                         const wasSelected = ans.selected.includes(oi);
                         const color = isCorrect ? 'var(--success)' : wasSelected ? 'var(--danger)' : 'var(--ink-2)';

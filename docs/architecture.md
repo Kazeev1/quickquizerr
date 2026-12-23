@@ -41,7 +41,10 @@ SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы
 - ИИ: `ai_logs`, `ai_usage` (строка на каждый вызов OpenAI), `ai_chats`.
 - Практика: `practice_tasks`, `practice_progress`, `practice_progress_archive`.
 - Сравнения: `compare_jobs` (ход и отчёт, последние 20 на пользователя), `compare_sources` (тексты и вопросы, только пока сравнение идёт).
+- Проверка письменных ответов: `answer_checks` (вердикты ИИ, чтобы не платить за тот же ответ дважды; сбрасываются при правке вопроса).
 - Прочее: `universities`, `patch_notes`, `patch_note_seeds`.
+
+Тип хранится у каждого вопроса, поэтому в одном тесте они смешиваются (`services/questionTypes.js`): `single`, `multiple`, `text` («Письменный»). У `text` в `options` лежат допустимые ответы, первый показывается как правильный, а `correct_answers` перечисляет их все. `tests.question_type` только сводка для карточек (один из типов или `mixed`): после изменения вопросов вызывай `syncTestType()`. Вопрос от клиента проверяй через `cleanQuestion()`.
 
 `LOWER()` в SQLite не понимает кириллицу. Если регистр русских букв важен, сравнивай в JS (пример в `services/universities.js`).
 
@@ -55,7 +58,7 @@ SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы
 
 Две модели из переменных окружения:
 
-- `OPENAI_MODEL_LUNA`: разбор файла, объяснения, чат, перевод.
+- `OPENAI_MODEL_LUNA`: разбор файла, объяснения, чат, перевод, проверка письменных ответов по смыслу.
 - `OPENAI_MODEL_SOL`: только поиск правильных ответов там, где в файле они не отмечены.
 
 Все вызовы идут через `complete(client, params, meter)`, где `meter` = `{ userId, testId, kind }`. Цены и подсчёт расхода лежат в `services/aiUsage.js`. Правила форматирования ответов: `FORMAT_RULES`, на фронтенде их рисует `components/RichText.tsx`.
@@ -63,7 +66,7 @@ SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы
 ### Загрузка файлов
 
 1. `POST /api/tests/upload` (новый тест) или `POST /api/tests/:id/append-upload` (дополнить тест) создаёт фоновую задачу в `services/uploadJobs.js`.
-2. `fileProcessor.js` достаёт текст, Luna выделяет вопросы, `questionDedupe.js` убирает повторы, Sol находит недостающие ответы.
+2. `fileProcessor.js` достаёт текст, Luna выделяет вопросы и определяет тип каждого, `questionDedupe.js` убирает повторы, Sol находит недостающие ответы.
 3. Клиент опрашивает `GET /api/tests/upload-jobs/:jobId`.
 4. При дополнении теста задача останавливается на `preview` и ждёт `POST …/confirm`. До подтверждения Sol не вызывается и ничего не сохраняется.
 
@@ -98,6 +101,8 @@ SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы
 - `sprint` (в интерфейсе «Быстрый тест»): 30 вопросов с весами, доступен от 30 вопросов.
 - `exam`: `?count=N`, доступен от 5 вопросов.
 - `mistakes`: неверные ответы одной попытки (`&from=<resultId>`) или частые ошибки.
+
+Письменный ответ проверяет сервер: `POST /api/tests/:id/check-answers` (`services/answerCheck.js`). Сначала сравнивается текст (`normalizeAnswer`), остальное смотрит Luna. Если она недоступна, ответ возвращается с `unchecked`. В обучении проверка идёт по кнопке «Ответить», в экзамене всё сразу при завершении. Введённый текст и вердикты лежат в попытке отдельно от выбранных вариантов (`typed`, `verdicts`).
 
 Новый режим нужно добавить в `TEST_MODES` и `PROGRESS_MODES` (`routes/tests.js`), в тип `TestMode` и в `MODE_LABEL` (`lib/testProgress.ts`).
 

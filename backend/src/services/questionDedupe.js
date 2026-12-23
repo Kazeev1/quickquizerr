@@ -1,12 +1,17 @@
 const { normalizeQuestionText } = require('./aiService');
+const { typeOf } = require('./questionTypes');
 
 /**
  * Shared "is this the same question?" logic: used when merging several uploaded files
  * and when checking new questions against an existing test.
  */
 
-/** Key for "same question": normalized text + set of normalized options (order ignored). */
+/**
+ * Key for "same question": normalized text + set of normalized options (order ignored).
+ * A typed question has no options to compare, its accepted answers may differ between files.
+ */
 function questionKey(q) {
+  if (typeOf(q) === 'text') return `${normalizeQuestionText(q.text)}||#text`;
   const opts = (q.options || []).map(normalizeQuestionText).sort();
   return `${normalizeQuestionText(q.text)}||${opts.join('|')}`;
 }
@@ -34,10 +39,10 @@ function parseOptions(raw) {
 /** Keys of every question already in a test, including questions waiting for review. */
 function testQuestionKeys(db, testId) {
   const rows = [
-    ...db.prepare('SELECT text, options FROM questions WHERE test_id = ?').all(testId),
-    ...db.prepare('SELECT text, options FROM pending_questions WHERE test_id = ?').all(testId),
+    ...db.prepare('SELECT type, text, options FROM questions WHERE test_id = ?').all(testId),
+    ...db.prepare('SELECT type, text, options FROM pending_questions WHERE test_id = ?').all(testId),
   ];
-  return new Set(rows.map((r) => questionKey({ text: r.text, options: parseOptions(r.options) })));
+  return new Set(rows.map((r) => questionKey({ type: r.type, text: r.text, options: parseOptions(r.options) })));
 }
 
 module.exports = { questionKey, mapAnswers, sameSet, testQuestionKeys };

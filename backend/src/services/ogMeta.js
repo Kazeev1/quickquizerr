@@ -10,6 +10,14 @@ const DEFAULT_DESCRIPTION =
   'Загрузите конспект или методичку — получите готовый тест с ответами. Создавайте и проходите тесты с помощью ИИ.';
 const IMAGE_PATH = '/og-image.png';
 
+// Same words as frontend/src/lib/questionTypes.ts
+const TYPE_LABEL = {
+  single: 'один ответ',
+  multiple: 'несколько ответов',
+  text: 'письменный',
+  mixed: 'разные типы вопросов',
+};
+
 const STATIC_PAGES = {
   '/practice': {
     title: 'Практика PL/SQL — Atlas',
@@ -67,7 +75,7 @@ function getOgData(db, rawPath) {
     const title = clip(test.title, 120);
     const parts = [`${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}`];
     if (test.university && test.university.trim()) parts.push(clip(test.university, 60));
-    parts.push(test.question_type === 'multiple' ? 'несколько ответов' : 'один ответ');
+    parts.push(TYPE_LABEL[test.question_type] || TYPE_LABEL.single);
 
     data.title = `${title} — тест на Atlas`;
     data.og_title = title;

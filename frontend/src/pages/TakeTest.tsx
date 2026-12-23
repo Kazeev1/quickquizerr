@@ -10,6 +10,8 @@ import { EXAM_DEFAULT, plural } from '../components/ExamCountPicker';
 import api from '../api/client';
 import { FEED_REFRESH_EVENT } from '../components/FinishTicker';
 import type { Test, Question } from '../types';
+import AcceptedAnswers from '../components/AcceptedAnswers';
+import TypedReview from '../components/TypedReview';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Modal from '../components/Modal';
 import Toast from '../components/Toast';
@@ -21,7 +23,7 @@ import ExamThemePicker from '../examThemes/ExamThemePicker';
 import '../examThemes/picker.css';
 import { wrongIdsFromResult, frequentMistakeIds } from '../lib/mistakes';
 import {
-  type SavedAttempt, loadAttempt, saveAttempt, saveAttemptOnExit, writeLocal, clearLocal,
+  type SavedAttempt, type Verdict, loadAttempt, saveAttempt, saveAttemptOnExit, writeLocal, clearLocal,
   setAttemptSafe, consumeQuietResume,
 } from '../lib/testProgress';
 
@@ -69,7 +71,26 @@ interface QuestionStat {
 type TranslationLang = 'RU' | 'KZ' | 'EN';
 
 // Вопрос в прохождении: варианты перемешаны, order[i] — исходный индекс i-го показанного варианта.
+// В письменном вопросе options — допустимые ответы, перемешивать нечего, order пустой.
 type PlayQuestion = Question & { order: number[] };
+
+function toPlay(q: Question, order: number[]): PlayQuestion {
+  if (q.type === 'text') return { ...q, order: [] };
+  return {
+    ...q,
+    options: order.map((i) => q.options[i]),
+    correct_answers: q.correct_answers.map((ca) => order.indexOf(ca)),
+    order,
+  };
+}
+
+/** Проверка письменных ответов на сервере: по тексту, потом ИИ по смыслу. */
+async function checkTyped(testId: string, items: { question_id: number; answer: string }[]): Promise<Verdict[]> {
+  const { data } = await api.post(`/tests/${testId}/check-answers`, { answers: items });
+  return data.results.map((r: Verdict) => ({ correct: r.correct, ...(r.unchecked ? { unchecked: true } : {}) }));
+}
+
+const MAX_TYPED = 300;
 
 export default function TakeTest() {
   const { id } = useParams<{ id: string }>();
@@ -96,6 +117,11 @@ export default function TakeTest() {
   const [questions, setQuestions] = useState<PlayQuestion[]>([]);
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number[]>>({});
+  // Письменные вопросы: введённый текст и результат проверки
+  const [typed, setTyped] = useState<Record<number, string>>({});
+  const [verdicts, setVerdicts] = useState<Record<number, Verdict>>({});
+  const [checking, setChecking] = useState<number | null>(null);
+  const [checkError, setCheckError] = useState<Record<number, string>>({});
   const [confirmed, setConfirmed] = useState<Record<number, boolean>>({});
   const [explanations, setExplanations] = useState<Record<number, string>>({});
   const [loadingExplain, setLoadingExplain] = useState<Record<number, boolean>>({});
@@ -112,7 +138,7 @@ export default function TakeTest() {
   const statsSent = useRef(false);
   usePageTitle(test?.title);
   // Правка правильного ответа прямо в тесте (автор теста или админ)
-  const [editing, setEditing] = useState<{ idx: number; draft: number[] } | null>(null);
+  const [editing, setEditing] = useState<{ idx: number; draft: number[]; accepted: string[] } | null>(null);
   const [savingAnswer, setSavingAnswer] = useState(false);
   const [editError, setEditError] = useState('');
   const startTime = useRef(Date.now());
@@ -142,6 +168,8 @@ export default function TakeTest() {
           if (restored) {
             setQuestions(restored.questions);
             setAnswers(restored.answers);
+            setTyped(restored.typed);
+            setVerdicts(restored.verdicts);
             setConfirmed(restored.confirmed);
             setCurrent(restored.current);
             startTime.current = Date.now() - saved!.elapsed * 1000;
@@ -188,15 +216,7 @@ export default function TakeTest() {
           }
         }
 
-        const qs: PlayQuestion[] = allQs.map((q) => {
-          const indices = shuffle(q.options.map((_, i) => i));
-          return {
-            ...q,
-            options: indices.map((i) => q.options[i]),
-            correct_answers: q.correct_answers.map((ca) => indices.indexOf(ca)),
-            order: indices,
-          };
-        });
+        const qs = allQs.map((q) => toPlay(q, shuffle(q.options.map((_, i) => i))));
         setQuestions(qs);
 
         try {
@@ -222,6 +242,8 @@ export default function TakeTest() {
     keep_order: keepOrder,
     questions: questions.map((qq) => ({ id: qq.id, order: qq.order })),
     answers,
+    typed,
+    verdicts,
     confirmed,
     current,
     elapsed: Math.floor((Date.now() - startTime.current) / 1000),
@@ -240,7 +262,12 @@ export default function TakeTest() {
     savePromise.current = p;
   };
 
-  const hasAnything = Object.keys(answers).length > 0;
+  const isAnswered = (i: number) =>
+    questions[i]?.type === 'text' ? !!typed[i]?.trim() : (answers[i]?.length ?? 0) > 0;
+  const isRight = (i: number) =>
+    questions[i].type === 'text' ? !!verdicts[i]?.correct : isAnswerCorrect(answers[i] || [], questions[i].correct_answers);
+
+  const hasAnything = Object.keys(answers).length > 0 || Object.values(typed).some((t) => t.trim());
   useEffect(() => {
     // Nothing is saved until the first answer, so opening a test by mistake keeps the old attempt.
     if (!user || questions.length === 0 || finished.current || !hasAnything) return;
@@ -249,18 +276,18 @@ export default function TakeTest() {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(flushSave, 800);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answers, confirmed, current, questions]);
+  }, [answers, typed, verdicts, confirmed, current, questions]);
 
   // Tell the quiet updater (AutoUpdate) when a reload would lose nothing. Declared after the save
   // effect above, so `dirty` already reflects the latest change when this runs.
   useEffect(() => {
-    const fresh = !(answers[current]?.length) && !confirmed[current];
+    const fresh = !(answers[current]?.length) && !typed[current]?.trim() && !confirmed[current];
     setAttemptSafe(
       questions.length > 0 && !finished.current && !dirty.current &&
       saveState !== 'saving' && saveState !== 'error' &&
-      editing === null && !submitting && fresh
+      editing === null && checking === null && !submitting && fresh
     );
-  }, [answers, confirmed, current, questions, saveState, editing, submitting]);
+  }, [answers, typed, confirmed, current, questions, saveState, editing, checking, submitting]);
   useEffect(() => () => setAttemptSafe(false), []);
 
   // Leaving the page (closing the tab, going home, phone locking): save right away.
@@ -312,7 +339,8 @@ export default function TakeTest() {
   }, [resumedAt]);
 
   const q = questions[current];
-  const isMultiple = test?.question_type === 'multiple';
+  const isMultiple = q?.type === 'multiple';
+  const isText = q?.type === 'text';
   const selected = answers[current] || [];
   const isConfirmed = mode !== 'exam' ? !!confirmed[current] : false;
 
@@ -321,7 +349,7 @@ export default function TakeTest() {
 
   const startEdit = () => {
     setEditError('');
-    setEditing({ idx: current, draft: [...q.correct_answers] });
+    setEditing({ idx: current, draft: [...q.correct_answers], accepted: isText ? [...q.options] : [] });
   };
 
   const toggleDraft = (oi: number) => {
@@ -332,16 +360,28 @@ export default function TakeTest() {
     });
   };
 
+  const editReady = !!editing &&
+    (questions[editing.idx].type === 'text' ? editing.accepted.some((a) => a.trim()) : editing.draft.length > 0);
+
   const saveEdit = async () => {
-    if (!editing || editing.draft.length === 0 || savingAnswer) return;
+    if (!editing || !editReady || savingAnswer) return;
     const question = questions[editing.idx];
+    const text = question.type === 'text';
     const draft = [...editing.draft].sort((a, b) => a - b);
     const original = draft.map((i) => question.order[i]).sort((a, b) => a - b);
     setSavingAnswer(true);
     setEditError('');
     try {
-      await api.put(`/tests/${id}/questions/${question.id}`, { correct_answers: original });
-      setQuestions((qs) => qs.map((qq, i) => (i === editing.idx ? { ...qq, correct_answers: draft } : qq)));
+      const { data } = await api.put(
+        `/tests/${id}/questions/${question.id}`,
+        text ? { options: editing.accepted } : { correct_answers: original },
+      );
+      const changes = text
+        ? { options: data.question.options as string[], correct_answers: data.question.correct_answers as number[] }
+        : { correct_answers: draft };
+      setQuestions((qs) => qs.map((qq, i) => (i === editing.idx ? { ...qq, ...changes } : qq)));
+      // Уже проверенный ответ сверяем с новым списком
+      if (text && confirmed[editing.idx]) checkCurrent(editing.idx);
       // Старое объяснение ИИ опиралось на прежний ответ
       setExplanations((e) => { const n = { ...e }; delete n[editing.idx]; return n; });
       setTranslations((t) => { const n = { ...t }; delete n[editing.idx]; return n; });
@@ -354,6 +394,31 @@ export default function TakeTest() {
     }
   };
 
+  /** Проверить письменный ответ; после проверки вопрос отвечен. При сбое текст остаётся в поле. */
+  const checkCurrent = async (idx: number = current) => {
+    const answer = typed[idx]?.trim();
+    if (!answer || checking !== null) return;
+    setChecking(idx);
+    setCheckError((e) => ({ ...e, [idx]: '' }));
+    try {
+      const [verdict] = await checkTyped(id!, [{ question_id: questions[idx].id, answer }]);
+      setVerdicts((v) => ({ ...v, [idx]: verdict }));
+      setConfirmed((c) => ({ ...c, [idx]: true }));
+    } catch (err: any) {
+      setCheckError((e) => ({ ...e, [idx]: err.response?.data?.error || 'Не удалось проверить ответ. Попробуйте ещё раз.' }));
+    } finally {
+      setChecking(null);
+    }
+  };
+
+  const onTypedKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    keyboardMode.current = true;
+    if (mode !== 'exam') checkCurrent();
+    else if (current < questions.length - 1) goNext();
+  };
+
   // idx — вопрос, в котором выбирают вариант (по умолчанию текущий; другие — в виде «все вопросы» дизайнов экзамена).
   const toggle = (oi: number, idx: number = current) => {
     if (idx === current) {
@@ -362,7 +427,7 @@ export default function TakeTest() {
     }
     setAnswers((a) => {
       const cur = a[idx] || [];
-      if (isMultiple) {
+      if (questions[idx].type === 'multiple') {
         return { ...a, [idx]: cur.includes(oi) ? cur.filter((x) => x !== oi) : [...cur, oi] };
       }
       const next = { ...a, [idx]: [oi] };
@@ -386,13 +451,15 @@ export default function TakeTest() {
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const confirmRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const nextRef = useRef<HTMLButtonElement | null>(null);
+  const typedRef = useRef<HTMLInputElement | null>(null);
   const keyboardMode = useRef(false);
 
   const visible = (el: HTMLElement | null) => !!el && el.offsetParent !== null && !(el as HTMLButtonElement).disabled;
 
   /** Elements the arrows walk through, top to bottom. */
-  const keyboardItems = (): HTMLButtonElement[] => {
-    const list: HTMLButtonElement[] = [];
+  const keyboardItems = (): HTMLElement[] => {
+    const list: HTMLElement[] = [];
+    if (visible(typedRef.current)) list.push(typedRef.current!);
     optionRefs.current.slice(0, q?.options.length ?? 0).forEach((el) => { if (visible(el)) list.push(el!); });
     const confirmBtn = confirmRefs.current.find((el) => visible(el));
     if (confirmBtn) list.push(confirmBtn);
@@ -500,12 +567,19 @@ export default function TakeTest() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, isConfirmed, (answers[current] || []).length > 0]);
 
+  // With a mouse and a keyboard a written question is ready for typing at once.
+  // On phones the on-screen keyboard would cover the question.
+  useEffect(() => {
+    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) typedRef.current?.focus({ preventScroll: true });
+  }, [current, questions.length]);
+
   const fetchExplanation = async (idx: number) => {
     if (explanations[idx] || loadingExplain[idx]) return;
     const question = questions[idx];
     setLoadingExplain((l) => ({ ...l, [idx]: true }));
     try {
       const { data } = await api.post('/ai/explain', {
+        type: question.type,
         text: question.text,
         options: question.options,
         correct_answers: question.correct_answers,
@@ -562,16 +636,27 @@ export default function TakeTest() {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
     if (savePromise.current) { try { await savePromise.current; } catch { /* ignore */ } }
     const timeTaken = Math.floor((Date.now() - startTime.current) / 1000);
-    const resultAnswers = questions.map((q, i) => {
-      const sel = answers[i] || [];
-      return { question_id: q.id, selected: sel, correct: isAnswerCorrect(sel, q.correct_answers) };
-    });
-    const score = resultAnswers.filter((a) => a.correct).length;
 
     try {
+      // Written answers that are not checked yet: all of them in the exam
+      const toCheck = questions.map((_, i) => i).filter((i) => questions[i].type === 'text' && isAnswered(i) && !verdicts[i]);
+      const checked = { ...verdicts };
+      if (toCheck.length > 0) {
+        const results = await checkTyped(id!, toCheck.map((i) => ({ question_id: questions[i].id, answer: typed[i].trim() })));
+        toCheck.forEach((i, n) => { checked[i] = results[n]; });
+      }
+      const resultAnswers = questions.map((q, i) => {
+        if (q.type === 'text') {
+          return { question_id: q.id, selected: [], text: typed[i]?.trim() || '', ...(checked[i] ?? { correct: false }) };
+        }
+        const sel = answers[i] || [];
+        return { question_id: q.id, selected: sel, correct: isAnswerCorrect(sel, q.correct_answers) };
+      });
+      const score = resultAnswers.filter((a) => a.correct).length;
+
       if (user) {
         const statsUpdates = resultAnswers
-          .filter((_, i) => answers[i] !== undefined)
+          .filter((_, i) => isAnswered(i))
           .map((a) => ({ question_id: a.question_id, is_correct: a.correct }));
         // Once per attempt: a retry after a failed save must not count the answers twice.
         if (statsUpdates.length > 0 && !statsSent.current) {
@@ -597,14 +682,14 @@ export default function TakeTest() {
   };
 
   // The exam can be finished with questions left: ask first. Elsewhere the button appears after the answer.
-  const unanswered = questions.filter((_, i) => !answers[i]?.length).length;
+  const unanswered = questions.filter((_, i) => !isAnswered(i)).length;
   const finish = () => {
     if (mode === 'exam' && unanswered > 0) setConfirmFinish(true);
     else handleSubmit();
   };
   const toFirstUnanswered = () => {
     setConfirmFinish(false);
-    setCurrent(Math.max(0, questions.findIndex((_, i) => !answers[i]?.length)));
+    setCurrent(Math.max(0, questions.findIndex((_, i) => !isAnswered(i))));
   };
   const finishDialogs = (
     <>
@@ -647,8 +732,8 @@ export default function TakeTest() {
   );
 
   const progress = ((current + 1) / questions.length) * 100;
-  const answeredCount = Object.keys(answers).length;
-  const currentIsCorrect = isConfirmed && isAnswerCorrect(selected, q.correct_answers);
+  const answeredCount = questions.length - unanswered;
+  const currentIsCorrect = isConfirmed && isRight(current);
   const explanationText = getDisplayedExplanation(current);
   const currentActiveLang = activeLang[current] || 'original';
   const currentTransLoading = transLoading[current];
@@ -666,7 +751,8 @@ export default function TakeTest() {
           onGo={(i) => setCurrent(Math.max(0, Math.min(questions.length - 1, i)))}
           answers={answers}
           onAnswer={(idx, oi) => toggle(oi, idx)}
-          isMultiple={isMultiple}
+          typed={typed}
+          onType={(idx, text) => setTyped((t) => ({ ...t, [idx]: text }))}
           elapsed={elapsed}
           onSubmit={finish}
           submitting={submitting}
@@ -736,12 +822,57 @@ export default function TakeTest() {
           <p className="font-sans font-medium text-[17px] sm:text-[19px] leading-[1.5] text-atlas-ink">{q.text}</p>
         </div>
 
-        <p className="text-xs text-atlas-ink-3 mb-3">
-          {isMultiple ? 'Выберите все правильные ответы' : 'Выберите один правильный ответ'}
+        <p className={`text-xs text-atlas-ink-3 mb-3 ${isText && (isConfirmed || isEditing) ? 'hidden' : ''}`}>
+          {isText ? 'Впишите ответ' : isMultiple ? 'Выберите все правильные ответы' : 'Выберите один правильный ответ'}
         </p>
 
+        {isText && (isEditing ? (
+          <AcceptedAnswers
+            value={editing!.accepted}
+            onChange={(accepted) => setEditing((e) => e && { ...e, accepted })}
+            disabled={savingAnswer}
+          />
+        ) : isConfirmed ? (
+          <TypedReview
+            typed={typed[current]}
+            accepted={q.options}
+            correct={currentIsCorrect}
+            unchecked={verdicts[current]?.unchecked}
+          />
+        ) : (
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              ref={typedRef}
+              className="input flex-1 h-12 text-[15px]"
+              value={typed[current] || ''}
+              onChange={(e) => { const v = e.target.value; setTyped((t) => ({ ...t, [current]: v })); }}
+              onKeyDown={onTypedKey}
+              readOnly={checking === current}
+              maxLength={MAX_TYPED}
+              placeholder="Ваш ответ"
+              aria-label="Ваш ответ"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint={mode === 'exam' ? 'next' : 'send'}
+            />
+            {mode !== 'exam' && (
+              <button
+                onClick={() => checkCurrent()}
+                disabled={!typed[current]?.trim() || checking !== null}
+                className="btn-primary h-12 px-5 justify-center text-[15px]"
+              >
+                {checking === current ? <><Loader2 size={15} className="animate-spin" /> Проверяю…</> : 'Ответить'}
+              </button>
+            )}
+          </div>
+        ))}
+        {isText && !isEditing && checkError[current] && (
+          <div role="alert" className="alert-error mt-2">{checkError[current]}</div>
+        )}
+
         <div className="space-y-2">
-          {q.options.map((opt, oi) => {
+          {!isText && q.options.map((opt, oi) => {
             const isSel = selected.includes(oi);
             const isCorrectOpt = q.correct_answers.includes(oi);
 
@@ -800,7 +931,7 @@ export default function TakeTest() {
         </div>
 
         {/* Keyboard hint: only on devices with a mouse and a keyboard */}
-        {!isConfirmed && !isEditing && (
+        {!isConfirmed && !isEditing && !isText && (
           <div className="kbd-hint mt-2 items-center gap-1" aria-hidden="true">
             <kbd>↑</kbd><kbd>↓</kbd><kbd>Enter</kbd>
           </div>
@@ -811,12 +942,12 @@ export default function TakeTest() {
           isEditing ? (
             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
               <span className="text-atlas-ink-3">
-                {isMultiple ? 'Отметьте правильные варианты' : 'Выберите правильный вариант'}
+                {isText ? 'Любой из этих ответов будет верным' : isMultiple ? 'Отметьте правильные варианты' : 'Выберите правильный вариант'}
               </span>
               <div className="flex items-center gap-1.5 ml-auto">
                 <button
                   onClick={saveEdit}
-                  disabled={savingAnswer || editing!.draft.length === 0}
+                  disabled={savingAnswer || !editReady}
                   className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium bg-atlas-success-soft text-atlas-success hover:opacity-90 disabled:opacity-50 transition-opacity"
                 >
                   {savingAnswer ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
@@ -867,8 +998,17 @@ export default function TakeTest() {
           }`}>
             {currentIsCorrect
               ? <><CheckCircle size={16} /> Верно! Отличная работа.</>
-              : <><XCircle size={16} /> Неверно. Правильный ответ выделен зелёным.</>
+              : <><XCircle size={16} className="shrink-0" /> Неверно. Правильный ответ выделен зелёным.</>
             }
+            {verdicts[current]?.unchecked && (
+              <button
+                onClick={() => checkCurrent()}
+                disabled={checking !== null}
+                className="ml-auto min-h-[36px] shrink-0 font-semibold hover:underline disabled:opacity-60"
+              >
+                {checking === current ? 'Проверяю…' : 'Проверить ещё раз'}
+              </button>
+            )}
           </div>
         )}
 
@@ -971,7 +1111,7 @@ export default function TakeTest() {
               <ChevronRight size={16} />
             </button>
           ) : (
-            <span className="text-xs text-atlas-ink-3 italic">Выберите ответ</span>
+            <span className="text-xs text-atlas-ink-3 italic">{isText ? 'Впишите ответ' : 'Выберите ответ'}</span>
           )
         ) : (
           (mode === 'exam' || isConfirmed) ? (
@@ -984,18 +1124,17 @@ export default function TakeTest() {
               {submitting ? 'Сохранение...' : 'Завершить тест'}
             </button>
           ) : (
-            <span className="text-xs text-atlas-ink-3 italic">Выберите ответ</span>
+            <span className="text-xs text-atlas-ink-3 italic">{isText ? 'Впишите ответ' : 'Выберите ответ'}</span>
           )
         )}
       </div>
 
       {/* Dot navigation */}
       <div className="grid grid-cols-7 sm:flex sm:flex-wrap gap-1.5 mt-6 justify-center">
-        {questions.map((q, i) => {
+        {questions.map((_, i) => {
           const isCur = i === current;
           const conf = confirmed[i];
-          const ans = answers[i] || [];
-          const correct = conf && isAnswerCorrect(ans, q.correct_answers);
+          const correct = conf && isRight(i);
           const wrong = conf && !correct;
 
           return (
@@ -1010,7 +1149,7 @@ export default function TakeTest() {
                   ? 'bg-atlas-success text-atlas-accent-ink'
                   : wrong
                   ? 'bg-atlas-danger text-atlas-accent-ink'
-                  : answers[i]
+                  : isAnswered(i)
                   ? 'bg-atlas-accent-soft text-atlas-accent'
                   : 'bg-atlas-surface-2 text-atlas-ink-3 hover:bg-atlas-surface-3'
               }`}
@@ -1053,22 +1192,31 @@ function restoreAttempt(saved: SavedAttempt, all: Question[]) {
   const byId = new Map(all.map((q) => [q.id, q]));
   const questions: PlayQuestion[] = [];
   const answers: Record<number, number[]> = {};
+  const typed: Record<number, string> = {};
+  const verdicts: Record<number, Verdict> = {};
   const confirmed: Record<number, boolean> = {};
   let current = 0;
 
   saved.questions.forEach((sq, oldIdx) => {
     const q = byId.get(sq.id);
     if (!q) return;
+    if (q.type === 'text') {
+      const idx = questions.length;
+      questions.push(toPlay(q, []));
+      if (saved.typed?.[oldIdx]) {
+        typed[idx] = saved.typed[oldIdx];
+        const verdict = saved.verdicts?.[oldIdx];
+        if (verdict) verdicts[idx] = verdict;
+        if (verdict && saved.confirmed[oldIdx]) confirmed[idx] = true;
+      }
+      if (oldIdx <= saved.current) current = idx;
+      return;
+    }
     const n = q.options.length;
     const valid = sq.order.length === n && new Set(sq.order).size === n && sq.order.every((i) => i >= 0 && i < n);
     const order = valid ? sq.order : shuffle(q.options.map((_, i) => i));
     const idx = questions.length;
-    questions.push({
-      ...q,
-      options: order.map((i) => q.options[i]),
-      correct_answers: q.correct_answers.map((ca) => order.indexOf(ca)),
-      order,
-    });
+    questions.push(toPlay(q, order));
     const ans = saved.answers[oldIdx];
     if (valid && ans && ans.every((a) => a >= 0 && a < n)) {
       answers[idx] = ans;
@@ -1078,5 +1226,5 @@ function restoreAttempt(saved: SavedAttempt, all: Question[]) {
   });
 
   if (questions.length === 0) return null;
-  return { questions, answers, confirmed, current };
+  return { questions, answers, typed, verdicts, confirmed, current };
 }

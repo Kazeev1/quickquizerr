@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, MessageCircleQuestion, Send, Trash2 } from 'lucide-react';
 import api from '../api/client';
 import RichText from './RichText';
+import type { QuestionType } from '../types';
 
 // Limits mirror backend/src/routes/ai.js.
 export const CHAT_USER_LIMIT = 10;
@@ -23,7 +24,7 @@ export interface ChatState {
 export const EMPTY_CHAT: ChatState = { messages: [], expiresAt: null };
 
 interface Props {
-  question: { id: number; text: string; options: string[]; correct_answers: number[] };
+  question: { id: number; type: QuestionType; text: string; options: string[]; correct_answers: number[] };
   chat: ChatState;
   onChange: (update: (prev: ChatState) => ChatState) => void;
   signedIn: boolean;
@@ -64,6 +65,7 @@ export default function AskChat({ question, chat, onChange, signedIn }: Props) {
     try {
       const { data } = await api.post('/ai/ask', {
         question_id: question.id,
+        type: question.type,
         text: question.text,
         options: question.options,
         correct_answers: question.correct_answers,

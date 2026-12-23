@@ -23,7 +23,7 @@ const DEFAULT_PRICES = {
 };
 
 /** Request kinds, as stored in ai_usage.kind */
-const KINDS = ['extract', 'compare', 'explain', 'ask', 'translate'];
+const KINDS = ['extract', 'compare', 'explain', 'ask', 'translate', 'check'];
 
 function parsePriceList(raw) {
   if (raw == null || raw === '') return null;

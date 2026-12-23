@@ -14,6 +14,7 @@ import { useExamTheme } from '../examThemes/registry';
 import { useExperimental } from '../contexts/ExperimentalContext';
 import Modal from '../components/Modal';
 import type { TestProgressSummary } from '../types';
+import { testTypeLabel } from '../lib/questionTypes';
 import ExamCountPicker, { EXAM_MIN, loadExamPick, saveExamPick, resolveExamCount, plural, type ExamPick } from '../components/ExamCountPicker';
 import { fetchMistakes, mistakesUrl, MISTAKES_LIMIT } from '../lib/mistakes';
 
@@ -258,7 +259,7 @@ export default function TestDetail() {
           </div>
 
           <p className="mt-2 mb-0 text-[14px] text-atlas-ink-2">
-            {questions.length} {plural(questions.length, 'вопрос', 'вопроса', 'вопросов')}, {test.question_type === 'multiple' ? 'несколько ответов' : 'один ответ'}
+            {questions.length} {plural(questions.length, 'вопрос', 'вопроса', 'вопросов')}, {testTypeLabel(test.question_type)}
           </p>
         </div>
 

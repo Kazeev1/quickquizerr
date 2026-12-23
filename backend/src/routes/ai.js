@@ -1,5 +1,6 @@
 const express = require('express');
 const { explainQuestion, askAboutQuestion, translateText } = require('../services/aiService');
+const { typeOf } = require('../services/questionTypes');
 const { optionalAuth, authenticateToken } = require('../middleware/auth');
 const { getDB } = require('../db/init');
 const { logRequest } = require('../services/eventLog');
@@ -38,7 +39,9 @@ router.post('/explain', optionalAuth, async (req, res) => {
   }
 
   try {
-    const explanation = await explainQuestion(text, options, correct_answers, aiMeter(req, 'explain'));
+    const explanation = await explainQuestion(
+      { type: typeOf(req.body), text, options, correctAnswers: correct_answers }, aiMeter(req, 'explain')
+    );
 
     logRequest(req, req.user ? 'explain.request' : 'anon_explain_ai', {
       ...aiContext(req.body),
@@ -154,7 +157,9 @@ router.post('/ask', optionalAuth, async (req, res) => {
   }
 
   try {
-    const answer = await askAboutQuestion(text, options, correct_answers, question, history, aiMeter(req, 'ask'));
+    const answer = await askAboutQuestion(
+      { type: typeOf(req.body), text, options, correctAnswers: correct_answers }, question, history, aiMeter(req, 'ask')
+    );
     const userCount = asked + 1;
     let expiresAt = null;
 

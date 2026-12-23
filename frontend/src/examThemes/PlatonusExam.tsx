@@ -16,14 +16,15 @@ const clock = (s: number) => `${two(Math.floor(s / 3600))}:${two(Math.floor((s %
 
 export default function PlatonusExam(p: ExamViewProps) {
   const {
-    test, questions, current, onGo, answers, onAnswer, isMultiple, elapsed,
+    test, questions, current, onGo, answers, onAnswer, typed, onType, elapsed,
     onSubmit, submitting, username, registerOption, saveIndicator, resumedAt, onDismissResumed, themePicker,
   } = p;
   const [showAll, setShowAll] = useState(false);
   const blockRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const total = questions.length;
-  const answered = Object.values(answers).filter((a) => a && a.length > 0).length;
+  const isDone = (i: number) => (questions[i].type === 'text' ? !!typed[i]?.trim() : (answers[i] || []).length > 0);
+  const answered = questions.filter((_, i) => isDone(i)).length;
   const limit = Math.max(60, Math.round((total * SECONDS_PER_QUESTION) / 60) * 60);
   const left = limit - elapsed;
   const overtime = left < 0;
@@ -38,6 +39,27 @@ export default function PlatonusExam(p: ExamViewProps) {
   const options = (qi: number, register: boolean) => {
     const question = questions[qi];
     const sel = answers[qi] || [];
+    const isMultiple = question.type === 'multiple';
+    if (question.type === 'text') {
+      return (
+        <input
+          className="pl-input"
+          value={typed[qi] || ''}
+          onChange={(e) => onType(qi, e.target.value)}
+          onFocus={() => { if (showAll) onGo(qi); }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (qi < total - 1) go(qi + 1);
+          }}
+          maxLength={300}
+          placeholder="Введите ответ"
+          aria-label="Ваш ответ"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      );
+    }
     return (
       <div className="pl-options" role={isMultiple ? 'group' : 'radiogroup'}>
         {question.options.map((opt, oi) => {
@@ -126,7 +148,7 @@ export default function PlatonusExam(p: ExamViewProps) {
                   <select value={current} onChange={(e) => go(Number(e.target.value))} aria-label="Перейти к вопросу">
                     {questions.map((_, i) => (
                       <option key={i} value={i}>
-                        Вопрос № {i + 1}{(answers[i] || []).length ? ' ✓' : ''}
+                        Вопрос № {i + 1}{isDone(i) ? ' ✓' : ''}
                       </option>
                     ))}
                   </select>
@@ -157,7 +179,7 @@ export default function PlatonusExam(p: ExamViewProps) {
           <div className="pl-bottom">
           <div className="pl-squares" aria-label="Вопросы">
             {questions.map((_, i) => {
-              const done = (answers[i] || []).length > 0;
+              const done = isDone(i);
               const cls = i === current ? ' is-current' : done ? ' is-done' : '';
               return (
                 <button

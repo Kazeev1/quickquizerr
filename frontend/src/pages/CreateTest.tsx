@@ -6,27 +6,28 @@ import {
 } from 'lucide-react';
 import api from '../api/client';
 import UniversityField from '../components/UniversityField';
-import type { DocMode, UploadFileReport, UploadJob } from '../types';
+import AcceptedAnswers from '../components/AcceptedAnswers';
+import QuestionTypeSelect from '../components/QuestionTypeSelect';
+import { type QuestionBody, acceptedBody, bodyError, changeType } from '../lib/questionTypes';
+import type { DocMode, QuestionType, UploadFileReport, UploadJob } from '../types';
 import UploadFilePicker, { type PickedFile, MAX_TOTAL_SIZE } from '../components/UploadFilePicker';
 import { UploadProcessing, UploadDone, UploadFailed, type ClientPhase, type DisplayFile } from '../components/UploadProgress';
 import { plural } from '../components/ExamCountPicker';
 import { useAuth } from '../contexts/AuthContext';
 import { authUrl } from '../lib/returnTo';
 
-interface QuestionForm {
+interface QuestionForm extends QuestionBody {
   text: string;
-  options: string[];
-  correct_answers: number[];
 }
 
-const emptyQuestion = (): QuestionForm => ({
+const emptyQuestion = (type: QuestionType = 'single'): QuestionForm => ({
+  type,
   text: '',
-  options: ['', '', '', ''],
-  correct_answers: [0],
+  ...(type === 'text' ? acceptedBody(['']) : { options: ['', '', '', ''], correct_answers: [0] }),
 });
 
-interface Meta { title: string; university: string; access_type: string; question_type: string }
-const emptyMeta = (title = ''): Meta => ({ title, university: '', access_type: 'public', question_type: 'single' });
+interface Meta { title: string; university: string; access_type: string }
+const emptyMeta = (title = ''): Meta => ({ title, university: '', access_type: 'public' });
 
 /** Manual test in progress, kept in this browser until it is saved or dropped. */
 interface Draft { meta: Meta; questions: QuestionForm[] }
@@ -36,7 +37,10 @@ function loadDraft(userId: number | undefined): Draft | null {
   if (!userId) return null;
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(userId)) || 'null');
-    return d && d.meta && Array.isArray(d.questions) && d.questions.length ? d : null;
+    if (!d || !d.meta || !Array.isArray(d.questions) || !d.questions.length) return null;
+    // Drafts from before each question had its own type
+    const { question_type: oldType = 'single', ...meta } = d.meta;
+    return { meta, questions: d.questions.map((q: QuestionForm) => ({ ...q, type: q.type ?? oldType })) };
   } catch { return null; }
 }
 
@@ -175,7 +179,6 @@ export default function CreateTest() {
     formData.append('title', meta.title);
     formData.append('university', meta.university);
     formData.append('access_type', meta.access_type);
-    formData.append('question_type', meta.question_type);
     if (force) formData.append('force', 'true');
 
     try {
@@ -268,7 +271,8 @@ export default function CreateTest() {
       }));
 
   // --- Manual questions ---
-  const addQuestion = () => setQuestions((q) => [...q, emptyQuestion()]);
+  // The next question starts with the type of the previous one
+  const addQuestion = () => setQuestions((q) => [...q, emptyQuestion(q[q.length - 1]?.type)]);
   const removeQuestion = (i: number) => setQuestions((q) => q.filter((_, idx) => idx !== i));
 
   const setQField = (i: number, k: keyof QuestionForm, v: any) =>
@@ -285,7 +289,7 @@ export default function CreateTest() {
     setQuestions((qs) =>
       qs.map((q, idx) => {
         if (idx !== qi) return q;
-        if (meta.question_type === 'single') return { ...q, correct_answers: [oi] };
+        if (q.type === 'single') return { ...q, correct_answers: [oi] };
         const ca = q.correct_answers.includes(oi)
           ? q.correct_answers.filter((x) => x !== oi)
           : [...q.correct_answers, oi];
@@ -295,12 +299,18 @@ export default function CreateTest() {
 
   const handleSaveManual = async () => {
     if (!meta.title.trim()) { setError('Введите название теста'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    const valid = questions.filter((q) => q.text.trim() && q.options.filter((o) => o.trim()).length >= 2);
-    if (valid.length === 0) { setError('Добавьте хотя бы один вопрос с двумя вариантами ответа'); return; }
+    const started = questions.filter((q) => q.text.trim() || q.options.some((o) => o.trim()));
+    if (started.length === 0) { setError('Добавьте хотя бы один вопрос'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    const broken = started.find((q) => !q.text.trim() || bodyError(q));
+    if (broken) {
+      setError(`Вопрос ${questions.indexOf(broken) + 1}: ${broken.text.trim() ? bodyError(broken) : 'Введите текст вопроса'}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      const { data } = await api.post('/tests', { ...meta, questions: valid });
+      const { data } = await api.post('/tests', { ...meta, questions: started });
       savedManually.current = true;
       dropDraft();
       navigate(`/tests/${data.id}`);
@@ -487,7 +497,7 @@ export default function CreateTest() {
             key={qi}
             index={qi}
             question={q}
-            questionType={meta.question_type}
+            onBodyChange={(body) => setQuestions((qs) => qs.map((x, i) => (i === qi ? { ...x, ...body } : x)))}
             onTextChange={(v) => setQField(qi, 'text', v)}
             onOptionChange={(oi, v) => setOption(qi, oi, v)}
             onToggleCorrect={(oi) => toggleCorrect(qi, oi)}
@@ -530,21 +540,12 @@ function MetaFields({ meta, onChange }: { meta: Meta; onChange: (changes: Partia
         <label htmlFor="university" className={label}>Университет</label>
         <UniversityField id="university" value={meta.university} onChange={(university) => onChange({ university })} placeholder="Необязательно" />
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label htmlFor="test-access" className={label}>Доступ</label>
-          <select id="test-access" className="input" value={meta.access_type} onChange={(e) => onChange({ access_type: e.target.value })}>
-            <option value="public">Публичный</option>
-            <option value="private">Приватный (по ссылке)</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor="test-type" className={label}>Тип вопросов</label>
-          <select id="test-type" className="input" value={meta.question_type} onChange={(e) => onChange({ question_type: e.target.value })}>
-            <option value="single">Один ответ</option>
-            <option value="multiple">Несколько ответов</option>
-          </select>
-        </div>
+      <div>
+        <label htmlFor="test-access" className={label}>Доступ</label>
+        <select id="test-access" className="input" value={meta.access_type} onChange={(e) => onChange({ access_type: e.target.value })}>
+          <option value="public">Публичный</option>
+          <option value="private">Приватный (по ссылке)</option>
+        </select>
       </div>
     </div>
   );
@@ -575,10 +576,10 @@ function DraftCard({ draft, onOpen, onDrop }: { draft: Draft; onOpen: () => void
   );
 }
 
-function QuestionEditor({ index, question, questionType, onTextChange, onOptionChange, onToggleCorrect, onAddOption, onRemoveOption, onRemove }: {
+function QuestionEditor({ index, question, onBodyChange, onTextChange, onOptionChange, onToggleCorrect, onAddOption, onRemoveOption, onRemove }: {
   index: number;
   question: QuestionForm;
-  questionType: string;
+  onBodyChange: (body: QuestionBody) => void;
   onTextChange: (v: string) => void;
   onOptionChange: (oi: number, v: string) => void;
   onToggleCorrect: (oi: number) => void;
@@ -587,6 +588,13 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
   onRemove?: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const beforeType = useRef<QuestionBody>();
+  const setType = (type: QuestionType) => {
+    const { type: old, options, correct_answers } = question;
+    const next = changeType({ type: old, options, correct_answers }, type, beforeType.current);
+    if ((type === 'text') !== (old === 'text')) beforeType.current = { type: old, options, correct_answers };
+    onBodyChange(next);
+  };
 
   return (
     <div className="card p-5">
@@ -616,9 +624,13 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
       </div>
 
       {!collapsed && (
-        <div className="space-y-2 pl-8">
+        <div className="space-y-2 sm:pl-8">
+          <QuestionTypeSelect value={question.type} onChange={setType} />
+          {question.type === 'text' ? (
+            <AcceptedAnswers value={question.options} onChange={(answers) => onBodyChange({ type: 'text', ...acceptedBody(answers) })} />
+          ) : <>
           <p className="text-xs text-atlas-ink-3 font-medium">
-            {questionType === 'multiple' ? 'Отметьте все правильные ответы:' : 'Отметьте правильный ответ:'}
+            {question.type === 'multiple' ? 'Отметьте все правильные ответы:' : 'Отметьте правильный ответ:'}
           </p>
           {question.options.map((opt, oi) => (
             <div key={oi} className="flex items-center gap-2">
@@ -629,7 +641,7 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
                   question.correct_answers.includes(oi)
                     ? 'bg-atlas-success border-atlas-success text-white'
                     : 'border-atlas-border-strong hover:border-atlas-success'
-                } ${questionType === 'single' ? 'rounded-full' : ''}`}
+                } ${question.type === 'single' ? 'rounded-full' : ''}`}
               >
                 {question.correct_answers.includes(oi) && <CheckCircle size={12} />}
               </button>
@@ -652,6 +664,7 @@ function QuestionEditor({ index, question, questionType, onTextChange, onOptionC
               Добавить вариант
             </button>
           )}
+          </>}
         </div>
       )}
     </div>

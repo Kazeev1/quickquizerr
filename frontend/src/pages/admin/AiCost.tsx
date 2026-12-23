@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bot, Coins, Cpu, FileSearch, GitCompare, Hash,
-  Info, Languages, MessageCircleQuestion, Receipt, Sparkles, Users, type LucideIcon,
+  Info, Languages, MessageCircleQuestion, PencilLine, Receipt, Sparkles, Users, type LucideIcon,
 } from 'lucide-react';
 import { fmtNum, plural, shortDate, useWidth } from './shared';
 import { Empty, PanelHead, Tip, dayDate, fmtDay, fmtLongDay, PAD } from './Overview';
@@ -30,6 +30,7 @@ const KIND_META: Record<string, { label: string; icon: LucideIcon }> = {
   explain: { label: 'Объяснения', icon: Sparkles },
   ask: { label: 'Вопросы по теме (чат)', icon: MessageCircleQuestion },
   translate: { label: 'Переводы', icon: Languages },
+  check: { label: 'Проверка письменных ответов', icon: PencilLine },
   other: { label: 'Другое', icon: Bot },
 };
 
