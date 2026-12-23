@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import '@fontsource/source-sans-3/400.css';
-import '@fontsource/source-sans-3/700.css';
+import '@fontsource/public-sans/400.css';
+import '@fontsource/public-sans/700.css';
 import './platonus.css';
 import type { ExamViewProps } from './types';
 
@@ -189,9 +189,11 @@ export default function PlatonusExam(p: ExamViewProps) {
 }
 
 function Chevron({ dir }: { dir: 'left' | 'right' | 'down' }) {
-  const d = dir === 'left' ? 'M10 3 5 8l5 5' : dir === 'right' ? 'M6 3l5 5-5 5' : 'M3.5 6 8 10.5 12.5 6';
+  const [box, d] = dir === 'left' ? ['0 0 8 14', 'M6.8 1.2 1.2 7l5.6 5.8']
+    : dir === 'right' ? ['0 0 8 14', 'M1.2 1.2 6.8 7l-5.6 5.8']
+    : ['0 0 12 7', 'M1 1l5 5 5-5'];
   return (
-    <svg className="pl-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+    <svg className="pl-chev" viewBox={box} aria-hidden="true">
       <path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

@@ -1,11 +1,12 @@
 /* Дизайн экзамена «Platonus».
-   Размеры сняты со снимка экрана Platonus (≈2 пикселя снимка на 1 CSS-пиксель).
-   Шрифт — Source Sans (как Source Sans Pro в оригинале: двухэтажная «g», узкие буквы);
-   файлы лежат у нас (@fontsource/source-sans-3), внешних запросов нет. */
+   Размеры сняты со снимков экрана Platonus (Windows, масштаб 125 %: 1,25 пикселя снимка
+   на 1 CSS-пиксель). Шрифт — Public Sans, как в оригинале (совпадение формы ≈98 %);
+   файлы лежат у нас (@fontsource/public-sans). В Public Sans нет кириллицы, поэтому
+   русский текст, как и в Platonus, берётся из системного шрифта (Segoe UI на Windows). */
 
 .pl-root {
-  --pl-bg: #e8ebee;
-  --pl-card: #fdfdfd;
+  --pl-bg: #f5f4f8;
+  --pl-card: #fff;
   --pl-text: #333;
   --pl-label: #666;
   --pl-line: #dee2e6;
@@ -20,7 +21,7 @@
   width: 100%;
   background: var(--pl-bg);
   color: var(--pl-text);
-  font-family: 'Source Sans 3', 'Source Sans Pro', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-family: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 16px;
   line-height: 1.5;
   font-feature-settings: normal;
@@ -30,8 +31,8 @@
 .pl-card {
   position: relative;
   background: var(--pl-card);
-  border-radius: 3px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .1), 0 1px 1px rgba(0, 0, 0, .04);
+  border-radius: 4px;
+  box-shadow: 0 0 4px rgba(40, 50, 70, .09), 0 1px 2px rgba(40, 50, 70, .05);
 }
 
 /* ── Шапка ─────────────────────────────── */
@@ -82,53 +83,56 @@
 .pl-alert button { color: inherit; opacity: .7; }
 
 /* ── Вопрос ────────────────────────────── */
-.pl-body { padding: 31px 16px 54px; }
+.pl-body { padding: 31px 24px 54px; }
 .pl-nav { display: flex; align-items: center; height: 36px; }
 .pl-arrow {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; margin-left: 4px; color: #666; border-radius: 4px;
+  width: 32px; height: 36px; margin-left: 8px; color: #6e757b; border-radius: 4px;
 }
-.pl-arrow + .pl-select { margin-left: 6px; }
-.pl-select + .pl-arrow { margin-left: 10px; }
-.pl-arrow:hover:not(:disabled) { color: #222; background: #f0f2f4; }
+.pl-arrow + .pl-select { margin-left: 11px; }
+.pl-select + .pl-arrow { margin-left: 11px; }
+.pl-arrow:hover:not(:disabled) { color: #222; background: #f3f3f6; }
 .pl-arrow:disabled { opacity: .45; }
-.pl-arrow .pl-chev { width: 13px; height: 13px; }
+.pl-arrow .pl-chev { width: 7px; height: 12px; }
 .pl-select {
-  position: relative; display: inline-flex; align-items: center; gap: 8px;
-  height: 36px; min-width: 120px; padding: 0 12px 0 14px; border: 1px solid #e7e9ec; border-radius: 4px;
-  background: #fafafa; font-size: 15px; color: #555; cursor: pointer;
+  position: relative; display: inline-flex; align-items: center; justify-content: space-between; gap: 10px;
+  height: 36px; padding: 0 18px 0 16px;
+  border: 1px solid #e9e8ea; border-bottom-color: #dddcde; border-radius: 6px;
+  background: #fff; font-size: 16px; color: #2c2c2c; cursor: pointer;
 }
-.pl-select:hover { border-color: #d6d9dc; }
+.pl-select:hover { border-color: #d6d5d9; }
 .pl-select:focus-within { box-shadow: 0 0 0 3px rgba(33, 117, 176, .22); }
-.pl-select .pl-chev { width: 12px; height: 12px; color: #777; }
+.pl-select .pl-chev { width: 10px; height: 6px; color: #8f9194; }
 .pl-select select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .pl-chev { flex-shrink: 0; }
 
 .pl-question {
-  margin: 12px 0 0; font-size: 20px; line-height: 24px; font-weight: 700; color: #505050;
+  margin: 15px 0 0; font-size: 20px; line-height: 24px; font-weight: 700; color: #6c6c6c;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.pl-options { margin-top: 14px; }
+/* Варианты — как строки таблицы: через одну светлый фон, тонкие линии между ними. */
+.pl-options { margin-top: 12px; }
 .pl-option {
-  display: flex; align-items: flex-start; gap: 25px; width: 100%; padding: 5px 0 20px 9px;
-  border-bottom: 1px solid var(--pl-line); text-align: left; background: transparent;
-  font-family: inherit; font-size: 20px; line-height: 24px; color: var(--pl-text); cursor: pointer;
+  display: flex; align-items: flex-start; gap: 26px; width: 100%; padding: 10.5px 0 14.6px 8px;
+  border-bottom: 1px solid #dbddde; text-align: left; background: transparent;
+  font-family: inherit; font-size: 20px; line-height: 24px; color: #262829; cursor: pointer;
 }
+.pl-option:nth-child(odd) { background: #f8fafb; }
 .pl-option:hover .pl-option-text { color: #000; }
-.pl-option:focus-visible { outline: none; background: #f2f5f8; }
+.pl-option:focus-visible { outline: none; box-shadow: inset 0 0 0 2px rgba(33, 117, 176, .35); }
 .pl-option-text { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .pl-radio, .pl-check {
-  flex-shrink: 0; width: 18px; height: 18px; margin-top: 3px; border: 1px solid #e4e6e9; background: #fff;
+  flex-shrink: 0; width: 24px; height: 24px; margin-top: 3.5px; border: 1px solid #d9dbdc; background: #fff;
   transition: border-color .12s, background-color .12s;
 }
 .pl-radio { border-radius: 50%; }
-.pl-check { border-radius: 3px; position: relative; }
-.pl-option:hover .pl-radio, .pl-option:hover .pl-check { border-color: #c9cdd2; }
-.pl-option.is-on .pl-radio { border: 6px solid var(--pl-red); background: #fff; }
+.pl-check { border-radius: 4px; position: relative; }
+.pl-option:hover .pl-radio, .pl-option:hover .pl-check { border-color: #b9bcbf; }
+.pl-option.is-on .pl-radio { border: 7px solid var(--pl-red); background: #fff; }
 .pl-option.is-on .pl-check { border-color: var(--pl-red); background: var(--pl-red); }
 .pl-option.is-on .pl-check::after {
-  content: ''; position: absolute; left: 5px; top: 1.5px; width: 5px; height: 10px;
+  content: ''; position: absolute; left: 7.5px; top: 3px; width: 6px; height: 12px;
   border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 
@@ -175,13 +179,13 @@
   .pl-btn { height: 38px; font-size: 14px; }
 
   .pl-body { padding: 14px 10px 20px; }
-  .pl-nav, .pl-arrow, .pl-select { height: 36px; }
-  .pl-arrow { width: 36px; }
+  .pl-nav, .pl-arrow, .pl-select { height: 38px; }
+  .pl-arrow { width: 36px; margin-left: 0; }
   .pl-question { font-size: 16px; line-height: 23px; margin-top: 10px; }
-  .pl-option { gap: 14px; padding: 9px 2px 10px 4px; font-size: 16px; line-height: 23px; }
-  .pl-option + .pl-option { padding-top: 9px; }
-  .pl-radio, .pl-check { width: 18px; height: 18px; margin-top: 2.5px; }
-  .pl-option.is-on .pl-check::after { left: 5.5px; top: 2.5px; }
+  .pl-option { gap: 16px; padding: 12px 4px 14px 8px; font-size: 17px; line-height: 23px; }
+  .pl-radio, .pl-check { width: 22px; height: 22px; margin-top: .5px; }
+  .pl-option.is-on .pl-radio { border-width: 6.5px; }
+  .pl-option.is-on .pl-check::after { left: 7px; top: 2.5px; }
   .pl-bottom { flex-direction: column; align-items: stretch; gap: 14px; }
   .pl-squares { gap: 5px; padding-left: 0; }
   .pl-square { width: 34px; height: 34px; font-size: 13.5px; }

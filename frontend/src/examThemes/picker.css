@@ -46,7 +46,7 @@
 
 .exam-theme-picker--light .exam-theme-menu {
   background: #fff; border: 1px solid #dfe3e8; box-shadow: 0 8px 24px rgba(30,45,60,.16);
-  font-family: 'Source Sans 3', 'Source Sans Pro', Arial, sans-serif;
+  font-family: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
 }
 .exam-theme-picker--light .exam-theme-menu-title,
 .exam-theme-picker--light .exam-theme-hint { color: #7b8794; }
