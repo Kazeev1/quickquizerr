@@ -7,6 +7,9 @@ export interface User {
   hide_from_feed?: boolean;
 }
 
+/** single: one option, multiple: several options, text: «Письменный», the answer is typed. */
+export type QuestionType = 'single' | 'multiple' | 'text';
+
 export interface Test {
   id: number;
   title: string;
@@ -14,7 +17,8 @@ export interface Test {
   author_id: number;
   author_name: string;
   access_type: 'public' | 'private';
-  question_type: 'single' | 'multiple';
+  /** The type of its questions, 'mixed' when they differ. */
+  question_type: QuestionType | 'mixed';
   is_blocked: number;
   question_count: number;
   created_at: string;
@@ -41,13 +45,16 @@ export interface TestProgressItem extends TestProgressSummary {
   test_id: number;
   title: string;
   university: string;
-  question_type: 'single' | 'multiple';
+  /** The type of its questions, 'mixed' when they differ. */
+  question_type: QuestionType | 'mixed';
 }
 
 export interface Question {
   id: number;
   test_id: number;
+  type: QuestionType;
   text: string;
+  /** For a 'text' question: the accepted answers, the main one first. */
   options: string[];
   correct_answers: number[];
   order_num: number;
@@ -56,6 +63,7 @@ export interface Question {
 export interface PendingQuestion {
   id: number;
   test_id: number;
+  type: QuestionType;
   text: string;
   options: string[];
   confidence: number;
@@ -77,7 +85,11 @@ export interface TestResult {
 export interface UserAnswer {
   question_id: number;
   selected: number[];
+  /** What was typed in a 'text' question. */
+  text?: string;
   correct: boolean;
+  /** The typed text doesn't match and the AI could not compare the meaning. */
+  unchecked?: boolean;
 }
 
 export interface UploadResponse {
@@ -95,7 +107,7 @@ export interface UploadResponse {
 export type DocMode = 'with_answers' | 'without_answers';
 
 export type AnswerMarker =
-  | 'plus' | 'asterisk' | 'check' | 'bold' | 'underline' | 'highlight' | 'letter' | 'key' | 'other';
+  | 'plus' | 'asterisk' | 'check' | 'bold' | 'underline' | 'highlight' | 'letter' | 'key' | 'written' | 'other';
 
 export interface UploadFileReport {
   name: string;
@@ -125,7 +137,7 @@ export interface AppendPreview {
   existing: number;
   file_duplicates: number;
   found: number;
-  questions: { text: string; options: string[] }[];
+  questions: { type: QuestionType; text: string; options: string[] }[];
 }
 
 export interface UploadJob {

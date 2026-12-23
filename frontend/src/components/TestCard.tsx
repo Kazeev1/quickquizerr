@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Building2, User, Lock, Star, EyeOff, Eye, Play } from 'lucide-react';
 import type { Test } from '../types';
 import { plural } from './ExamCountPicker';
+import { testTypeLabel } from '../lib/questionTypes';
 import { MODE_LABEL, progressPercent, resumeUrl } from '../lib/testProgress';
 
 function formatDate(s: string) {
@@ -63,7 +64,7 @@ export default function TestCard({ test, featured = false, onToggleFavorite, onT
           <div className={`card-facts flex items-center border-t border-atlas-border pt-2.5 mt-1 text-[12.5px] leading-snug text-atlas-ink-2 ${
             onToggleHidden && onToggleFavorite ? 'has-2' : onToggleHidden || onToggleFavorite ? 'has-1' : ''
           }`}>
-            {test.question_count} {plural(test.question_count ?? 0, 'вопрос', 'вопроса', 'вопросов')}, {test.question_type === 'multiple' ? 'несколько ответов' : 'один ответ'}
+            {test.question_count} {plural(test.question_count ?? 0, 'вопрос', 'вопроса', 'вопросов')}, {testTypeLabel(test.question_type)}
           </div>
         </div>
       </Link>

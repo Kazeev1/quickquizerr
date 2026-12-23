@@ -13,6 +13,7 @@ const MARKER_LABELS: Record<AnswerMarker, string> = {
   highlight: 'выделением цветом',
   letter: 'буквой после вопроса',
   key: 'ключом ответов',
+  written: 'текстом после вопроса',
   other: 'особым образом',
 };
 

@@ -9,6 +9,8 @@ const { listUniversities } = require('../services/universities');
 const { logRequest } = require('../services/eventLog');
 const { catalogFolders, hiddenFolders } = require('../services/folders');
 const { invalidate: invalidateFeed } = require('../services/finishFeed');
+const { MAX_ANSWER_CHARS, cleanQuestion, syncTestType } = require('../services/questionTypes');
+const { checkAnswers, forgetChecks } = require('../services/answerCheck');
 const { costUsd, MODEL_LUNA, MODEL_SOL } = require('../services/aiUsage');
 
 const router = express.Router();
@@ -242,6 +244,8 @@ router.get('/:id', optionalAuth, (req, res) => {
 // POST /api/tests — create test manually
 router.post('/', authenticateToken, (req, res) => {
   const { title, university, access_type, question_type, questions } = req.body;
+  // Questions without a type of their own take the one set for the whole test
+  const fallbackType = question_type === 'multiple' ? 'multiple' : 'single';
 
   if (!title || !title.trim()) {
     return res.status(400).json({ error: 'Название теста обязательно' });
@@ -250,35 +254,33 @@ router.post('/', authenticateToken, (req, res) => {
   const db = getDB();
   const result = db
     .prepare(
-      `INSERT INTO tests (title, university, author_id, access_type, question_type)
-       VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO tests (title, university, author_id, access_type)
+       VALUES (?, ?, ?, ?)`
     )
     .run(
       title.trim(),
       (university || '').trim(),
       req.user.id,
-      access_type === 'private' ? 'private' : 'public',
-      question_type === 'multiple' ? 'multiple' : 'single'
+      access_type === 'private' ? 'private' : 'public'
     );
 
   const testId = result.lastInsertRowid;
 
   if (Array.isArray(questions) && questions.length > 0) {
     const insertQ = db.prepare(
-      `INSERT INTO questions (test_id, text, options, correct_answers, order_num)
-       VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO questions (test_id, type, text, options, correct_answers, order_num)
+       VALUES (?, ?, ?, ?, ?, ?)`
     );
     questions.forEach((q, i) => {
-      if (q.text && Array.isArray(q.options) && q.options.length >= 2) {
+      const { question } = cleanQuestion(q, fallbackType);
+      if (question) {
         insertQ.run(
-          testId,
-          q.text.trim(),
-          JSON.stringify(q.options),
-          JSON.stringify(q.correct_answers || [0]),
-          i
+          testId, question.type, question.text,
+          JSON.stringify(question.options), JSON.stringify(question.correct_answers), i
         );
       }
     });
+    syncTestType(db, testId);
   }
 
   logRequest(req, 'create_test', { title, questions: Array.isArray(questions) ? questions.length : 0 }, testId);
@@ -363,8 +365,8 @@ const skippedOf = (files) => files.filter((f) => f.skipped).map((f) => ({ name: 
 const canEditTest = (test, user) => test.author_id === user.id || user.role === 'admin';
 
 // POST /api/tests/upload — upload one or more files; starts a background job.
-// Fields: files[] (or legacy single "file"), title, university, access_type, question_type,
-// doc_modes (JSON array, one per file) or doc_mode, force ("true" = skip warnings).
+// Fields: files[] (or legacy single "file"), title, university, access_type,
+// question_type (one type for all questions, or 'mixed'), doc_modes (JSON array, one per file) or doc_mode, force ("true" = skip warnings).
 // Responses: 200 { needs_confirmation, files } | 202 { job } | 400 { error, files }
 router.post(
   '/upload',
@@ -425,7 +427,7 @@ router.post(
   authenticateToken,
   (req, res, next) => {
     // Check access before accepting up to 100 MB of files
-    const test = getDB().prepare('SELECT id, author_id, question_type FROM tests WHERE id = ?').get(req.params.id);
+    const test = getDB().prepare('SELECT id, author_id FROM tests WHERE id = ?').get(req.params.id);
     if (!test) return res.status(404).json({ error: 'Тест не найден' });
     if (!canEditTest(test, req.user)) return res.status(403).json({ error: 'Дополнять тест могут только его автор и администратор' });
     req.targetTest = test;
@@ -453,7 +455,7 @@ router.post(
       meta: { title: '' },
       files: jobFilesOf(files),
       fileHash: null,
-      target: { testId: test.id, questionType: test.question_type === 'multiple' ? 'multiple' : 'single' },
+      target: { testId: test.id },
     });
     res.status(202).json({ job, skipped: skippedOf(files) });
   }
@@ -510,12 +512,9 @@ router.get('/:id/pending', authenticateToken, (req, res) => {
   });
 });
 
-// POST /api/tests/:id/pending/:pqId — resolve pending question
+// POST /api/tests/:id/pending/:pqId — resolve pending question.
+// Body: correct_answers; type and options when the author changed them (typed answers are options).
 router.post('/:id/pending/:pqId', authenticateToken, (req, res) => {
-  const { correct_answers } = req.body;
-  if (!Array.isArray(correct_answers) || correct_answers.length === 0) {
-    return res.status(400).json({ error: 'Выберите хотя бы один правильный ответ' });
-  }
   const db = getDB();
 
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
@@ -529,16 +528,27 @@ router.post('/:id/pending/:pqId', authenticateToken, (req, res) => {
     .get(req.params.pqId, req.params.id);
   if (!pq) return res.status(404).json({ error: 'Вопрос не найден' });
 
+  const { question, error } = cleanQuestion({
+    type: req.body.type ?? pq.type,
+    text: pq.text,
+    options: req.body.options ?? JSON.parse(pq.options),
+    correct_answers: req.body.correct_answers ?? [],
+  });
+  if (error) return res.status(400).json({ error });
+
   const count = db
     .prepare('SELECT COUNT(*) as cnt FROM questions WHERE test_id = ?')
     .get(req.params.id).cnt;
 
   db.prepare(
-    `INSERT INTO questions (test_id, text, options, correct_answers, order_num)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(req.params.id, pq.text, pq.options, JSON.stringify(correct_answers || [0]), count);
+    `INSERT INTO questions (test_id, type, text, options, correct_answers, order_num)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(
+    test.id, question.type, question.text, JSON.stringify(question.options), JSON.stringify(question.correct_answers), count
+  );
 
   db.prepare('DELETE FROM pending_questions WHERE id = ?').run(pq.id);
+  syncTestType(db, test.id);
 
   res.json({ message: 'Вопрос добавлен в тест' });
 });
@@ -567,14 +577,13 @@ router.put('/:id', authenticateToken, (req, res) => {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 
-  const { title, university, access_type, question_type } = req.body;
+  const { title, university, access_type } = req.body;
   db.prepare(
-    `UPDATE tests SET title=?, university=?, access_type=?, question_type=? WHERE id=?`
+    `UPDATE tests SET title=?, university=?, access_type=? WHERE id=?`
   ).run(
     title || test.title,
     university !== undefined ? String(university || '').trim() : test.university,
     access_type || test.access_type,
-    question_type || test.question_type,
     test.id
   );
   logRequest(req, 'test.update', { title: title || test.title }, test.id);
@@ -638,10 +647,8 @@ router.post('/:id/questions', authenticateToken, (req, res) => {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 
-  const { text, options, correct_answers } = req.body;
-  if (!text || !Array.isArray(options) || options.length < 2) {
-    return res.status(400).json({ error: 'Неверные данные вопроса' });
-  }
+  const { question, error } = cleanQuestion(req.body);
+  if (error) return res.status(400).json({ error });
 
   const count = db
     .prepare('SELECT COUNT(*) as cnt FROM questions WHERE test_id = ?')
@@ -649,19 +656,21 @@ router.post('/:id/questions', authenticateToken, (req, res) => {
 
   const result = db
     .prepare(
-      `INSERT INTO questions (test_id, text, options, correct_answers, order_num)
-       VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO questions (test_id, type, text, options, correct_answers, order_num)
+       VALUES (?, ?, ?, ?, ?, ?)`
     )
     .run(
       test.id,
-      text.trim(),
-      JSON.stringify(options),
-      JSON.stringify(correct_answers || [0]),
+      question.type,
+      question.text,
+      JSON.stringify(question.options),
+      JSON.stringify(question.correct_answers),
       count
     );
+  syncTestType(db, test.id);
   logRequest(req, 'question.add', { question_id: Number(result.lastInsertRowid) }, test.id);
 
-  res.status(201).json({ id: result.lastInsertRowid });
+  res.status(201).json({ id: result.lastInsertRowid, question });
 });
 
 // PUT /api/tests/:id/questions/:qId — update question
@@ -678,34 +687,28 @@ router.put('/:id/questions/:qId', authenticateToken, (req, res) => {
     .get(req.params.qId, req.params.id);
   if (!q) return res.status(404).json({ error: 'Вопрос не найден' });
 
-  const { text, options, correct_answers } = req.body;
-
-  if (correct_answers !== undefined) {
-    const optCount = (options || JSON.parse(q.options)).length;
-    const valid =
-      Array.isArray(correct_answers) &&
-      correct_answers.length > 0 &&
-      correct_answers.every((i) => Number.isInteger(i) && i >= 0 && i < optCount) &&
-      new Set(correct_answers).size === correct_answers.length;
-    if (!valid) {
-      return res.status(400).json({ error: 'Некорректный правильный ответ' });
-    }
-  }
+  // Only the sent fields change
+  const { question, error } = cleanQuestion({
+    type: req.body.type ?? q.type,
+    text: req.body.text || q.text,
+    options: req.body.options ?? JSON.parse(q.options),
+    correct_answers: req.body.correct_answers ?? JSON.parse(q.correct_answers),
+  });
+  if (error) return res.status(400).json({ error });
+  const options = JSON.stringify(question.options);
+  const correctAnswers = JSON.stringify(question.correct_answers);
 
   db.prepare(
-    `UPDATE questions SET text=?, options=?, correct_answers=? WHERE id=?`
-  ).run(
-    text || q.text,
-    options ? JSON.stringify(options) : q.options,
-    correct_answers ? JSON.stringify(correct_answers) : q.correct_answers,
-    q.id
-  );
+    `UPDATE questions SET type=?, text=?, options=?, correct_answers=? WHERE id=?`
+  ).run(question.type, question.text, options, correctAnswers, q.id);
+  if (question.text !== q.text || options !== q.options) forgetChecks(q.id);
+  if (question.type !== q.type) syncTestType(db, test.id);
   logRequest(req, 'question.edit', {
     question_id: q.id,
-    answer_changed: correct_answers !== undefined && JSON.stringify(correct_answers) !== q.correct_answers,
+    answer_changed: correctAnswers !== q.correct_answers || (question.type === 'text' && options !== q.options),
   }, test.id);
 
-  res.json({ message: 'Вопрос обновлён' });
+  res.json({ message: 'Вопрос обновлён', question });
 });
 
 // DELETE /api/tests/:id/questions/:qId — delete question
@@ -720,7 +723,10 @@ router.delete('/:id/questions/:qId', authenticateToken, (req, res) => {
     req.params.qId,
     req.params.id
   );
-  if (del.changes) logRequest(req, 'question.delete', { question_id: Number(req.params.qId) }, test.id);
+  if (del.changes) {
+    syncTestType(db, test.id);
+    logRequest(req, 'question.delete', { question_id: Number(req.params.qId) }, test.id);
+  }
   res.json({ message: 'Вопрос удалён' });
 });
 
@@ -820,7 +826,8 @@ router.get('/:id/export', optionalAuth, (req, res) => {
   lines.push(`  Автор: ${test.author_name || '—'}`);
   lines.push(`  Дата создания: ${createdAt}`);
   lines.push(`  Всего вопросов: ${questions.length}`);
-  lines.push(`  Тип ответов: ${test.question_type === 'multiple' ? 'Несколько правильных' : 'Один правильный'}`);
+  const typeLabel = { multiple: 'Несколько правильных', text: 'Письменный', mixed: 'Гибрид' }[test.question_type] || 'Один правильный';
+  lines.push(`  Тип ответов: ${typeLabel}`);
   lines.push(sep);
   lines.push('');
 
@@ -832,7 +839,8 @@ router.get('/:id/export', optionalAuth, (req, res) => {
     lines.push(`${idx + 1}. ${q.text}`);
     lines.push('');
 
-    options.forEach((opt, oi) => {
+    const isText = q.type === 'text';
+    if (!isText) options.forEach((opt, oi) => {
       const letter = LETTERS[oi] || String(oi + 1);
       const isCorrect = correctAnswers.includes(oi);
       if (isCorrect) {
@@ -846,8 +854,8 @@ router.get('/:id/export', optionalAuth, (req, res) => {
     const correctTexts = correctAnswers
       .map((ci) => `${LETTERS[ci] || ci + 1}) ${options[ci] || '?'}`)
       .join(', ');
-    lines.push('');
-    lines.push(`   Ответ: ${correctTexts}`);
+    if (!isText) lines.push('');
+    lines.push(`   Ответ: ${isText ? options.join(' / ') : correctTexts}`);
 
     if (idx < questions.length - 1) {
       lines.push('');
@@ -929,6 +937,31 @@ router.post('/:id/start', authenticateToken, (req, res) => {
   res.json({ ok: true });
 });
 
+// POST /api/tests/:id/check-answers — check typed answers («Письменный»): one while learning, all of
+// them at the end of an exam. Body: { answers: [{ question_id, answer }] }.
+// Response: { results: [{ question_id, correct, unchecked? }] }, see services/answerCheck.js.
+const MAX_CHECKED_ANSWERS = 1000;
+router.post('/:id/check-answers', optionalAuth, async (req, res) => {
+  const { answers } = req.body;
+  if (
+    !Array.isArray(answers) || answers.length === 0 || answers.length > MAX_CHECKED_ANSWERS ||
+    !answers.every((a) => a && Number.isInteger(a.question_id) && typeof a.answer === 'string')
+  ) {
+    return res.status(400).json({ error: 'Неверные данные' });
+  }
+  const test = getDB().prepare('SELECT id FROM tests WHERE id = ? AND is_blocked = 0').get(req.params.id);
+  if (!test) return res.status(404).json({ error: 'Тест не найден' });
+  try {
+    const results = await checkAnswers({ testId: test.id, items: answers, userId: req.user?.id || null });
+    const unchecked = results.filter((r) => r.unchecked).length;
+    if (unchecked) logRequest(req, 'ai.error', { kind: 'check', error: `Не проверено ответов: ${unchecked}` }, test.id);
+    res.json({ results });
+  } catch (err) {
+    console.error('Check answers error:', err.message);
+    res.status(500).json({ error: 'Не удалось проверить ответ. Попробуйте ещё раз.' });
+  }
+});
+
 // GET /api/tests/:id/question-stats — get question stats for authenticated user
 router.get('/:id/question-stats', authenticateToken, (req, res) => {
   const db = getDB();
@@ -973,7 +1006,7 @@ router.get('/:id/mistakes', authenticateToken, (req, res) => {
     if (!Array.isArray(answers)) continue;
     for (const a of answers) {
       const qid = Number(a && a.question_id);
-      if (!existing.has(qid) || !Array.isArray(a.selected) || a.selected.length === 0) continue;
+      if (!existing.has(qid) || !(a.selected?.length || a.text)) continue;
       const s = byQuestion.get(qid) || { question_id: qid, wrong: 0, seen: 0, streak: 0, last_wrong_at: null };
       s.seen += 1;
       if (a.correct) {
@@ -1055,7 +1088,7 @@ const isIndexList = (v) => Array.isArray(v) && v.every((x) => Number.isInteger(x
 
 // Checks the saved attempt sent by the client; returns a clean copy or null.
 function parseProgress(body) {
-  const { mode, keep_order, questions, answers, confirmed, current, elapsed } = body || {};
+  const { mode, keep_order, questions, answers, typed, verdicts, confirmed, current, elapsed } = body || {};
   if (!PROGRESS_MODES.includes(mode)) return null;
   if (!Array.isArray(questions) || questions.length === 0 || questions.length > 5000) return null;
   if (!questions.every((q) => q && Number.isInteger(q.id) && isIndexList(q.order))) return null;
@@ -1064,6 +1097,19 @@ function parseProgress(body) {
   for (const [k, v] of Object.entries(answers && typeof answers === 'object' ? answers : {})) {
     const i = Number(k);
     if (Number.isInteger(i) && i >= 0 && i < n && isIndexList(v) && v.length > 0) cleanAnswers[i] = v;
+  }
+  // Typed questions: the text and, once checked, whether it was right
+  const cleanTyped = {};
+  for (const [k, v] of Object.entries(typed && typeof typed === 'object' ? typed : {})) {
+    const i = Number(k);
+    if (Number.isInteger(i) && i >= 0 && i < n && typeof v === 'string' && v.trim()) cleanTyped[i] = v.slice(0, MAX_ANSWER_CHARS);
+  }
+  const cleanVerdicts = {};
+  for (const [k, v] of Object.entries(verdicts && typeof verdicts === 'object' ? verdicts : {})) {
+    const i = Number(k);
+    if (cleanTyped[i] && typeof v?.correct === 'boolean') {
+      cleanVerdicts[i] = { correct: v.correct, ...(v.unchecked === true ? { unchecked: true } : {}) };
+    }
   }
   const cleanConfirmed = {};
   for (const [k, v] of Object.entries(confirmed && typeof confirmed === 'object' ? confirmed : {})) {
@@ -1075,6 +1121,8 @@ function parseProgress(body) {
     keep_order: !!keep_order,
     questions: questions.map((q) => ({ id: q.id, order: q.order })),
     answers: cleanAnswers,
+    typed: cleanTyped,
+    verdicts: cleanVerdicts,
     confirmed: cleanConfirmed,
     current: Number.isInteger(current) ? Math.min(Math.max(current, 0), n - 1) : 0,
     elapsed: Number.isFinite(elapsed) ? Math.max(0, Math.floor(elapsed)) : 0,
@@ -1107,7 +1155,7 @@ router.put('/:id/progress', authenticateToken, (req, res) => {
 
   // In exam mode an answer only counts once chosen; elsewhere once confirmed.
   const answered = data.mode === 'exam'
-    ? Object.keys(data.answers).length
+    ? Object.keys(data.answers).length + Object.keys(data.typed).length
     : Object.keys(data.confirmed).length;
 
   db.prepare(

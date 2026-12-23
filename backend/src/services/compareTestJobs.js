@@ -1,5 +1,6 @@
 const { getDB } = require('../db/init');
 const { findAnswersPhase2, normalizeQuestionText, CONFIDENCE_THRESHOLD } = require('./aiService');
+const { typeOf, syncTestType } = require('./questionTypes');
 const { logEvent } = require('./eventLog');
 
 /**
@@ -70,12 +71,11 @@ function startTestCreation({ userId, compareId, meta, indexes }) {
   if (picked.length === 0) return { status: 400, error: 'Нет вопросов для создания теста' };
 
   start({ userId, compareId, report, picked, kind: 'create', failText: 'Не удалось создать тест. Попробуйте ещё раз.' }, (state) => {
-    const type = picked.some((q) => q.correct_answers.length > 1) ? 'multiple' : 'single';
-    const { confirmed, pending } = splitByConfidence(picked, type);
+    const { confirmed, pending } = splitByConfidence(picked);
     const db = getDB();
     const testId = Number(
-      db.prepare('INSERT INTO tests (title, university, author_id, access_type, question_type) VALUES (?, ?, ?, ?, ?)')
-        .run(meta.title, meta.university, userId, meta.access_type, type).lastInsertRowid
+      db.prepare('INSERT INTO tests (title, university, author_id, access_type) VALUES (?, ?, ?, ?)')
+        .run(meta.title, meta.university, userId, meta.access_type).lastInsertRowid
     );
     insertQuestions(testId, confirmed, pending);
     db.prepare('UPDATE compare_jobs SET created_test_id = ? WHERE id = ?').run(testId, compareId);
@@ -104,14 +104,13 @@ function startTestAppend({ user, compareId, testId }) {
   const picked = missingQuestions(report, sourceIndex, testId);
   if (picked.length === 0) return { status: 400, error: 'В тесте уже есть все эти вопросы' };
 
-  const type = test.question_type === 'multiple' ? 'multiple' : 'single';
   start({
-    userId: user.id, compareId, report, picked, kind: 'append', type, testId, title: test.title,
+    userId: user.id, compareId, report, picked, kind: 'append', testId, title: test.title,
     failText: 'Не удалось дополнить тест. Попробуйте ещё раз.',
   }, (state) => {
     if (!getDB().prepare('SELECT 1 FROM tests WHERE id = ?').get(testId)) throw new Error('the test was deleted');
     // The test could get some of these questions while the answers were looked for
-    const { confirmed, pending } = splitByConfidence(missingQuestions(report, sourceIndex, testId), type);
+    const { confirmed, pending } = splitByConfidence(missingQuestions(report, sourceIndex, testId));
     insertQuestions(testId, confirmed, pending);
     state.added = confirmed.length + pending.length;
     state.pending = pending.length;
@@ -121,7 +120,7 @@ function startTestAppend({ user, compareId, testId }) {
 }
 
 /** Finds missing answers, then calls save(state) in a transaction; it returns the journal event. */
-function start({ userId, compareId, report, picked, kind, type = 'single', testId = null, title = null, failText }, save) {
+function start({ userId, compareId, report, picked, kind, testId = null, title = null, failText }, save) {
   const need = picked.filter((q) => !q.correct_answers?.length);
   const state = { kind, status: 'running', test_id: testId, title, done: 0, total: need.length, added: 0, pending: 0, error: null };
   active.set(compareId, state);
@@ -129,7 +128,7 @@ function start({ userId, compareId, report, picked, kind, type = 'single', testI
   const work = async () => {
     const db = getDB();
     if (need.length > 0) {
-      await findAnswersPhase2(need, type, (done) => {
+      await findAnswersPhase2(need, (done) => {
         const { changes } = db.prepare('UPDATE compare_jobs SET result = ? WHERE id = ?').run(JSON.stringify(report), compareId);
         if (!changes) throw new Error('the comparison was deleted');
         state.done = done;
@@ -163,11 +162,10 @@ function start({ userId, compareId, report, picked, kind, type = 'single', testI
 }
 
 /** Like a test made from files: what the AI is not sure about waits for the author's review. */
-function splitByConfidence(questions, type) {
+function splitByConfidence(questions) {
   const isConfirmed = (q) =>
     q.correct_answers?.length > 0 &&
-    q.confidence >= CONFIDENCE_THRESHOLD &&
-    (type === 'multiple' || q.correct_answers.length === 1);
+    q.confidence >= CONFIDENCE_THRESHOLD;
   return { confirmed: questions.filter(isConfirmed), pending: questions.filter((q) => !isConfirmed(q)) };
 }
 
@@ -177,13 +175,14 @@ function insertQuestions(testId, confirmed, pending) {
     .prepare('SELECT COALESCE(MAX(order_num), -1) + 1 AS next FROM questions WHERE test_id = ?')
     .get(testId);
   const insertQ = db.prepare(
-    'INSERT INTO questions (test_id, text, options, correct_answers, order_num) VALUES (?, ?, ?, ?, ?)'
+    'INSERT INTO questions (test_id, type, text, options, correct_answers, order_num) VALUES (?, ?, ?, ?, ?, ?)'
   );
   confirmed.forEach((q, i) => {
-    insertQ.run(testId, q.text.trim(), JSON.stringify(q.options), JSON.stringify(q.correct_answers), next + i);
+    insertQ.run(testId, typeOf(q), q.text.trim(), JSON.stringify(q.options), JSON.stringify(q.correct_answers), next + i);
   });
-  const insertP = db.prepare('INSERT INTO pending_questions (test_id, text, options, confidence) VALUES (?, ?, ?, ?)');
-  pending.forEach((q) => insertP.run(testId, q.text.trim(), JSON.stringify(q.options), q.confidence || 0));
+  const insertP = db.prepare('INSERT INTO pending_questions (test_id, type, text, options, confidence) VALUES (?, ?, ?, ?, ?)');
+  pending.forEach((q) => insertP.run(testId, typeOf(q), q.text.trim(), JSON.stringify(q.options), q.confidence || 0));
+  syncTestType(db, testId);
 }
 
 module.exports = { startTestCreation, startTestAppend, testCreation, appendTargets };

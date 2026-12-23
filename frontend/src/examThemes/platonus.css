@@ -136,6 +136,13 @@
   border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 
+.pl-input {
+  display: block; width: 100%; height: 46px; margin-top: 16px; padding: 0 12px;
+  border: 1px solid #ced4da; border-radius: 4px; background: #fff;
+  font-family: inherit; font-size: 20px; color: var(--pl-text);
+}
+.pl-input:focus { outline: none; border-color: var(--pl-blue); box-shadow: 0 0 0 3px rgba(33, 117, 176, .18); }
+
 .pl-block { scroll-margin-top: 80px; }
 .pl-block + .pl-block { margin-top: 28px; }
 .pl-block-num { font-size: 15px; color: #777; }

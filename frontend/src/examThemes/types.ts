@@ -13,7 +13,9 @@ export interface ExamViewProps {
   answers: Record<number, number[]>;
   /** Выбрать (или снять, если вопрос с несколькими ответами) вариант `option` в вопросе `index`. */
   onAnswer: (index: number, option: number) => void;
-  isMultiple: boolean;
+  /** Введённый текст письменных вопросов (`type: 'text'`): у них вместо вариантов поле ввода. */
+  typed: Record<number, string>;
+  onType: (index: number, text: string) => void;
   /** Секунды с начала попытки. */
   elapsed: number;
   onSubmit: () => void;
