@@ -11,7 +11,6 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import StartPanel, { type StartMode } from '../components/StartPanel';
 import ExamThemeSwitch from '../examThemes/ExamThemeSwitch';
 import { useExamTheme } from '../examThemes/registry';
-import { useExperimental } from '../contexts/ExperimentalContext';
 import Modal from '../components/Modal';
 import type { TestProgressSummary } from '../types';
 import { testTypeLabel } from '../lib/questionTypes';
@@ -69,7 +68,6 @@ export default function TestDetail() {
   const [progress, setProgress] = useState<TestProgressSummary | null>(null);
   const [shuffleQuestions, setShuffleQuestions] = useState(() => localStorage.getItem(SHUFFLE_KEY) !== '0');
 
-  const { enabled: experimental } = useExperimental();
   const { theme: examTheme, setTheme: setExamTheme } = useExamTheme();
   const [examPick, setExamPick] = useState<ExamPick>(loadExamPick);
 
@@ -185,7 +183,7 @@ export default function TestDetail() {
         <>
           <ExamCountPicker total={questions.length} pick={examPick} onChange={changeExamPick} />
           {/* Exam designs are still an experiment, as in the exam itself. */}
-          {experimental && <ExamThemeSwitch value={examTheme.id} onChange={setExamTheme} />}
+          <ExamThemeSwitch value={examTheme.id} onChange={setExamTheme} />
         </>
       ),
     }] : []),
