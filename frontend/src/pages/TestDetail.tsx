@@ -275,7 +275,7 @@ export default function TestDetail() {
             {test.university && (
               <span className="inline-flex items-center gap-1.5"><Building2 size={13} /> {test.university}</span>
             )}
-            <span className="inline-flex items-center gap-1.5"><User size={13} /> {test.author_name}</span>
+            <span className="inline-flex items-center gap-1.5"><User size={13} /> {test.author_name || 'Автор удалён'}</span>
             <span className="inline-flex items-center gap-1.5"><Clock size={13} /> {formatDate(test.created_at)}</span>
           </div>
 

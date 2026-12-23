@@ -202,6 +202,22 @@ router.put('/users/:id/permissions', requireAdmin, (req, res) => {
   res.json({ permissions });
 });
 
+// Tests stay for the people who take them, without an author. Everything personal goes: results here,
+// the rest (progress, favorites, folders, chats) by ON DELETE CASCADE. The journals keep their entries.
+function deleteUserData(db, userId) {
+  db.exec('BEGIN');
+  try {
+    db.prepare('UPDATE tests SET author_id = NULL WHERE author_id = ?').run(userId);
+    db.prepare('DELETE FROM test_results WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM practice_progress_archive WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 // DELETE /api/admin/users/:id
 router.delete('/users/:id', requirePermission('users.delete'), (req, res) => {
   const db = getDB();
@@ -210,7 +226,8 @@ router.delete('/users/:id', requirePermission('users.delete'), (req, res) => {
   if (isAdmin(user)) return res.status(403).json({ error: 'Нельзя удалить администратора' });
   if (isProtected(user, req.user)) return res.status(403).json({ error: 'Модератора может удалить только администратор' });
 
-  db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
+  deleteUserData(db, user.id);
+  invalidateFeed();
   logRequest(req, 'admin_delete_user', { target_id: user.id, target_name: user.username, target_email: user.email });
   logModRequest(req, 'user.delete', {
     details: { target_id: user.id, target_name: user.username, target_email: user.email },

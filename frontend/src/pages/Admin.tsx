@@ -158,7 +158,7 @@ function UsersTab({ onOpenLogs }: { onOpenLogs?: (f: LogFilters) => void }) {
   const toggleBlock = (id: number) => change(() => api.put(`/admin/users/${id}/block`));
 
   const deleteUser = (id: number, email: string) => {
-    if (confirm(`Удалить пользователя ${email}?`)) change(() => api.delete(`/admin/users/${id}`));
+    if (confirm(`Удалить пользователя ${email}?\n\nЕго тесты останутся на сайте без автора. Результаты, папки и остальные его данные удалятся без восстановления.`)) change(() => api.delete(`/admin/users/${id}`));
   };
 
   // Only the admin blocks or deletes a moderator
@@ -358,7 +358,7 @@ function TestsTab({ onOpenLogs }: { onOpenLogs?: (f: LogFilters) => void }) {
                     <Link to={`/tests/${t.id}`} className="font-medium text-atlas-accent hover:underline">{t.title}</Link>
                     {t.university && <p className="text-xs text-atlas-ink-3">{t.university}</p>}
                   </td>
-                  <td className="px-4 py-3 text-atlas-ink-3">{t.author_name}</td>
+                  <td className="px-4 py-3 text-atlas-ink-3">{t.author_name || 'Удалён'}</td>
                   <td className="px-4 py-3 text-atlas-ink-3">{t.question_count}</td>
                   <td className="px-4 py-3">
                     <span className={`badge ${t.is_blocked ? 'bg-atlas-danger-soft text-atlas-danger' : 'bg-atlas-success-soft text-atlas-success'}`}>
