@@ -1,13 +1,57 @@
 const express = require('express');
 const { getDB } = require('../db/init');
-const { authenticateToken, requireAdmin } = require('../middleware/auth');
+const { authenticateToken, requireAdmin, requireModerator } = require('../middleware/auth');
 const { overview, listEvents, parseTz } = require('../services/adminStats');
 const { logRequest } = require('../services/eventLog');
 const { countedAttempt } = require('../services/countedAttempts');
 const { listUniversities, addUniversity, removeUniversity } = require('../services/universities');
+const { canEditTest } = require('../services/testAccess');
 
 const router = express.Router();
-router.use(authenticateToken, requireAdmin);
+router.use(authenticateToken, requireModerator);
+
+// GET /api/admin/tests
+router.get('/tests', (req, res) => {
+  const { page = 1, limit = 20, search } = req.query;
+  const db = getDB();
+
+  // Moderators don't get tests «По ссылке»: see services/testAccess.js
+  let where = req.user.role === 'admin' ? 'WHERE 1=1' : `WHERE t.access_type = 'public'`;
+  const params = [];
+  if (search) {
+    where += ' AND (INSTR(FOLD(t.title), FOLD(?)) > 0 OR INSTR(FOLD(t.university), FOLD(?)) > 0)';
+    params.push(String(search), String(search));
+  }
+
+  const total = db
+    .prepare(`SELECT COUNT(*) as cnt FROM tests t ${where}`)
+    .get(...params).cnt;
+  const offset = (parseInt(page) - 1) * parseInt(limit);
+  const tests = db
+    .prepare(
+      `SELECT t.*, u.username as author_name,
+       (SELECT COUNT(*) FROM questions WHERE test_id = t.id) as question_count
+       FROM tests t LEFT JOIN users u ON t.author_id = u.id
+       ${where} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`
+    )
+    .all(...params, parseInt(limit), offset);
+
+  res.json({ tests, total });
+});
+
+// PUT /api/admin/tests/:id/block
+router.put('/tests/:id/block', (req, res) => {
+  const db = getDB();
+  const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
+  if (!test || !canEditTest(test, req.user)) return res.status(404).json({ error: 'Тест не найден' });
+
+  db.prepare('UPDATE tests SET is_blocked = ? WHERE id = ?').run(test.is_blocked ? 0 : 1, test.id);
+  logRequest(req, 'admin_block_test', { title: test.title, blocked: !test.is_blocked }, test.id);
+  res.json({ is_blocked: !test.is_blocked });
+});
+
+// Everything below is for the admin only.
+router.use(requireAdmin);
 
 // GET /api/admin/overview?days=30&tz=300 — numbers for «Обзор» (tz: minutes to add to UTC)
 router.get('/overview', (req, res) => {
@@ -20,12 +64,12 @@ router.get('/events', (req, res) => {
   res.json(listEvents(getDB(), req.query, parseTz(req.query.tz)));
 });
 
-// GET /api/admin/users
+// GET /api/admin/users?search=&role=moderator
 router.get('/users', (req, res) => {
-  const { page = 1, limit = 20, search } = req.query;
+  const { page = 1, limit = 20, search, role } = req.query;
   const db = getDB();
 
-  let where = `WHERE role != 'admin'`;
+  let where = role === 'moderator' ? `WHERE role = 'moderator'` : `WHERE role != 'admin'`;
   const params = [];
   if (search) {
     where += ' AND (INSTR(FOLD(email), FOLD(?)) > 0 OR INSTR(FOLD(username), FOLD(?)) > 0)';
@@ -62,6 +106,25 @@ router.put('/users/:id/block', (req, res) => {
   res.json({ is_blocked: !user.is_blocked });
 });
 
+// PUT /api/admin/users/:id/role { role: 'moderator' | 'user' }. The admin role can't be given or taken here.
+router.put('/users/:id/role', (req, res) => {
+  const role = req.body?.role;
+  if (!['user', 'moderator'].includes(role)) return res.status(400).json({ error: 'Неизвестная роль' });
+
+  const db = getDB();
+  const user = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(req.params.id);
+  if (!user) return res.status(404).json({ error: 'Пользователь не найден' });
+  if (user.role === 'admin') return res.status(403).json({ error: 'Нельзя изменить роль администратора' });
+
+  if (user.role !== role) {
+    db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, user.id);
+    logRequest(req, role === 'moderator' ? 'admin_add_moderator' : 'admin_remove_moderator', {
+      target_id: user.id, target_name: user.username,
+    });
+  }
+  res.json({ role });
+});
+
 // DELETE /api/admin/users/:id
 router.delete('/users/:id', (req, res) => {
   const db = getDB();
@@ -73,45 +136,6 @@ router.delete('/users/:id', (req, res) => {
   logRequest(req, 'admin_delete_user', { target_id: user.id, target_name: user.username, target_email: user.email });
 
   res.json({ message: 'Пользователь удалён' });
-});
-
-// GET /api/admin/tests
-router.get('/tests', (req, res) => {
-  const { page = 1, limit = 20, search } = req.query;
-  const db = getDB();
-
-  let where = 'WHERE 1=1';
-  const params = [];
-  if (search) {
-    where += ' AND (INSTR(FOLD(t.title), FOLD(?)) > 0 OR INSTR(FOLD(t.university), FOLD(?)) > 0)';
-    params.push(String(search), String(search));
-  }
-
-  const total = db
-    .prepare(`SELECT COUNT(*) as cnt FROM tests t ${where}`)
-    .get(...params).cnt;
-  const offset = (parseInt(page) - 1) * parseInt(limit);
-  const tests = db
-    .prepare(
-      `SELECT t.*, u.username as author_name,
-       (SELECT COUNT(*) FROM questions WHERE test_id = t.id) as question_count
-       FROM tests t LEFT JOIN users u ON t.author_id = u.id
-       ${where} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`
-    )
-    .all(...params, parseInt(limit), offset);
-
-  res.json({ tests, total });
-});
-
-// PUT /api/admin/tests/:id/block
-router.put('/tests/:id/block', (req, res) => {
-  const db = getDB();
-  const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
-  if (!test) return res.status(404).json({ error: 'Тест не найден' });
-
-  db.prepare('UPDATE tests SET is_blocked = ? WHERE id = ?').run(test.is_blocked ? 0 : 1, test.id);
-  logRequest(req, 'admin_block_test', { title: test.title, blocked: !test.is_blocked }, test.id);
-  res.json({ is_blocked: !test.is_blocked });
 });
 
 // DELETE /api/admin/tests/:id

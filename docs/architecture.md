@@ -17,7 +17,7 @@
 | Путь | Что там |
 |---|---|
 | `index.js` | Middleware, лимиты запросов (по адресу посетителя, `trust proxy` для Railway), подключение маршрутов, раздача фронтенда, `/api/version` |
-| `middleware/auth.js` | `authenticateToken`, `optionalAuth` (гость даёт `req.user = null`), `requireAdmin` |
+| `middleware/auth.js` | `authenticateToken`, `optionalAuth` (гость даёт `req.user = null`), `requireModerator`, `requireAdmin` |
 | `db/init.js` | Схема, миграции, начальные данные |
 | `routes/tests.js` | Каталог, тесты, вопросы, загрузка, экспорт, избранное, скрытие, прогресс попытки, результаты, частые ошибки |
 | `routes/ai.js` | Объяснение, чат по вопросу, перевод |
@@ -26,7 +26,7 @@
 | `routes/practice.js` | «Практика»: задачи по PL/SQL |
 | `routes/progress.js` | Данные страницы «Прогресс» |
 | `routes/feed.js` | Лента завершённых тестов |
-| `routes/admin.js` | Админка, в том числе список вузов и патч-ноты |
+| `routes/admin.js` | Админка, в том числе список вузов и патч-ноты. Маршруты выше `router.use(requireAdmin)` открыты модератору, ниже только админу |
 | `routes/auth.js`, `routes/patchNotes.js` | Вход и регистрация; «Что нового» |
 | `services/` | Логика без HTTP: ИИ, файлы, фоновые задачи, статистика, Open Graph |
 | `data/` | `patchNotes.json` и `practiceTasks.json`, попадают в базу при запуске |
@@ -45,6 +45,8 @@ SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы
 - Прочее: `universities`, `patch_notes`, `patch_note_seeds`.
 
 Тип хранится у каждого вопроса, поэтому в одном тесте они смешиваются (`services/questionTypes.js`): `single`, `multiple`, `text` («Письменный»). У `text` в `options` лежат допустимые ответы, первый показывается как правильный, а `correct_answers` перечисляет их все. `tests.question_type` только сводка для карточек (один из типов или `mixed`): после изменения вопросов вызывай `syncTestType()`. Вопрос от клиента проверяй через `cleanQuestion()`.
+
+Роль хранится в `users.role`: `user`, `moderator`, `admin`. Право менять чужой тест проверяй только через `services/testAccess.js` (на фронтенде `lib/roles.ts`): `canEditTest` пускает и модератора, `isOwnerOrAdmin` нет.
 
 `LOWER()` в SQLite не понимает кириллицу. Если регистр русских букв важен, сравнивай в JS (пример в `services/universities.js`).
 

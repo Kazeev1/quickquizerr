@@ -7,6 +7,7 @@ import FinishTicker from './components/FinishTicker';
 import Footer from './components/Footer';
 import AutoUpdate from './components/AutoUpdate';
 import RouteTitle from './components/RouteTitle';
+import { isStaff } from './lib/roles';
 import { authUrl } from './lib/returnTo';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -38,10 +39,11 @@ function PrivateRoute({ children }: { children: JSX.Element }) {
   return user ? children : <ToLogin />;
 }
 
-function AdminRoute({ children }: { children: JSX.Element }) {
+/** Admin and moderators; the page itself shows each of them their own tabs. */
+function StaffRoute({ children }: { children: JSX.Element }) {
   const { user } = useAuth();
   if (!user) return <ToLogin />;
-  if (user.role !== 'admin') return <Navigate to="/" replace />;
+  if (!isStaff(user)) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -95,9 +97,9 @@ function AppRoutes() {
           <Route
             path="/admin"
             element={
-              <AdminRoute>
+              <StaffRoute>
                 <Admin />
-              </AdminRoute>
+              </StaffRoute>
             }
           />
           <Route

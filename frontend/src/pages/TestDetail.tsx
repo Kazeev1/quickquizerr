@@ -7,6 +7,7 @@ import api from '../api/client';
 import type { Test, Question, PendingQuestion } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
+import { canEditTest, isOwnerOrAdmin } from '../lib/roles';
 import { usePageTitle } from '../hooks/usePageTitle';
 import StartPanel, { type StartMode } from '../components/StartPanel';
 import ExamThemeSwitch from '../examThemes/ExamThemeSwitch';
@@ -82,7 +83,7 @@ export default function TestDetail() {
         setTest(data.test);
         setQuestions(data.questions);
 
-        if (user && (user.id === data.test.author_id || user.role === 'admin')) {
+        if (canEditTest(data.test, user)) {
           try {
             const p = await api.get(`/tests/${id}/pending`);
             setPending(p.data.pending);
@@ -132,7 +133,8 @@ export default function TestDetail() {
   );
   if (!test) return null;
 
-  const isOwner = user && (user.id === test.author_id || user.role === 'admin');
+  const canEdit = canEditTest(test, user);
+  const canDelete = isOwnerOrAdmin(test, user);
   const canTake = questions.length > 0;
   const hasSprint = questions.length >= 30;
   const hasExam = questions.length >= EXAM_MIN;
@@ -212,7 +214,7 @@ export default function TestDetail() {
             <GitCompare size={16} /> Сравнить
           </Link>
         )}
-        {isOwner && (
+        {canEdit && (
           <>
             <Link to={`/tests/${id}/edit`} className="btn-ghost justify-start w-full min-h-[44px]">
               <Edit size={16} /> Редактировать
@@ -220,10 +222,12 @@ export default function TestDetail() {
             <Link to={`/tests/${id}/append`} className="btn-ghost justify-start w-full min-h-[44px]">
               <FilePlus2 size={16} /> Дополнить из файла
             </Link>
-            <button onClick={() => setDeleteModal(true)} className="btn-ghost justify-start w-full min-h-[44px] text-atlas-danger hover:text-atlas-danger">
-              <Trash2 size={16} /> Удалить
-            </button>
           </>
+        )}
+        {canDelete && (
+          <button onClick={() => setDeleteModal(true)} className="btn-ghost justify-start w-full min-h-[44px] text-atlas-danger hover:text-atlas-danger">
+            <Trash2 size={16} /> Удалить
+          </button>
         )}
       </div>
     </div>

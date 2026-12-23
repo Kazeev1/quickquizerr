@@ -2,7 +2,7 @@ export interface User {
   id: number;
   email: string;
   username: string;
-  role: 'user' | 'admin';
+  role: 'user' | 'moderator' | 'admin';
   email_verified: boolean;
   hide_from_feed?: boolean;
 }

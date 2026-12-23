@@ -12,6 +12,7 @@ const { invalidate: invalidateFeed } = require('../services/finishFeed');
 const { MAX_ANSWER_CHARS, cleanQuestion, syncTestType } = require('../services/questionTypes');
 const { checkAnswers, forgetChecks } = require('../services/answerCheck');
 const { costUsd, MODEL_LUNA, MODEL_SOL } = require('../services/aiUsage');
+const { isOwnerOrAdmin, canEditTest } = require('../services/testAccess');
 
 const router = express.Router();
 
@@ -362,8 +363,6 @@ const jobFilesOf = (files) =>
 
 const skippedOf = (files) => files.filter((f) => f.skipped).map((f) => ({ name: f.name, error: f.error }));
 
-const canEditTest = (test, user) => test.author_id === user.id || user.role === 'admin';
-
 // POST /api/tests/upload — upload one or more files; starts a background job.
 // Fields: files[] (or legacy single "file"), title, university, access_type,
 // question_type (one type for all questions, or 'mixed'), doc_modes (JSON array, one per file) or doc_mode, force ("true" = skip warnings).
@@ -418,7 +417,7 @@ router.post(
   }
 );
 
-// POST /api/tests/:id/append-upload — add questions from files to an existing test (author or admin).
+// POST /api/tests/:id/append-upload — add questions from files to an existing test (author, moderator or admin).
 // Same fields as /upload except the test meta. The job stops at status 'preview' with counts of new
 // questions and duplicates; nothing is saved until POST /upload-jobs/:jobId/confirm.
 // Responses: 200 { needs_confirmation, files } | 202 { job } | 400 { error, files }
@@ -427,9 +426,9 @@ router.post(
   authenticateToken,
   (req, res, next) => {
     // Check access before accepting up to 100 MB of files
-    const test = getDB().prepare('SELECT id, author_id FROM tests WHERE id = ?').get(req.params.id);
+    const test = getDB().prepare('SELECT id, author_id, access_type FROM tests WHERE id = ?').get(req.params.id);
     if (!test) return res.status(404).json({ error: 'Тест не найден' });
-    if (!canEditTest(test, req.user)) return res.status(403).json({ error: 'Дополнять тест могут только его автор и администратор' });
+    if (!canEditTest(test, req.user)) return res.status(403).json({ error: 'Дополнять тест могут только его автор, модератор и администратор' });
     req.targetTest = test;
     next();
   },
@@ -469,7 +468,7 @@ router.post('/upload-jobs/:jobId/confirm', authenticateToken, (req, res) => {
     return res.status(409).json({ error: 'Эту задачу нельзя подтвердить' });
   }
   // Access could have changed since the upload (role, author): check again
-  const test = getDB().prepare('SELECT id, author_id FROM tests WHERE id = ?').get(job.target.testId);
+  const test = getDB().prepare('SELECT id, author_id, access_type FROM tests WHERE id = ?').get(job.target.testId);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
   if (!canEditTest(test, req.user)) return res.status(403).json({ error: 'Нет доступа' });
   if (!job.preview || job.preview.new === 0) {
@@ -499,7 +498,7 @@ router.get('/:id/pending', authenticateToken, (req, res) => {
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
 
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 
@@ -519,7 +518,7 @@ router.post('/:id/pending/:pqId', authenticateToken, (req, res) => {
 
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 
@@ -558,7 +557,7 @@ router.delete('/:id/pending/:pqId', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
   db.prepare('DELETE FROM pending_questions WHERE id = ? AND test_id = ?').run(
@@ -573,7 +572,7 @@ router.put('/:id', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 
@@ -583,7 +582,8 @@ router.put('/:id', authenticateToken, (req, res) => {
   ).run(
     title || test.title,
     university !== undefined ? String(university || '').trim() : test.university,
-    access_type || test.access_type,
+    // A moderator does not decide who sees someone else's test
+    (isOwnerOrAdmin(test, req.user) && access_type) || test.access_type,
     test.id
   );
   logRequest(req, 'test.update', { title: title || test.title }, test.id);
@@ -596,7 +596,7 @@ router.delete('/:id', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!isOwnerOrAdmin(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
   db.prepare('DELETE FROM tests WHERE id = ?').run(test.id);
@@ -643,7 +643,7 @@ router.post('/:id/questions', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 
@@ -678,7 +678,7 @@ router.put('/:id/questions/:qId', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 
@@ -716,7 +716,7 @@ router.delete('/:id/questions/:qId', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!canEditTest(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
   const del = db.prepare('DELETE FROM questions WHERE id = ? AND test_id = ?').run(
@@ -735,7 +735,7 @@ router.get('/:id/token-usage', authenticateToken, (req, res) => {
   const db = getDB();
   const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(req.params.id);
   if (!test) return res.status(404).json({ error: 'Тест не найден' });
-  if (test.author_id !== req.user.id && req.user.role !== 'admin') {
+  if (!isOwnerOrAdmin(test, req.user)) {
     return res.status(403).json({ error: 'Нет доступа' });
   }
 

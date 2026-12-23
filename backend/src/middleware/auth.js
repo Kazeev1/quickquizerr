@@ -41,6 +41,14 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+/** The part of the admin panel open to moderators. The admin passes too. */
+function requireModerator(req, res, next) {
+  if (!req.user || !['admin', 'moderator'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'Требуются права модератора' });
+  }
+  next();
+}
+
 function requireEmailVerified(req, res, next) {
   if (req.user.role === 'admin') return next();
   if (!req.user.email_verified) {
@@ -72,4 +80,4 @@ function optionalAuth(req, res, next) {
   next();
 }
 
-module.exports = { authenticateToken, requireAdmin, requireEmailVerified, optionalAuth, JWT_SECRET };
+module.exports = { authenticateToken, requireAdmin, requireModerator, requireEmailVerified, optionalAuth, JWT_SECRET };

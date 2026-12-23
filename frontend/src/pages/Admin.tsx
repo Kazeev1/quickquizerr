@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Users, BookOpen, BarChart3, Shield, Ban, Trash2, CheckCircle, XCircle, AlertTriangle, ScrollText,
-  Megaphone, Plus, Edit2, Eye, EyeOff, ArrowRight, Building2,
+  Megaphone, Plus, Edit2, Eye, EyeOff, ArrowRight, Building2, ShieldCheck, ShieldOff,
 } from 'lucide-react';
 import api from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
+import LoadError from '../components/LoadError';
+import Toast from '../components/Toast';
+import { useAuth } from '../contexts/AuthContext';
 import Overview from './admin/Overview';
 import Universities from './admin/Universities';
 import EventLog, { type LogFilters } from './admin/EventLog';
-import { relTime, shortDate } from './admin/shared';
+import { Segmented, relTime, shortDate } from './admin/shared';
 
 type Tab = 'overview' | 'events' | 'users' | 'tests' | 'universities' | 'ai-logs' | 'patch-notes';
 const TABS: [Tab, string, typeof Users][] = [
@@ -21,11 +24,17 @@ const TABS: [Tab, string, typeof Users][] = [
   ['ai-logs', 'Логи ИИ', AlertTriangle],
   ['patch-notes', 'Патч-ноты', Megaphone],
 ];
+// The server gives a moderator nothing else (backend/src/routes/admin.js)
+const MODERATOR_TABS: Tab[] = ['tests'];
+const errorText = (err: any, fallback: string): string => err.response?.data?.error || fallback;
 const LOG_KEYS = ['group', 'action', 'user_id', 'user', 'anon', 'test_id', 'test', 'from', 'to', 'page'];
 
 export default function Admin() {
   const [params, setParams] = useSearchParams();
-  const tab = (TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'overview') as Tab;
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const tabs = isAdmin ? TABS : TABS.filter(([k]) => MODERATOR_TABS.includes(k));
+  const tab = (tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : tabs[0][0]) as Tab;
 
   const logFilters: LogFilters = {};
   for (const k of LOG_KEYS) {
@@ -43,15 +52,15 @@ export default function Admin() {
     <div className="screen-in container-atlas pt-9 pb-14">
       <div className="flex justify-between items-end mb-6 flex-wrap gap-3.5">
         <div>
-          <div className="eyebrow mb-2 flex items-center gap-1.5"><Shield size={12} /> Админ-панель</div>
+          <div className="eyebrow mb-2 flex items-center gap-1.5"><Shield size={12} /> {isAdmin ? 'Админ-панель' : 'Модерация'}</div>
           <h1 className="text-[28px] sm:text-[40px] leading-[1.08] text-atlas-ink m-0">
-            {TABS.find(([k]) => k === tab)![1]}
+            {tabs.find(([k]) => k === tab)![1]}
           </h1>
         </div>
       </div>
 
       <div className="flex gap-0.5 mb-6 border-b border-atlas-border overflow-x-auto -mx-[18px] px-[18px] sm:mx-0 sm:px-0" style={{ scrollbarWidth: 'none' }}>
-        {TABS.map(([key, label, Icon]) => (
+        {tabs.map(([key, label, Icon]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
@@ -70,7 +79,7 @@ export default function Admin() {
       {tab === 'overview' && <Overview onOpenLogs={openLogs} />}
       {tab === 'events' && <EventLog filters={logFilters} onChange={(f) => setParams({ tab: 'events', ...f })} />}
       {tab === 'users' && <UsersTab onOpenLogs={openLogs} />}
-      {tab === 'tests' && <TestsTab onOpenLogs={openLogs} />}
+      {tab === 'tests' && <TestsTab isAdmin={isAdmin} onOpenLogs={openLogs} />}
       {tab === 'universities' && <Universities />}
       {tab === 'ai-logs' && <AILogsTab />}
       {tab === 'patch-notes' && <PatchNotesTab />}
@@ -79,7 +88,7 @@ export default function Admin() {
 }
 
 interface AdminUser {
-  id: number; email: string; username: string; is_blocked: number; email_verified: number;
+  id: number; email: string; username: string; role: 'user' | 'moderator'; is_blocked: number; email_verified: number;
   created_at: string; last_seen_at: string | null; last_event_at: string | null;
   attempts: number; avg_pct: number | null; tests_created: number;
 }
@@ -90,22 +99,40 @@ function UsersTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [role, setRole] = useState<'all' | 'moderator'>('all');
+  const [error, setError] = useState('');
   const LIMIT = 30;
 
   const fetchUsers = async () => {
     setLoading(true);
-    const { data } = await api.get('/admin/users', { params: { search, page, limit: LIMIT } });
+    const { data } = await api.get('/admin/users', {
+      params: { search, page, limit: LIMIT, role: role === 'moderator' ? role : undefined },
+    });
     setUsers(data.users);
     setTotal(data.total);
     setLoading(false);
   };
 
-  useEffect(() => { setPage(1); }, [search]);
-  useEffect(() => { fetchUsers(); }, [search, page]);
+  useEffect(() => { setPage(1); }, [search, role]);
+  useEffect(() => { fetchUsers(); }, [search, role, page]);
 
   const toggleBlock = async (id: number) => {
     await api.put(`/admin/users/${id}/block`);
     fetchUsers();
+  };
+
+  const toggleModerator = async (u: AdminUser) => {
+    const add = u.role !== 'moderator';
+    if (!confirm(add
+      ? `Сделать ${u.username} (${u.email}) модератором? Можно будет редактировать и блокировать все публичные тесты.`
+      : `Снять роль модератора с ${u.username} (${u.email})?`)) return;
+    setError('');
+    try {
+      await api.put(`/admin/users/${u.id}/role`, { role: add ? 'moderator' : 'user' });
+      await fetchUsers();
+    } catch (err: any) {
+      setError(errorText(err, 'Не удалось изменить роль. Попробуйте ещё раз.'));
+    }
   };
 
   const deleteUser = async (id: number, email: string) => {
@@ -124,9 +151,19 @@ function UsersTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <h2 className="font-semibold">Пользователи ({total})</h2>
-        <input className="input sm:max-w-xs" placeholder="Поиск по имени или email" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
+          <Segmented
+            label="Роль" value={role} onChange={setRole}
+            options={[{ key: 'all', label: 'Все' }, { key: 'moderator', label: 'Модераторы' }]}
+          />
+          <input className="input sm:w-72" placeholder="Поиск по имени или email" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
       </div>
-      {loading && users.length === 0 ? <LoadingSpinner /> : (
+      {loading && users.length === 0 ? <LoadingSpinner /> : users.length === 0 ? (
+        <div className="card p-8 text-center text-atlas-ink-2">
+          {role === 'moderator' && !search ? 'Модераторов пока нет. Назначьте их в списке «Все».' : 'Никого не найдено.'}
+        </div>
+      ) : (
         <div className={`card overflow-hidden overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
           <table className="w-full text-sm min-w-[860px]">
             <thead className="bg-atlas-bg-elev border-b">
@@ -145,7 +182,10 @@ function UsersTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
               {users.map((u) => (
                 <tr key={u.id} className="border-b border-atlas-border last:border-0 hover:bg-atlas-bg-elev">
                   <td className="px-4 py-3 min-w-0">
-                    <div className="font-medium text-atlas-ink">{u.username}</div>
+                    <div className="font-medium text-atlas-ink flex items-center gap-1.5">
+                      {u.username}
+                      {u.role === 'moderator' && <span className="chip-accent">модератор</span>}
+                    </div>
                     <div className="text-xs text-atlas-ink-2 flex items-center gap-1.5">
                       {u.email}
                       {!u.email_verified && <span className="chip">не подтв.</span>}
@@ -165,6 +205,12 @@ function UsersTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
                     <div className="flex gap-2 justify-end">
                       <button onClick={() => onOpenLogs({ user_id: String(u.id) })} className="btn-secondary btn-sm text-xs" title="Журнал действий">
                         Журнал <ArrowRight size={12} />
+                      </button>
+                      <button
+                        onClick={() => toggleModerator(u)} className="btn-secondary btn-sm text-xs whitespace-nowrap"
+                        title={u.role === 'moderator' ? 'Снять роль модератора' : 'Сделать модератором'}
+                      >
+                        {u.role === 'moderator' ? <><ShieldOff size={12} /> Снять</> : <><ShieldCheck size={12} /> В модераторы</>}
                       </button>
                       <button onClick={() => toggleBlock(u.id)} className="btn-secondary btn-sm text-xs" title={u.is_blocked ? 'Разблокировать' : 'Заблокировать'}>
                         <Ban size={12} />
@@ -187,29 +233,44 @@ function UsersTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
           <button className="log-page" disabled={page >= pages} onClick={() => setPage(page + 1)}>›</button>
         </div>
       )}
+      {error && <Toast tone="error" text={error} onClose={() => setError('')} />}
     </div>
   );
 }
 
-function TestsTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
+function TestsTab({ isAdmin, onOpenLogs }: { isAdmin: boolean; onOpenLogs: (f: LogFilters) => void }) {
   const [tests, setTests] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+
   const fetchTests = async () => {
     setLoading(true);
-    const { data } = await api.get('/admin/tests', { params: { search } });
-    setTests(data.tests);
-    setTotal(data.total);
-    setLoading(false);
+    setLoadError('');
+    try {
+      const { data } = await api.get('/admin/tests', { params: { search } });
+      setTests(data.tests);
+      setTotal(data.total);
+    } catch (err: any) {
+      setLoadError(errorText(err, 'Проверьте интернет и попробуйте ещё раз.'));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { fetchTests(); }, [search]);
 
   const toggleBlock = async (id: number) => {
-    await api.put(`/admin/tests/${id}/block`);
-    fetchTests();
+    setError('');
+    try {
+      await api.put(`/admin/tests/${id}/block`);
+      await fetchTests();
+    } catch (err: any) {
+      setError(errorText(err, 'Не удалось изменить статус теста. Попробуйте ещё раз.'));
+    }
   };
 
   const deleteTest = async (id: number, title: string) => {
@@ -224,7 +285,9 @@ function TestsTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
         <h2 className="font-semibold">Тесты ({total})</h2>
         <input className="input sm:max-w-xs" placeholder="Поиск..." value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
-      {loading ? <LoadingSpinner /> : (
+      {loading ? <LoadingSpinner /> : loadError ? (
+        <LoadError title="Не удалось загрузить тесты" text={loadError} onRetry={fetchTests} />
+      ) : (
         <div className="card overflow-hidden overflow-x-auto">
           <table className="w-full text-sm min-w-[640px]">
             <thead className="bg-atlas-bg-elev border-b">
@@ -252,16 +315,20 @@ function TestsTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2 justify-end">
-                      <button onClick={() => onOpenLogs({ test_id: String(t.id) })} className="btn-secondary btn-sm text-xs" title="Журнал по тесту">
-                        Журнал <ArrowRight size={12} />
-                      </button>
+                      {isAdmin && (
+                        <button onClick={() => onOpenLogs({ test_id: String(t.id) })} className="btn-secondary btn-sm text-xs" title="Журнал по тесту">
+                          Журнал <ArrowRight size={12} />
+                        </button>
+                      )}
                       <button onClick={() => toggleBlock(t.id)} className="btn-secondary btn-sm text-xs">
                         <Ban size={12} />
                         {t.is_blocked ? 'Разблокировать' : 'Заблокировать'}
                       </button>
-                      <button onClick={() => deleteTest(t.id, t.title)} className="btn-danger btn-sm text-xs">
-                        <Trash2 size={12} />
-                      </button>
+                      {isAdmin && (
+                        <button onClick={() => deleteTest(t.id, t.title)} className="btn-danger btn-sm text-xs">
+                          <Trash2 size={12} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -270,6 +337,7 @@ function TestsTab({ onOpenLogs }: { onOpenLogs: (f: LogFilters) => void }) {
           </table>
         </div>
       )}
+      {error && <Toast tone="error" text={error} onClose={() => setError('')} />}
     </div>
   );
 }

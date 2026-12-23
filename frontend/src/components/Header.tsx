@@ -4,6 +4,7 @@ import { LogOut, Plus, Sun, Moon, Menu, X, ChevronDown, Code2 } from 'lucide-rea
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { authUrl, nextPath } from '../lib/returnTo';
+import { isStaff } from '../lib/roles';
 import Logo from './Logo';
 import ExperimentalSwitch from './ExperimentalSwitch';
 import CompareMark from './CompareMark';
@@ -76,7 +77,7 @@ export default function Header() {
               <span className="inline-flex items-center gap-1.5">Сравнить <CompareMark status={compare} /></span>
             </NavLink>
           )}
-          {user?.role === 'admin' && <NavLink to="/admin" className={navCls}>Админ</NavLink>}
+          {isStaff(user) && <NavLink to="/admin" className={navCls}>{user?.role === 'admin' ? 'Админ' : 'Модерация'}</NavLink>}
 
           <span className="w-px h-5 bg-atlas-border mx-2.5" />
 
@@ -135,7 +136,7 @@ export default function Header() {
               Сравнить файлы или тесты <CompareMark status={compare} withText />
             </Link>
           )}
-          {user?.role === 'admin' && <Link to="/admin" onClick={close} className={mobileLink}>Админ-панель</Link>}
+          {isStaff(user) && <Link to="/admin" onClick={close} className={mobileLink}>{user?.role === 'admin' ? 'Админ-панель' : 'Модерация'}</Link>}
           <div className="divider my-1.5" />
           <Link to="/create" onClick={close} className="btn-primary justify-center w-full">
             <Plus size={14} /> Создать тест
