@@ -529,4 +529,7 @@ function listEvents(db, q, tz) {
   };
 }
 
-module.exports = { overview, listEvents, parseTz, EVENT_GROUPS };
+module.exports = {
+  overview, listEvents, parseTz, EVENT_GROUPS,
+  localDayKey, localMidnightUtc, sqlTime, tzModifier,
+};
