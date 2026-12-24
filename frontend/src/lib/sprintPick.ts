@@ -13,6 +13,7 @@ type Stats = Record<number, QuestionStat | undefined>;
 
 export const SPRINT_COUNT = 30;
 const MAX_MISTAKES = 15;
+const AGE_BIAS = 2; // больше: ближе к строгой очереди, 0: давность не важна
 
 // Столько верных ответов подряд нужно, чтобы вопрос стал выученным.
 const LEARNED_STREAK = 2;
@@ -34,11 +35,27 @@ export function shuffle<T>(arr: T[]): T[] {
 }
 
 /**
+ * Порядок, в котором берём давно не попадавшиеся: чем давнее, тем вероятнее раньше, но не строго
+ * по очереди. Иначе вопросы одного прохождения всегда возвращались бы той же группой.
+ * list отсортирован от давних к недавним.
+ */
+function mixByAge<T>(list: T[]): T[] {
+  return list
+    .map((q, i) => {
+      const weight = (list.length - i) ** AGE_BIAS;
+      // Случайная выборка без повторов с весами: меньше ключ, раньше вопрос
+      return { q, key: -Math.log(1 - Math.random()) / weight };
+    })
+    .sort((a, b) => a.key - b.key)
+    .map(({ q }) => q);
+}
+
+/**
  * Вопросы быстрого теста. previous — id вопросов прошлого быстрого теста: сразу они не повторяются,
  * даже если в них ошиблись.
  *
  * До MAX_MISTAKES мест занимают незакрытые ошибки, остальные: вопросы без ответа, потом давно не
- * попадавшиеся (выученные в конце). Лишние ошибки и вопросы прошлого теста берём, только если
+ * попадавшиеся вперемешку (выученные в конце). Лишние ошибки и вопросы прошлого теста берём, только если
  * иначе тест не набрать.
  */
 export function pickSprint<T extends { id: number }>(
@@ -61,7 +78,7 @@ export function pickSprint<T extends { id: number }>(
   oldestFirst(mistakes);
   return shuffle([
     ...mistakes.slice(0, MAX_MISTAKES),
-    ...fresh, ...oldestFirst(answered), ...oldestFirst(learned),
+    ...fresh, ...mixByAge(oldestFirst(answered)), ...mixByAge(oldestFirst(learned)),
     ...mistakes.slice(MAX_MISTAKES), ...repeated,
   ].slice(0, count));
 }
