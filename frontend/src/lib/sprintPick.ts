@@ -37,8 +37,8 @@ export function shuffle<T>(arr: T[]): T[] {
  * Вопросы быстрого теста. previous — id вопросов прошлого быстрого теста: сразу они не повторяются,
  * даже если в них ошиблись.
  *
- * До MAX_MISTAKES мест занимают незакрытые ошибки, остальные: вопросы без ответа, потом давно не
- * попадавшиеся (выученные в конце). Лишние ошибки и вопросы прошлого теста берём, только если
+ * До MAX_MISTAKES мест занимают незакрытые ошибки, остальные: вопросы без ответа, потом случайные из
+ * давно не попадавшихся (выученные в конце). Лишние ошибки и вопросы прошлого теста берём, только если
  * иначе тест не набрать.
  */
 export function pickSprint<T extends { id: number }>(
@@ -59,9 +59,12 @@ export function pickSprint<T extends { id: number }>(
     list.sort((a, b) => (lastSeen(a) < lastSeen(b) ? -1 : lastSeen(a) > lastSeen(b) ? 1 : 0));
 
   oldestFirst(mistakes);
-  return shuffle([
-    ...mistakes.slice(0, MAX_MISTAKES),
-    ...fresh, ...oldestFirst(answered), ...oldestFirst(learned),
-    ...mistakes.slice(MAX_MISTAKES), ...repeated,
-  ].slice(0, count));
+  const picked = [...mistakes.slice(0, MAX_MISTAKES), ...fresh].slice(0, count);
+  // На N мест берём 2N самых давних и выбираем из них случайно: по строгой очереди вопросы одного
+  // прохождения всегда возвращались бы той же группой.
+  for (const list of [answered, learned]) {
+    const places = count - picked.length;
+    picked.push(...shuffle(oldestFirst(list).slice(0, places * 2)).slice(0, places));
+  }
+  return shuffle([...picked, ...mistakes.slice(MAX_MISTAKES), ...repeated].slice(0, count));
 }
