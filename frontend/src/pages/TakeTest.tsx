@@ -936,9 +936,77 @@ export default function TakeTest() {
           </div>
         )}
 
-        {/* Feedback banner (normal/sprint mode) */}
-        {isConfirmed && (
-          <div className={`mt-4 flex items-center gap-2 text-sm font-medium rounded-lg px-4 py-2.5 ${
+        {/* Confirm button for multiple-choice (desktop: inside the card) */}
+        {showConfirm && (
+          <div className="mt-4 hidden sm:block">
+            <button ref={(el) => { confirmRefs.current[0] = el; }} onClick={confirmMultiple} className="btn-primary btn-sm">
+              Подтвердить ответ
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Mobile: confirm button sticks to the bottom of the screen, within thumb reach.
+          Sticky (not fixed), so at the end of the page it returns to the flow and never covers the number grid. */}
+      {showConfirm && (
+        <div className="sm:hidden sticky bottom-0 z-20 -mx-[18px] px-[18px] pt-3 mb-3 pb-[calc(12px+env(safe-area-inset-bottom))] bg-gradient-to-t from-atlas-bg from-70% to-transparent">
+          <button ref={(el) => { confirmRefs.current[1] = el; }} onClick={confirmMultiple} className="btn-primary w-full h-12 text-[15px] font-semibold rounded-xl">
+            Подтвердить ответ
+            {selected.length > 1 && <span className="opacity-70 font-medium"> · {selected.length}</span>}
+          </button>
+        </div>
+      )}
+
+      {/* Navigation. On phones it sticks to the bottom once answered, so a long question needs no scrolling */}
+      <div className={`flex items-center justify-between gap-3 ${
+        isConfirmed && !isEditing
+          ? 'max-sm:sticky max-sm:bottom-0 max-sm:z-20 max-sm:-mx-[18px] max-sm:px-[18px] max-sm:pt-3 max-sm:-mt-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom))] max-sm:-mb-3 max-sm:bg-gradient-to-t max-sm:from-atlas-bg max-sm:from-70% max-sm:to-transparent'
+          : ''
+      }`}>
+        <div>
+          {current > 0 && (
+            <button onClick={() => setCurrent((c) => c - 1)} className="btn-secondary btn-sm max-sm:bg-atlas-bg max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]">
+              Назад
+            </button>
+          )}
+        </div>
+
+        <span className="metric text-xs text-atlas-ink-3 whitespace-nowrap">
+          {mode !== 'exam'
+            ? `${Object.keys(confirmed).length} / ${questions.length}`
+            : <><span className="max-sm:hidden">Отвечено: </span>{answeredCount} / {questions.length}</>
+          }
+        </span>
+
+        {current < questions.length - 1 ? (
+          (mode === 'exam' || isConfirmed) ? (
+            <button ref={nextRef} onClick={goNext} className="btn-primary btn-sm max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]">
+              Следующий
+              <ChevronRight size={16} />
+            </button>
+          ) : (
+            <span className="text-xs text-atlas-ink-3 italic">{isText ? 'Впишите ответ' : 'Выберите ответ'}</span>
+          )
+        ) : (
+          (mode === 'exam' || isConfirmed) ? (
+            <button
+              ref={nextRef}
+              onClick={finish}
+              disabled={submitting}
+              className="btn-primary btn-sm max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]"
+            >
+              {submitting ? 'Сохранение...' : 'Завершить тест'}
+            </button>
+          ) : (
+            <span className="text-xs text-atlas-ink-3 italic">{isText ? 'Впишите ответ' : 'Выберите ответ'}</span>
+          )
+        )}
+      </div>
+
+      {/* Feedback and AI explanation go below the navigation, so confirming an answer never pushes «Следующий» down */}
+      {isConfirmed && (
+        <div className="card p-4 sm:p-6 mt-4">
+          <div className={`flex items-center gap-2 text-sm font-medium rounded-lg px-4 py-2.5 ${
             currentIsCorrect ? 'bg-atlas-success-soft text-atlas-success' : 'bg-atlas-danger-soft text-atlas-danger'
           }`}>
             {currentIsCorrect
@@ -955,10 +1023,6 @@ export default function TakeTest() {
               </button>
             )}
           </div>
-        )}
-
-        {/* AI Explanation block (after confirming) */}
-        {isConfirmed && (
           <div className="mt-3">
             {!explanations[current] ? (
               <button
@@ -1000,70 +1064,8 @@ export default function TakeTest() {
               </div>
             )}
           </div>
-        )}
-
-        {/* Confirm button for multiple-choice (desktop: inside the card) */}
-        {showConfirm && (
-          <div className="mt-4 hidden sm:block">
-            <button ref={(el) => { confirmRefs.current[0] = el; }} onClick={confirmMultiple} className="btn-primary btn-sm">
-              Подтвердить ответ
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Mobile: confirm button sticks to the bottom of the screen, within thumb reach.
-          Sticky (not fixed), so at the end of the page it returns to the flow and never covers the number grid. */}
-      {showConfirm && (
-        <div className="sm:hidden sticky bottom-0 z-20 -mx-[18px] px-[18px] pt-3 mb-3 pb-[calc(12px+env(safe-area-inset-bottom))] bg-gradient-to-t from-atlas-bg from-70% to-transparent">
-          <button ref={(el) => { confirmRefs.current[1] = el; }} onClick={confirmMultiple} className="btn-primary w-full h-12 text-[15px] font-semibold rounded-xl">
-            Подтвердить ответ
-            {selected.length > 1 && <span className="opacity-70 font-medium"> · {selected.length}</span>}
-          </button>
         </div>
       )}
-
-      {/* Navigation */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          {current > 0 && (
-            <button onClick={() => setCurrent((c) => c - 1)} className="btn-secondary btn-sm max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]">
-              Назад
-            </button>
-          )}
-        </div>
-
-        <span className="metric text-xs text-atlas-ink-3 whitespace-nowrap">
-          {mode !== 'exam'
-            ? `${Object.keys(confirmed).length} / ${questions.length}`
-            : <><span className="max-sm:hidden">Отвечено: </span>{answeredCount} / {questions.length}</>
-          }
-        </span>
-
-        {current < questions.length - 1 ? (
-          (mode === 'exam' || isConfirmed) ? (
-            <button ref={nextRef} onClick={goNext} className="btn-primary btn-sm max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]">
-              Следующий
-              <ChevronRight size={16} />
-            </button>
-          ) : (
-            <span className="text-xs text-atlas-ink-3 italic">{isText ? 'Впишите ответ' : 'Выберите ответ'}</span>
-          )
-        ) : (
-          (mode === 'exam' || isConfirmed) ? (
-            <button
-              ref={nextRef}
-              onClick={finish}
-              disabled={submitting}
-              className="btn-primary btn-sm max-sm:min-h-[48px] max-sm:px-4 max-sm:text-[14px]"
-            >
-              {submitting ? 'Сохранение...' : 'Завершить тест'}
-            </button>
-          ) : (
-            <span className="text-xs text-atlas-ink-3 italic">{isText ? 'Впишите ответ' : 'Выберите ответ'}</span>
-          )
-        )}
-      </div>
 
       {/* Dot navigation */}
       <div className="grid grid-cols-7 sm:flex sm:flex-wrap gap-1.5 mt-6 justify-center">
