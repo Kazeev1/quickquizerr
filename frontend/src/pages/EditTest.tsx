@@ -12,7 +12,7 @@ import Toast from '../components/Toast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../contexts/AuthContext';
 import { canChangeAccess, canEditTest } from '../lib/permissions';
-import MathText, { hasMath } from '../components/MathText';
+import MathText, { needsPreview } from '../components/MathText';
 
 const UNDO_MS = 7000;
 const errorText = (err: any, fallback: string): string => err.response?.data?.error || fallback;
@@ -423,11 +423,11 @@ function EditableQuestion({ index, hidden, question, onSave, onDelete }: {
         </div>
       </div>
 
-      {hasMath([q.text, ...q.options].join(' ')) && (
+      {needsPreview([q.text, ...q.options].join(' ')) && (
         <div className="mt-3 sm:ml-8 rounded-lg bg-atlas-surface-2 px-3 py-2 text-sm text-atlas-ink break-words">
           <div className="text-[12.5px] text-atlas-ink-2 mb-1">Так увидят студенты</div>
           <div className="whitespace-pre-line"><MathText text={q.text} /></div>
-          {expanded && q.options.filter((o) => o.trim()).map((o, i) => <div key={i} className="mt-1">• <MathText text={o} /></div>)}
+          {expanded && q.options.filter((o) => o.trim()).map((o, i) => <div key={i} className="mt-1">• <MathText text={o} pictures="inline" /></div>)}
         </div>
       )}
 
@@ -548,7 +548,7 @@ function PendingQuestionReview({ pq, onResolve, onSkip }: {
                 : 'border-atlas-border hover:border-atlas-accent-line'
             }`}
           >
-            <MathText text={opt} />
+            <MathText text={opt} pictures="inline" />
           </button>
         ))}
       </div>

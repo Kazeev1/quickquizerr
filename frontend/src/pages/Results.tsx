@@ -270,7 +270,7 @@ export default function Results() {
                               {isCorrect && <Check size={9} strokeWidth={3} />}
                               {wasSelected && !isCorrect && <X size={9} strokeWidth={3} />}
                             </span>
-                            <span className="min-w-0 flex-1 break-words"><MathText text={opt} /></span>
+                            <span className="min-w-0 flex-1 break-words"><MathText text={opt} pictures="inline" /></span>
                             {wasSelected && !isCorrect && <span className="metric text-[10px] text-atlas-danger">ВАШ ОТВЕТ</span>}
                             {isCorrect && <span className="metric text-[10px] text-atlas-success">ПРАВИЛЬНО</span>}
                           </div>

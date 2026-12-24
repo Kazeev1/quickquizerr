@@ -71,7 +71,10 @@ class PdfPages {
     });
   }
 
-  /** { objects, images: boxes in page coordinates, cover: share of the page under pictures } */
+  /**
+   * { objects, images: boxes in page coordinates, cover: share of the page under pictures,
+   *   places: the same boxes as shares of the drawn page, from its top left corner }
+   */
   layout(index) {
     return this.withPage(index, (page, size) => {
       const boxes = [];
@@ -102,7 +105,12 @@ class PdfPages {
       // Lines and dots drawn as pictures are not worth a look
       const images = mergeBoxes(boxes).filter((b) => b.x2 - b.x1 > 4 && b.y2 - b.y1 > 4);
       const area = images.reduce((sum, b) => sum + (b.x2 - b.x1) * (b.y2 - b.y1), 0);
-      return { objects, images, cover: area / (size.originalWidth * size.originalHeight || 1) };
+      return { objects, images, cover: area / (size.originalWidth * size.originalHeight || 1), places: images.map((b) => {
+        const side = 10000;
+        const [ax, ay] = this.toDevice(page, side, side, b.x1, b.y1);
+        const [bx, by] = this.toDevice(page, side, side, b.x2, b.y2);
+        return { x1: Math.min(ax, bx) / side, y1: Math.min(ay, by) / side, x2: Math.max(ax, bx) / side, y2: Math.max(ay, by) / side };
+      }) };
     });
   }
 

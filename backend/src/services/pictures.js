@@ -10,6 +10,8 @@ const { symbolFonts } = require('./symbolFonts');
  *   a picture   ﷐5﷑                 a screenshot, a photo, a drawing or an old formula
  *   a page      ﷒5﷑its text﷓        a PDF page that plain text can't show: a scan, formulas.
  *                                   Its text stays if the AI can't read the page.
+ * A map, scheme or graph also stays a picture: its description gets the id of the saved picture
+ * (pictureStore.js), and people see a button instead of it.
  * The delimiters are Unicode noncharacters, real documents never have them.
  */
 
@@ -35,9 +37,9 @@ class PictureList {
     return `\uFDD0${this.items.length - 1}\uFDD1`;
   }
 
-  /** Start of a page; close it with pageEnd. */
-  addPage(load) {
-    this.items.push({ load, name: '', page: true });
+  /** Start of a page; close it with pageEnd. places: where its pictures are, as shares of the page. */
+  addPage(load, places = []) {
+    this.items.push({ load, name: '', page: true, places });
     return `\uFDD2${this.items.length - 1}\uFDD1`;
   }
 
@@ -105,21 +107,77 @@ async function prepare(source) {
   const big = out.width * out.height > 500e3;
   const data = big ? await out.encode('jpeg', 88) : await out.encode('png');
   return {
+    data,
     url: `data:image/${big ? 'jpeg' : 'png'};base64,${data.toString('base64')}`,
     small: out.width * out.height < 400e3,
     hash: crypto.createHash('sha1').update(data).digest('hex'),
   };
 }
 
+// ── Pictures that belong to questions ────────────────────
+
+// [Рисунок: description @ left, top, right, bottom], the place is in percent of the picture
+const FIGURE = /\[Рисунок:\s*([^\]@]*?)\s*(?:@\s*([\d.]+)[\s,;%]+([\d.]+)[\s,;%]+([\d.]+)[\s,;%]+([\d.]+)\s*%?\s*)?\]/g;
+const FIGURE_SIDE = 1200;
+const PAD = 0.02;
+
+const area = (b) => Math.max(0, b.x2 - b.x1) * Math.max(0, b.y2 - b.y1);
+const common = (a, b) => area({ x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), x2: Math.min(a.x2, b.x2), y2: Math.min(a.y2, b.y2) });
+
+/** The AI points at a figure roughly; a picture of the PDF in the same place has exact borders. */
+function figurePlace(numbers, places, only) {
+  // A scan is one picture as big as the page, it says nothing about the figure
+  const exact = places.filter((p) => area(p) < 0.6);
+  if (numbers.some((n) => n === undefined)) return only && exact.length === 1 ? exact[0] : null;
+  const [x1, y1, x2, y2] = numbers.map((n) => Math.min(100, Number(n)) / 100);
+  const box = { x1, y1, x2, y2 };
+  if (!(area(box) > 0.0005)) return null;
+  const same = exact.find((p) => common(p, box) > 0.5 * Math.min(area(p), area(box)) && area(p) > area(box) * 0.4);
+  if (same) return same;
+  return { x1: Math.max(0, x1 - PAD), y1: Math.max(0, y1 - PAD), x2: Math.min(1, x2 + PAD), y2: Math.min(1, y2 + PAD) };
+}
+
+/** Saves the figures the AI named in its text and puts their ids into the descriptions. */
+async function keepFigures(text, { data, page, places }, save) {
+  const figures = [...text.matchAll(FIGURE)];
+  if (!figures.length) return text;
+  const { createCanvas, loadImage } = getCanvas();
+  const image = await loadImage(data);
+  let out = '';
+  let end = 0;
+  for (const m of figures) {
+    const about = m[1].replace(/\s+/g, ' ');
+    let place = figurePlace(m.slice(2, 6), places, figures.length === 1);
+    // A picture from the text is the figure itself. On a page, a figure without a place stays a
+    // description: the whole page would show other questions and their answers.
+    if (!place && !page && figures.length === 1) place = { x1: 0, y1: 0, x2: 1, y2: 1 };
+    let id = null;
+    if (place) {
+      const [x, y] = [place.x1 * image.width, place.y1 * image.height];
+      const [w, h] = [(place.x2 - place.x1) * image.width, (place.y2 - place.y1) * image.height];
+      const scale = Math.min(1, FIGURE_SIDE / Math.max(w, h));
+      if (w >= 10 && h >= 10) {
+        const crop = createCanvas(Math.round(w * scale), Math.round(h * scale));
+        crop.getContext('2d').drawImage(image, x, y, w, h, 0, 0, crop.width, crop.height);
+        id = save(await crop.encode('webp', 80), 'image/webp');
+      }
+    }
+    out += `${text.slice(end, m.index)}[Рисунок${id ? ` ${id}` : ''}: ${about}]`;
+    end = m.index + m[0].length;
+  }
+  return out + text.slice(end);
+}
+
 // ── Reading ──────────────────────────────────────────────
 
 /**
  * Text of a file with every picture replaced by its text.
- * file: { text, pictures }, transcribe(kind, images, pageText) → [text], see aiService.
+ * file: { text, pictures }, transcribe(kind, images, pageText) → [text], see aiService;
+ * save(data, mime) → id keeps a figure, see pictureStore.
  * onProgress(done, total). Never throws because of a picture.
  * Returns { text, read, failed, skipped }: how many different pictures were read or not.
  */
-async function readPictures({ text, pictures }, transcribe, onProgress = () => {}) {
+async function readPictures({ text, pictures }, { transcribe, save }, onProgress = () => {}) {
   if (!pictures) return { text, read: 0, failed: 0, skipped: 0 };
   const { items } = pictures;
   const pageTexts = new Map([...text.matchAll(PAGE)].map((m) => [Number(m[1]), m[2]]));
@@ -137,15 +195,23 @@ async function readPictures({ text, pictures }, transcribe, onProgress = () => {
   const send = async (group, isPage) => {
     try {
       const texts = await transcribe(isPage ? 'page' : 'picture', group.map((g) => g.url), isPage ? pageTexts.get(group[0].index) || '' : '');
-      group.forEach((g, i) => {
-        if (texts[i] == null) { failed++; return; }
+      for (const [i, g] of group.entries()) {
+        if (texts[i] == null) { failed++; continue; }
+        let seen = texts[i];
+        try {
+          seen = await keepFigures(seen, g, save);
+        } catch (err) {
+          console.warn('[pictures] a figure was not saved:', err.message);
+          seen = seen.replace(FIGURE, '[Рисунок: $1]');
+        }
         read++;
-        g.indexes.forEach((index) => results.set(index, texts[i]));
-      });
+        g.indexes.forEach((index) => results.set(index, seen));
+      }
     } catch (err) {
       console.error('[pictures] the AI could not read:', err.message);
       failed += group.length;
     }
+    group.forEach((g) => { g.data = null; g.url = null; }); // free memory
     done += group.reduce((n, g) => n + g.indexes.length, 0);
     onProgress(Math.min(done, limit), limit);
   };
@@ -171,7 +237,7 @@ async function readPictures({ text, pictures }, transcribe, onProgress = () => {
       if (same) { same.indexes.push(index); done++; continue; }
       if (started >= MAX_PICTURES) { skipped++; done++; continue; }
       started++;
-      const entry = { index, indexes: [index], url: shown.url };
+      const entry = { index, indexes: [index], url: shown.url, data: shown.data, page: item.page, places: item.places || [] };
       if (item.page) { await send([entry], true); continue; }
       byHash.set(shown.hash, entry);
       if (!shown.small) { await send([entry], false); continue; }

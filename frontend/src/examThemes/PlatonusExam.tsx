@@ -76,7 +76,7 @@ export default function PlatonusExam(p: ExamViewProps) {
               onClick={() => { onAnswer(qi, oi); if (showAll) onGo(qi); }}
             >
               <span className={isMultiple ? 'pl-check' : 'pl-radio'} aria-hidden="true" />
-              <span className="pl-option-text"><MathText text={opt} /></span>
+              <span className="pl-option-text"><MathText text={opt} pictures="inline" /></span>
             </button>
           );
         })}

@@ -393,8 +393,8 @@ async function readPdf(buffer, pictures = null) {
       console.warn('[pdfText] pictures will not be read:', err.message);
     }
   }
-  const showPage = (index, own) => spans.push(
-    { text: pictures.addPage(() => pages.render(index)), style: null }, ...own, { text: `${pageEnd}\n\n`, style: null }
+  const showPage = (index, own, places = []) => spans.push(
+    { text: pictures.addPage(() => pages.render(index), places), style: null }, ...own, { text: `${pageEnd}\n\n`, style: null }
   );
 
   const readPages = () => pdf(buffer, {
@@ -424,7 +424,7 @@ async function readPdf(buffer, pictures = null) {
       }
       if (!rich.length && !whole && look.images.length) whole = true; // there is no place for the pictures
       const own = rich.length ? rich : [{ text: plain, style: {} }];
-      if (whole) showPage(page.pageIndex, own);
+      if (whole) showPage(page.pageIndex, own, look.places);
       else spans.push(...own, { text: '\n\n', style: {} });
       page.cleanup();
       return '';

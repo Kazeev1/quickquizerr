@@ -3,6 +3,7 @@ const multer = require('multer');
 const { getDB } = require('../db/init');
 const { authenticateToken, optionalAuth, requireEmailVerified } = require('../middleware/auth');
 const { processFile } = require('../services/fileProcessor');
+const { withoutPictureIds } = require('../services/pictureStore');
 const { startUploadJob, getJob, publicJob, confirmJob, cancelJob } = require('../services/uploadJobs');
 const crypto = require('crypto');
 const { listUniversities } = require('../services/universities');
@@ -888,7 +889,7 @@ router.get('/:id/export', optionalAuth, (req, res) => {
   lines.push(`  Экспортировано из Atlas — quizify.org`);
   lines.push(sep);
 
-  const content = lines.join('\n');
+  const content = withoutPictureIds(lines.join('\n'));
   const filename = `${test.title.replace(/[^\p{L}\p{N}\s\-_]/gu, '').trim() || 'test'}.txt`;
 
   logRequest(req, req.user ? 'test.export' : 'anon_export', { title: test.title, questions: questions.length }, req.params.id);

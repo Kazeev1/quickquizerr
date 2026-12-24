@@ -867,7 +867,7 @@ export default function TakeTest() {
                   </span>
                 )}
                 {!isEditing && isConfirmed && icon}
-                <span className="min-w-0 flex-1 whitespace-pre-line break-words"><MathText text={opt} /></span>
+                <span className="min-w-0 flex-1 whitespace-pre-line break-words"><MathText text={opt} pictures="inline" /></span>
                 {!isEditing && isConfirmed && isCorrectOpt && (
                   <span className="text-xs font-semibold text-atlas-success ml-auto shrink-0">Правильно</span>
                 )}

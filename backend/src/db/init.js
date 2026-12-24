@@ -296,6 +296,16 @@ function initDB() {
     );
   `);
 
+  // Maps, schemes and graphs of questions (services/pictureStore.js)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS question_pictures (
+      id TEXT PRIMARY KEY, -- start of the SHA-256 of data
+      mime TEXT NOT NULL,
+      data BLOB NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
   // The file itself, while its pictures are not read yet (services/pictures.js)
   try { db.exec('ALTER TABLE compare_sources ADD COLUMN file BLOB'); } catch {}
 

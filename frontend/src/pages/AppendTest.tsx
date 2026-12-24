@@ -391,7 +391,7 @@ function AppendPreviewScreen({
                   <span className="num-badge">{i + 1}</span>
                   <div className="min-w-0 flex-1 pt-0.5">
                     <p className="text-atlas-ink whitespace-pre-line break-words"><MathText text={q.text} /></p>
-                    <p className="text-xs text-atlas-ink-2 mt-1 line-clamp-2 break-words"><MathText text={q.type === 'text' ? ['Письменный', ...q.options.slice(0, 1)].join(': ') : q.options.join(' · ')} /></p>
+                    <p className="text-xs text-atlas-ink-2 mt-1 line-clamp-2 break-words"><MathText text={q.type === 'text' ? ['Письменный', ...q.options.slice(0, 1)].join(': ') : q.options.join(' · ')} pictures="label" /></p>
                   </div>
                 </li>
               ))}

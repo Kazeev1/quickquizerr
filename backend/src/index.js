@@ -16,7 +16,9 @@ const practiceRoutes = require('./routes/practice');
 const folderRoutes = require('./routes/folders');
 const progressRoutes = require('./routes/progress');
 const feedRoutes = require('./routes/feed');
+const pictureRoutes = require('./routes/pictures');
 const { resumeCompareJobs } = require('./services/compareJobs');
+const { startPicturePurge } = require('./services/pictureStore');
 const { logDenials, startModLogPurge } = require('./services/modLog');
 const { getOgData, injectOgTags, requestOrigin } = require('./services/ogMeta');
 
@@ -48,6 +50,8 @@ const globalLimiter = rateLimit({
     (req.method === 'GET' && req.path === '/feed/finished') ||
     // Progress of background comparisons, own limiter in routes/compare.js
     (req.method === 'GET' && /^\/compare(\/|$)/.test(req.path)) ||
+    // Pictures of questions: small files the browser keeps
+    (req.method === 'GET' && req.path.startsWith('/pictures/')) ||
     (req.method === 'PUT' && /^\/practice\/tasks\/\d+\/draft$/.test(req.path)),
   message: { error: 'Слишком много запросов. Попробуйте позже.' },
 });
@@ -67,6 +71,7 @@ app.use('/api/practice', practiceRoutes);
 app.use('/api/folders', folderRoutes);
 app.use('/api/progress', progressRoutes);
 app.use('/api/feed', feedRoutes);
+app.use('/api/pictures', pictureRoutes);
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 
@@ -130,4 +135,5 @@ app.listen(PORT, () => {
   console.log(`\n✓ Atlas backend running on port ${PORT}`);
   resumeCompareJobs();
   startModLogPurge();
+  startPicturePurge();
 });

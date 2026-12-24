@@ -25,6 +25,7 @@
 | `routes/folders.js` | Личные и публичные папки |
 | `routes/practice.js` | «Практика»: задачи по PL/SQL |
 | `routes/progress.js` | Данные страницы «Прогресс» |
+| `routes/pictures.js` | Картинки вопросов, открыты всем |
 | `routes/feed.js` | Лента завершённых тестов |
 | `routes/admin.js` | Админка, в том числе список вузов и патч-ноты. У каждого маршрута указано нужное право |
 | `routes/auth.js`, `routes/patchNotes.js` | Вход и регистрация; «Что нового» |
@@ -36,7 +37,7 @@
 SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы создаются через `CREATE TABLE IF NOT EXISTS`, новые колонки добавляются через `ALTER TABLE` в `try/catch`. Отдельной системы версий нет.
 
 - Пользователи и активность: `users`, `user_activity`, `user_logs`, `mod_log` (действия модераторов).
-- Тесты: `tests`, `questions`, `pending_questions`, `question_stats`, `test_results`.
+- Тесты: `tests`, `questions`, `pending_questions`, `question_pictures`, `question_stats`, `test_results`.
 - Личное: `test_progress` (одна незаконченная попытка на пользователя и тест), `test_favorites`, `test_hidden`, `test_folders`, `test_folder_items`, `test_folder_hidden`.
 - ИИ: `ai_logs`, `ai_usage` (строка на каждый вызов OpenAI), `ai_chats`.
 - Практика: `practice_tasks`, `practice_progress`, `practice_progress_archive`.
@@ -86,8 +87,9 @@ SQLite через `node:sqlite`, путь задаёт `DB_PATH`. Таблицы
 - Формулы Word (OMML), степени и индексы переводит в LaTeX `mathText.js`, без ИИ. Старые формулы (Equation Editor, MathType) лежат в файле рисунком WMF: он рисуется на сервере, шрифты Symbol и MT Extra заменяет `symbolFonts.js`.
 - Страницу PDF Luna видит целиком, если букв недостаточно: скан, формулы, схема из линий. Иначе вырезаются только картинки. Рисует страницы PDFium (`pdfPages.js`); версия `@hyzyla/pdfium` закреплена, потому что вызываются внутренние функции обёртки.
 - Картинки старых `.doc` достаёт `docPictures.js`.
-- Схема или график становится описанием `[Рисунок: …]` в тексте вопроса, сама картинка не сохраняется.
-- Формулы хранятся в тексте вопроса как `\( … \)`, на фронтенде их рисует `components/MathText.tsx`.
+- Скрин с текстом, формула или пример превращаются в текст. Карта, схема или график вырезается (границы называет Luna, в PDF они уточняются по файлу) и сохраняется в `question_pictures` (`pictureStore.js`, WebP до 1200px). В тексте вопроса остаётся ссылка `[Рисунок 1a2b3c4d5e6f: описание]`: она переходит вместе с текстом при правке, сравнении и возврате. Для ИИ и `.txt` код убирает `withoutPictureIds()`.
+- Картинки без ссылок удаляются сами раз в сутки. Новое место, где хранятся тексты вопросов, добавь в `SOURCES` в `pictureStore.js`, иначе картинки оттуда пропадут.
+- Формулы хранятся в тексте вопроса как `\( … \)`, на фронтенде их и картинки рисует `components/MathText.tsx`.
 
 Задачи загрузки живут в памяти процесса: перезапуск сервера их теряет, а второй экземпляр сервера их не увидит.
 

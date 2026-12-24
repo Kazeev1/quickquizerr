@@ -58,7 +58,7 @@
 
 ## Готовые компоненты
 
-`Modal`, `TestCard`, `CatalogGrid`, `FolderCard`, `TestPicker`, `UploadFilePicker`, `ActionTile` (крупная плитка действия: загрузка на главной, файлы и тесты в «Сравнить»), `UploadProgress`, `UniversityField`, `RichText` (текст от ИИ), `MathText` (текст вопроса или варианта: рисует формулы, выводи их только через него), `LoadingSpinner`, `QuestionTypeSelect` (тип вопроса), `AcceptedAnswers` (список допустимых ответов), `TypedReview` (проверенный письменный ответ), `QuestionRow` (вопрос в списке, по нажатию открывает варианты и правильный ответ), `StartPanel` (выбор режима и «Начать»), `LoadError` (список не загрузился, с «Повторить»), `Toast` (сообщение внизу с одним действием: «Отменить», «Повторить»). Графики рисуются своим SVG, как в `pages/Progress.tsx`, без библиотеки.
+`Modal`, `TestCard`, `CatalogGrid`, `FolderCard`, `TestPicker`, `UploadFilePicker`, `ActionTile` (крупная плитка действия: загрузка на главной, файлы и тесты в «Сравнить»), `UploadProgress`, `UniversityField`, `RichText` (текст от ИИ), `MathText` (текст вопроса или варианта: рисует формулы и кнопку «Показать картинку», выводи их только через него), `LoadingSpinner`, `QuestionTypeSelect` (тип вопроса), `AcceptedAnswers` (список допустимых ответов), `TypedReview` (проверенный письменный ответ), `QuestionRow` (вопрос в списке, по нажатию открывает варианты и правильный ответ), `StartPanel` (выбор режима и «Начать»), `LoadError` (список не загрузился, с «Повторить»), `Toast` (сообщение внизу с одним действием: «Отменить», «Повторить»). Графики рисуются своим SVG, как в `pages/Progress.tsx`, без библиотеки.
 
 ## Правила
 
