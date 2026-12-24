@@ -1068,7 +1068,7 @@ export default function TakeTest() {
       )}
 
       {/* Dot navigation */}
-      <div className="grid grid-cols-7 sm:flex sm:flex-wrap gap-1.5 mt-6 justify-center">
+      <div className="flex flex-wrap gap-1.5 mt-6 justify-center">
         {questions.map((_, i) => {
           const isCur = i === current;
           const conf = confirmed[i];
@@ -1080,7 +1080,7 @@ export default function TakeTest() {
               key={i}
               onClick={() => setCurrent(i)}
               title={conf ? (correct ? 'Верно' : 'Неверно') : ''}
-              className={`h-11 sm:w-7 sm:h-7 rounded font-mono text-[13px] sm:text-[11px] font-medium transition-colors ${
+              className={`w-7 h-7 rounded font-mono text-[11px] font-medium transition-colors ${
                 isCur
                   ? 'bg-atlas-accent text-atlas-accent-ink ring-2 ring-atlas-accent-line'
                   : correct
