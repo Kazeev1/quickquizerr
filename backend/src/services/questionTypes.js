@@ -41,6 +41,7 @@ function cleanAccepted(list) {
  */
 function normalizeAnswer(text) {
   let s = String(text ?? '')
+    .replace(/\\[()]/g, '') // a formula: students type it without \( \)
     .replace(/[⁰¹²³⁴-⁹]+/g, (p) => `^${p}`) // x² is x^2, not x2
     .normalize('NFKC')
     .toLowerCase()

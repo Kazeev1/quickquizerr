@@ -435,7 +435,6 @@ export default function CreateTest() {
 
   if (step === 'confirm') {
     const withNotes = confirmFiles.filter((f) => f.warnings.length > 0 || f.duplicate || f.error);
-    const hasImages = confirmFiles.some((f) => f.warnings.length > 0);
     return (
       <div className="screen-in w-full max-w-xl mx-auto px-4 py-8">
         <div className="card p-6">
@@ -469,12 +468,6 @@ export default function CreateTest() {
               </li>
             ))}
           </ul>
-
-          {hasImages && (
-            <p className="text-xs text-atlas-ink-3 mb-5">
-              Текст с изображений не распознаётся, поэтому часть вопросов может потеряться. Их можно переписать вручную и загрузить отдельным файлом.
-            </p>
-          )}
 
           <div className="flex gap-3">
             <button onClick={() => setStep('upload')} className="btn-secondary flex-1 justify-center">

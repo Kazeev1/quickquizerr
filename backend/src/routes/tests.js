@@ -337,14 +337,14 @@ async function readUploadedFiles(uploaded, docModes, findTestByHash) {
     const name = decodeFileName(f.originalname);
     const entry = { name, size: f.size, doc_mode: docModes[i], warnings: [], duplicate: null, error: null };
     try {
-      const { text, hasImages, imageWarnings, hash } = await processFile(f.buffer, f.mimetype, name);
+      const { text, pictures, hash } = await processFile(f.buffer, f.mimetype, name);
       if (seenHashes.has(hash)) {
+        pictures?.close();
         entry.error = `Тот же файл, что и «${seenHashes.get(hash)}», пропущен`;
         entry.skipped = true;
       } else {
         seenHashes.set(hash, name);
-        Object.assign(entry, { text, hash });
-        if (hasImages) entry.warnings.push(...imageWarnings);
+        Object.assign(entry, { text, pictures, hash });
         entry.duplicate = findTestByHash ? findTestByHash.get(hash) || null : null;
       }
     } catch (err) {
@@ -361,7 +361,7 @@ const fileReportOf = (files) =>
 const jobFilesOf = (files) =>
   files
     .filter((f) => !f.skipped)
-    .map((f) => ({ name: f.name, size: f.size, hash: f.hash, text: f.text, doc_mode: f.doc_mode, warnings: f.warnings, error: f.error }));
+    .map((f) => ({ name: f.name, size: f.size, hash: f.hash, text: f.text, pictures: f.pictures, doc_mode: f.doc_mode, warnings: f.warnings, error: f.error }));
 
 const skippedOf = (files) => files.filter((f) => f.skipped).map((f) => ({ name: f.name, error: f.error }));
 
@@ -406,6 +406,7 @@ router.post(
     const needsConfirmation =
       okFiles.some((f) => f.warnings.length > 0 || f.duplicate) || setDuplicate;
     if (needsConfirmation && !force) {
+      files.forEach((f) => f.pictures?.close());
       return res.status(200).json({ needs_confirmation: true, files: fileReport, set_duplicate: setDuplicate });
     }
 
@@ -448,6 +449,7 @@ router.post(
       return res.status(400).json({ error: 'Не удалось прочитать ни один файл', files: fileReportOf(files) });
     }
     if (okFiles.some((f) => f.warnings.length > 0) && req.body.force !== 'true') {
+      files.forEach((f) => f.pictures?.close());
       return res.status(200).json({ needs_confirmation: true, files: fileReportOf(files) });
     }
 

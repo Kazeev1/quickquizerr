@@ -12,6 +12,7 @@ import type { Question, QuestionType } from '../../types';
 import { Pager, type LogFilters } from './EventLog';
 import { FIELD_LABELS, MOD_GROUPS, SECTION_LABELS, attemptLabel, modAction } from './modActions';
 import { TZ, fmtNum, fullTime, plural, relTime } from './shared';
+import MathText from '../../components/MathText';
 
 interface Entry {
   id: number;
@@ -339,7 +340,7 @@ function QuestionView({ value }: { value: Record<string, any> }) {
   return (
     <>
       <div className="text-[12.5px] text-atlas-ink-2 mb-1">{TYPE_LABELS[q.type]}</div>
-      <p className="mt-0 mb-3 text-sm text-atlas-ink whitespace-pre-line break-words">{q.text}</p>
+      <p className="mt-0 mb-3 text-sm text-atlas-ink whitespace-pre-line break-words"><MathText text={q.text} /></p>
       <QuestionOptions question={q} />
     </>
   );

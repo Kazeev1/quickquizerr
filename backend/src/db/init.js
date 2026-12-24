@@ -296,6 +296,9 @@ function initDB() {
     );
   `);
 
+  // The file itself, while its pictures are not read yet (services/pictures.js)
+  try { db.exec('ALTER TABLE compare_sources ADD COLUMN file BLOB'); } catch {}
+
   // The quick test brings back the questions not answered for longest (frontend/src/lib/sprintPick.ts)
   try { db.exec('ALTER TABLE question_stats ADD COLUMN last_answered_at DATETIME'); } catch {}
   // Migrate existing DB: add email verification columns if not present

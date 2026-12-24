@@ -118,8 +118,9 @@ router.post('/', authenticateToken, upload.array('files', 10), async (req, res) 
   for (const file of uploaded) {
     const name = decodeFileName(file.originalname);
     try {
-      const { text } = await processFile(file.buffer, file.mimetype, file.originalname);
-      files.push({ name, size: file.size, text });
+      const { text, pictures } = await processFile(file.buffer, file.mimetype, name);
+      pictures?.close();
+      files.push({ name, size: file.size, text, file: pictures ? file.buffer : null });
     } catch (err) {
       console.error('Compare: file read error:', err.message);
       // Our own messages are in Russian; anything else comes from a parser library

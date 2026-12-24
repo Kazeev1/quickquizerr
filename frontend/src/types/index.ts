@@ -127,7 +127,9 @@ export interface UploadJobFile {
   name: string;
   size: number;
   doc_mode: DocMode;
-  status: 'queued' | 'extracting' | 'extracted' | 'done' | 'error';
+  status: 'queued' | 'pictures' | 'extracting' | 'extracted' | 'done' | 'error';
+  /** Pictures and pages the AI looks at; null when the file has none. */
+  pictures?: { done: number; total: number; read: number } | null;
   error: string | null;
   warnings: string[];
   questions: number;

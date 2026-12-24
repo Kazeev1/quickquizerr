@@ -12,6 +12,7 @@ import Toast from '../components/Toast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../contexts/AuthContext';
 import { canChangeAccess, canEditTest } from '../lib/permissions';
+import MathText, { hasMath } from '../components/MathText';
 
 const UNDO_MS = 7000;
 const errorText = (err: any, fallback: string): string => err.response?.data?.error || fallback;
@@ -422,6 +423,14 @@ function EditableQuestion({ index, hidden, question, onSave, onDelete }: {
         </div>
       </div>
 
+      {hasMath([q.text, ...q.options].join(' ')) && (
+        <div className="mt-3 sm:ml-8 rounded-lg bg-atlas-surface-2 px-3 py-2 text-sm text-atlas-ink break-words">
+          <div className="text-[12.5px] text-atlas-ink-2 mb-1">Так увидят студенты</div>
+          <div className="whitespace-pre-line"><MathText text={q.text} /></div>
+          {expanded && q.options.filter((o) => o.trim()).map((o, i) => <div key={i} className="mt-1">• <MathText text={o} /></div>)}
+        </div>
+      )}
+
       {expanded && (
         <div className="mt-3 sm:pl-8 space-y-2">
           <QuestionTypeSelect value={q.type} onChange={setType} />
@@ -522,7 +531,7 @@ function PendingQuestionReview({ pq, onResolve, onSkip }: {
 
   return (
     <div className="bg-atlas-surface rounded-lg p-4 border border-atlas-accent-line">
-      <p className="font-medium text-sm text-atlas-ink mb-3">{pq.text}</p>
+      <p className="font-medium text-sm text-atlas-ink mb-3 whitespace-pre-line break-words"><MathText text={pq.text} /></p>
       <p className="text-xs text-atlas-ink-3 mb-2">Уверенность ИИ: {Math.round(pq.confidence)}%</p>
       <div className="mb-2"><QuestionTypeSelect value={body.type} onChange={setType} disabled={busy} /></div>
       <div className="space-y-1.5 mb-3">
@@ -539,7 +548,7 @@ function PendingQuestionReview({ pq, onResolve, onSkip }: {
                 : 'border-atlas-border hover:border-atlas-accent-line'
             }`}
           >
-            {opt}
+            <MathText text={opt} />
           </button>
         ))}
       </div>

@@ -1,15 +1,26 @@
 const pdf = require('pdf-parse');
 const { OPS, PDFJS } = require('pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js');
 const { colorName } = require('./textMarks');
+const { scriptText } = require('./mathText');
+const { openPages } = require('./pdfPages');
+const { pageEnd } = require('./pictures');
 
 /**
  * Text of a PDF with its formatting (see textMarks.js). A PDF has no «bold» or «highlighted»: bold is
  * another font, highlighting is a coloured rectangle under the text, underline is a thin one. So the
  * drawing commands of a page are replayed here: where every piece of text and every box went.
+ *
+ * Pictures become placeholders for the AI (pictures.js). A page whose letters don't tell everything
+ * (a scan, formulas, a drawing made of lines) is shown to the AI as a whole.
  */
 
 const TIME_BUDGET_MS = 20000; // the rest of a very long file is read as plain text
 const LIGATURE = /[\uFB00-\uFB06]/g;
+// Fonts and signs of formulas: a fraction or a root is not visible in the order of letters
+const MATH_FONT = /cmmi|cmsy|cmex|msam|msbm|math|mt ?extra|euclid|(^|\+)(open)?symbol/i;
+const MATH_SIGN = /[\u{1D400}-\u{1D7FF}\u221A-\u221C\u222B-\u2230\u220F\u2211\u239B-\u23B3]/u;
+const BULLET = /[\s•·●○■□▪▫◦➢✓✔\-–—*\uE000-\uF8FF]/u;
+const MANY_STROKES = 8; // curves and slanted lines: a graph or a scheme, not a table
 
 // Only the text matters: don't unpack pictures and don't look for a browser to add fonts to
 PDFJS.maxImageSize = 0;
@@ -47,6 +58,7 @@ function fontStyle(font) {
     bold: /bold|black|heavy|demi|[-,]bd\b/i.test(name),
     italic: /italic|oblique|[-,]it\b/i.test(name),
   };
+  style.math = MATH_FONT.test(name);
   if (!style.bold && !style.italic && font?.data) {
     try { return { ...style, ...fontFileStyle(font.data) }; } catch { /* the name is enough */ }
   }
@@ -62,7 +74,7 @@ function getFont(page, id) {
 }
 
 /** Bounding boxes of the pieces of a path, in page coordinates. */
-function pathBoxes([ops, args], ctm) {
+function pathBoxes([ops, args], ctm, onStroke) {
   const boxes = [];
   let box = null;
   const point = (x, y) => {
@@ -83,6 +95,8 @@ function pathBoxes([ops, args], ctm) {
     } else if (op !== OPS.closePath) {
       const n = op === OPS.curveTo ? 6 : op === OPS.curveTo2 || op === OPS.curveTo3 ? 4 : 2;
       if (op === OPS.moveTo) box = null;
+      if (n > 2) onStroke();
+      else if (op === OPS.lineTo && i >= 2 && Math.abs(args[i] - args[i - 2]) > 3 && Math.abs(args[i + 1] - args[i - 1]) > 3) onStroke();
       for (let k = 0; k < n; k += 2) point(args[i + k], args[i + k + 1]);
       i += n;
     }
@@ -106,6 +120,8 @@ async function replay(page) {
   let line = tm;
   let path = [];
   let inAnnotations = false;
+  let strokes = 0;
+  let math = false;
   const move = (x, y) => { line = multiply(line, [1, 0, 0, 1, x, y]); tm = line; };
   const useFont = async (id, size) => {
     if (!fonts.has(id)) {
@@ -137,6 +153,7 @@ async function replay(page) {
       const m = multiply(s.ctm, tm);
       const length = Math.hypot(m[0], m[1]) || 1;
       if (g.unicode && !inAnnotations) {
+        math = math || MATH_SIGN.test(g.unicode) || (s.font.math && !BULLET.test(g.unicode));
         glyphs.push({
           text: g.unicode.replace(LIGATURE, (c) => c.normalize('NFKC')).replace(/[\u0000-\u001f]/g, ' '),
           x: m[4] + m[2] * s.rise, y: m[5] + m[3] * s.rise,
@@ -173,7 +190,7 @@ async function replay(page) {
       case OPS.setLineWidth: s.lineWidth = a[0]; break;
       case OPS.setFillRGBColor: s.fill = [a[0], a[1], a[2]]; break;
       case OPS.setStrokeRGBColor: s.stroke = [a[0], a[1], a[2]]; break;
-      case OPS.constructPath: path.push(...pathBoxes(a, s.ctm)); break;
+      case OPS.constructPath: path.push(...pathBoxes(a, s.ctm, () => { strokes++; })); break;
       case OPS.fill: case OPS.eoFill: case OPS.fillStroke: case OPS.eoFillStroke:
       case OPS.closeFillStroke: case OPS.closeEOFillStroke: paint(true, true); break;
       case OPS.stroke: case OPS.closeStroke: paint(false, true); break;
@@ -200,7 +217,7 @@ async function replay(page) {
       default:
     }
   }
-  return { glyphs, boxes };
+  return { glyphs, boxes, math, drawing: strokes >= MANY_STROKES };
 }
 
 /** Highlights and underlines added in a PDF viewer. */
@@ -255,12 +272,65 @@ function orderLine(line) {
   return out;
 }
 
-function pageSpans({ glyphs, boxes }) {
+/** Raised and lowered small letters of a line: 10 and a small 3 above are 10³, not 103. */
+function markScripts(line) {
+  const sizes = line.map((g) => g.size).sort((a, b) => a - b);
+  const size = sizes[sizes.length >> 1]; // the usual one: brackets of formulas can be huge
+  let base = null;
+  for (const g of line) {
+    if (g.size > size * 0.8) { base = g; continue; }
+    if (!base || !g.text.trim() || g.dx < 0.99) continue;
+    const up = (g.y - base.y) / base.size;
+    if (up > 0.15) g.script = 'sup';
+    else if (up < -0.05) g.script = 'sub';
+  }
+  const out = [];
+  for (const g of line) {
+    const last = out[out.length - 1];
+    if (g.script && last?.script === g.script) { last.text += g.text; last.width = along(last, g) + g.width; } else out.push(g);
+  }
+  out.forEach((g) => { if (g.script) g.text = scriptText(g.text, g.script); });
+  return out;
+}
+
+/** Puts pictures between the lines or, when a picture is as high as a line, between its letters. */
+function placePictures(lines, images) {
+  for (const image of images) {
+    const height = image.y2 - image.y1;
+    const middle = (image.y1 + image.y2) / 2;
+    const glyph = (near) => ({
+      text: image.text, picture: true, x: image.x1, y: near?.y ?? image.y1, dx: 1, dy: 0, width: image.x2 - image.x1,
+      size: near?.size || height, order: near?.order ?? 0, color: near?.color || [0, 0, 0], bold: !!near?.bold, italic: false,
+    });
+    const isNear = (line) => {
+      const g = line[0];
+      const last = line[line.length - 1];
+      const center = g.y + g.size * 0.3;
+      return g.dx > 0.99 && height < g.size * 4 && Math.abs(center - middle) < Math.max(height / 2, g.size * 0.6) &&
+        image.x1 < last.x + last.width + g.size * 4 && image.x2 > g.x - g.size * 4;
+    };
+    const distance = (line) => Math.abs(line[0].y + line[0].size * 0.3 - middle);
+    const near = lines.filter(isNear).sort((a, b) => distance(a) - distance(b))[0];
+    if (near) {
+      const at = near.findIndex((g) => g.x + g.width / 2 > image.x1);
+      near.splice(at === -1 ? near.length : at, 0, glyph(near[Math.max(0, at === -1 ? near.length - 1 : at - 1)]));
+      continue;
+    }
+    // Below everything that is above it; text of other columns does not count
+    let at = lines.findIndex((line) => line[0].y < middle && line[0].x < image.x2 + 5);
+    if (at === -1) at = lines.length;
+    lines.splice(at, 0, [glyph(null)]);
+  }
+}
+
+function pageSpans({ glyphs, boxes }, images = []) {
   glyphs.forEach((g, i) => { g.order = i; });
   const fills = boxes.filter((b) => b.y2 - b.y1 > 3 && b.x2 - b.x1 > 1 && !b.line);
   const lines = boxes.filter((b) => b.line || (b.y2 - b.y1 <= 3 && b.x2 - b.x1 > 2));
   const spans = [];
-  for (const line of splitLines(glyphs)) {
+  const pageLines = splitLines(glyphs).map(markScripts);
+  placePictures(pageLines, images);
+  for (const line of pageLines) {
     const left = Math.min(...line.map((g) => g.x));
     const right = Math.max(...line.map((g) => g.x + g.width));
     for (const g of line) {
@@ -307,31 +377,72 @@ async function plainPage(page) {
   return text;
 }
 
-/** Returns { numpages, spans }. */
-async function readPdf(buffer) {
+/**
+ * Returns { numpages, spans }. pictures: PictureList (pictures.js) that gets the pictures of the
+ * file and the pages to be shown to the AI.
+ */
+async function readPdf(buffer, pictures = null) {
   const spans = [];
   const deadline = Date.now() + TIME_BUDGET_MS;
-  const { numpages } = await pdf(buffer, {
+  let pages = null;
+  if (pictures) {
+    try {
+      pages = await openPages(buffer);
+      pictures.onClose.push(() => pages.close());
+    } catch (err) {
+      console.warn('[pdfText] pictures will not be read:', err.message);
+    }
+  }
+  const showPage = (index, own) => spans.push(
+    { text: pictures.addPage(() => pages.render(index)), style: null }, ...own, { text: `${pageEnd}\n\n`, style: null }
+  );
+
+  const readPages = () => pdf(buffer, {
     version: 'v1.10.100',
     async pagerender(page) {
       const plain = await plainPage(page);
       let rich = [];
+      let look = { objects: 0, images: [], cover: 0 };
+      try { if (pages) look = pages.layout(page.pageIndex); } catch (err) { console.warn('[pdfText] no layout of a page:', err.message); }
+      const letters = plain.replace(/\s/g, '').length;
+      // Little text on a page with something drawn on it, or a scan with text recognized by a program
+      let whole = (letters < 20 && look.objects > 0 && (look.images.length > 0 || look.objects > 3)) || look.cover > 0.6;
       if (plain.trim() && Date.now() < deadline) {
         try {
           const drawn = await replay(page);
           drawn.boxes.push(...await annotationBoxes(page, drawn.glyphs.length));
           // A page that lost letters on the way is read as plain text
           const size = (text) => text.replace(/\s/g, '').length;
-          if (size(drawn.glyphs.map((g) => g.text).join('')) >= size(plain) * 0.95) rich = pageSpans(drawn);
+          if (size(drawn.glyphs.map((g) => g.text).join('')) >= size(plain) * 0.95) {
+            whole = whole || (!!pages && (drawn.math || drawn.drawing));
+            const images = whole ? [] : look.images.map((box) => ({ ...box, text: pictures.add(() => pages.render(page.pageIndex, box)) }));
+            rich = pageSpans(drawn, images);
+          }
         } catch (err) {
           console.warn('[pdfText] page without formatting:', err.message);
         }
       }
-      spans.push(...(rich.length ? rich : [{ text: plain, style: {} }]), { text: '\n\n', style: {} });
+      if (!rich.length && !whole && look.images.length) whole = true; // there is no place for the pictures
+      const own = rich.length ? rich : [{ text: plain, style: {} }];
+      if (whole) showPage(page.pageIndex, own);
+      else spans.push(...own, { text: '\n\n', style: {} });
       page.cleanup();
       return '';
     },
   });
+
+  let numpages;
+  try {
+    ({ numpages } = await readPages());
+  } catch (err) {
+    // A damaged file that Chrome's engine still opens
+    if (!pages) throw err;
+    console.warn('[pdfText] only the looks of the pages are left:', err.message);
+    spans.length = 0;
+    pictures.items.length = 0;
+    numpages = pages.count;
+    for (let i = 0; i < numpages; i++) showPage(i, []);
+  }
   return { numpages, spans };
 }
 

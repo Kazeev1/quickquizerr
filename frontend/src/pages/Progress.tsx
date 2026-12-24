@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import api from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
+import MathText from '../components/MathText';
 
 type Mode = 'normal' | 'sprint' | 'exam';
 
@@ -425,7 +426,7 @@ export default function Progress() {
                     <li key={q.question_id} className="py-2.5 border-t border-atlas-border first:border-t-0">
                       <Link to={`/tests/${q.test_id}`} className="group block">
                         <span className="block text-[13px] leading-[1.45] text-atlas-ink line-clamp-2 group-hover:text-atlas-accent transition-colors">
-                          {q.text}
+                          <MathText text={q.text} />
                         </span>
                         <span className="flex items-center gap-2 mt-1 text-[12px] text-atlas-ink-2 min-w-0">
                           <span className="truncate">{q.test_title}</span>

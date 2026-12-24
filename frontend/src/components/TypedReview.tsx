@@ -1,4 +1,5 @@
 import { CheckCircle, XCircle } from 'lucide-react';
+import MathText from './MathText';
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -42,8 +43,8 @@ function Row({ label, text, note, cls, icon }: { label: string; text: string; no
       {icon}
       <div className="min-w-0 flex-1">
         <dt className="text-[12px] text-atlas-ink-2">{label}</dt>
-        <dd className="m-0 break-words">{text}</dd>
-        {note && <dd className="m-0 mt-0.5 text-[12.5px] text-atlas-ink-2 break-words">{note}</dd>}
+        <dd className="m-0 break-words"><MathText text={text} /></dd>
+        {note && <dd className="m-0 mt-0.5 text-[12.5px] text-atlas-ink-2 break-words"><MathText text={note} /></dd>}
       </div>
     </div>
   );

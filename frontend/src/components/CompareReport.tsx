@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpen, FileText, CheckCircle2, Copy, Layers, ChevronDown, Repeat } from 'lucide-react';
 import { plural } from './ExamCountPicker';
 import '../compare.css';
+import MathText from './MathText';
 
 export interface SourceStat {
   name: string;
@@ -352,7 +353,7 @@ export default function CompareReport({
               <div className="space-y-2 max-h-96 overflow-y-auto">
                 {shownDups.map((d, k) => (
                   <div key={k} className="text-sm border-b border-atlas-border pb-2 last:border-0 last:pb-0">
-                    <p className="text-atlas-ink">{d.text}</p>
+                    <p className="text-atlas-ink whitespace-pre-line break-words"><MathText text={d.text} /></p>
                     <div className="flex items-center gap-1.5 flex-wrap mt-1">
                       <span className="text-xs text-atlas-ink-2">Встречается в:</span>
                       {d.sources.map((s) => (

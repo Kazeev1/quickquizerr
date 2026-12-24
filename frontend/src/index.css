@@ -588,6 +588,9 @@ button.result-toggle:hover { border-color: var(--border-strong); background: var
   -webkit-overflow-scrolling: touch;
 }
 .rich-text .rich-math-block .katex-display { margin: 0; }
+/* Формулы в вопросах и вариантах (MathText): цвет берут у текста вокруг */
+.math-text .katex { font-size: 1.08em; }
+.math-text.is-long { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; padding: 0.15em 0; }
 .rich-text .rich-math-plain { color: var(--ink); font-variant-numeric: tabular-nums; }
 
 /* ── Catalog folders (drag one test card onto another) ─── */

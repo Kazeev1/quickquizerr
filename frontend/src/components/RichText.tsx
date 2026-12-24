@@ -22,7 +22,7 @@ function loadKatex(): Promise<Katex> {
   return katexPromise;
 }
 
-function useKatex(needed: boolean): Katex | null {
+export function useKatex(needed: boolean): Katex | null {
   const [k, setK] = useState<Katex | null>(katexInstance);
   useEffect(() => {
     if (!needed || k) return;
@@ -57,7 +57,7 @@ export function latexToPlain(src: string): string {
     .replace(/\{,\}/g, ',')
     .replace(/\\[,;:!]|~/g, '\u202F')
     .replace(/\\%/g, '%')
-    .replace(/\\left|\\right/g, '')
+    .replace(/\\left|\\right|\\displaystyle /g, '')
     .replace(/\\([a-zA-Z]+)/g, (m, name: string) => SYMBOLS[name] ?? name)
     .replace(/\^\{([^{}]*)\}|\^(\S)/g, (m, g1: string | undefined, g2: string | undefined) => {
       const v = g1 ?? g2 ?? '';
@@ -69,13 +69,13 @@ export function latexToPlain(src: string): string {
   return s.trim();
 }
 
-function MathSpan({ tex, display, katex }: { tex: string; display: boolean; katex: Katex | null }) {
+export function MathSpan({ tex, display, katex, className = '' }: { tex: string; display: boolean; katex: Katex | null; className?: string }) {
   if (katex) {
     try {
       const html = katex.renderToString(tex, { displayMode: display, throwOnError: true, trust: false, strict: 'ignore', output: 'html' });
       return display
         ? <div className="rich-math-block" dangerouslySetInnerHTML={{ __html: html }} />
-        : <span className="rich-math" dangerouslySetInnerHTML={{ __html: html }} />;
+        : <span className={`rich-math ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
     } catch {
       /* fall through to plain text */
     }
@@ -88,7 +88,7 @@ type Token = { kind: 'text'; value: string } | { kind: 'math'; value: string; di
 
 const MATH_RE = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)/g;
 
-function splitMath(text: string): Token[] {
+export function splitMath(text: string): Token[] {
   const out: Token[] = [];
   let last = 0;
   for (const m of text.matchAll(MATH_RE)) {

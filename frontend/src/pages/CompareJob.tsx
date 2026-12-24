@@ -54,7 +54,7 @@ export default function CompareJob() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [id, reload]);
 
-  const problems = job?.status === 'done' ? job.sources.filter((s) => s.status === 'error' || s.truncated) : [];
+  const problems = job?.status === 'done' ? job.sources.filter((s) => s.status === 'error' || s.truncated || s.pictures_missed) : [];
 
   return (
     <div className="screen-in w-full max-w-3xl mx-auto px-4 py-8">
@@ -97,7 +97,10 @@ export default function CompareJob() {
               <ul className="min-w-0 break-words">
                 {problems.map((s, i) => (
                   <li key={i}>
-                    «{s.name}»: {s.error ? `${s.error}, в отчёт не вошёл` : 'файл очень большой, учтена только первая часть'}
+                    «{s.name}»: {s.error ? `${s.error}, в отчёт не вошёл` : [
+                      s.truncated && 'файл очень большой, учтена только первая часть',
+                      s.pictures_missed && `не удалось прочитать картинок: ${s.pictures_missed}`,
+                    ].filter(Boolean).join('; ')}
                   </li>
                 ))}
               </ul>
@@ -123,6 +126,7 @@ function Running({ job }: { job: Job }) {
 function statusText(s: CompareSource): string {
   switch (s.status) {
     case 'queued': return 'В очереди';
+    case 'pictures': return 'Читаю картинки…';
     case 'extracting': return 'Ищу вопросы…';
     case 'done': return `Вопросов: ${s.questions}`;
     case 'error': return s.error || 'Не удалось обработать';
@@ -133,7 +137,7 @@ function SourceList({ sources }: { sources: CompareSource[] }) {
   return (
     <ul className="space-y-2">
       {sources.map((s, i) => {
-        const busy = s.status === 'extracting';
+        const busy = s.status === 'extracting' || s.status === 'pictures';
         const Icon = busy ? Loader2 : s.status === 'done' ? Check : s.status === 'error' ? AlertCircle : s.kind === 'test' ? BookOpen : FileText;
         const tone = s.status === 'done' ? 'text-atlas-success' : s.status === 'error' ? 'text-atlas-danger' : busy ? 'text-atlas-accent' : 'text-atlas-ink-3';
         return (

@@ -11,6 +11,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { mistakesUrl } from '../lib/mistakes';
 import TypedReview from '../components/TypedReview';
+import MathText from '../components/MathText';
 
 export default function Results() {
   const { id, resultId } = useParams<{ id: string; resultId: string }>();
@@ -248,9 +249,9 @@ export default function Results() {
                       <span className="w-[26px] h-[26px] rounded-[5px] inline-flex items-center justify-center shrink-0 bg-atlas-danger-soft text-atlas-danger">
                         <X size={13} strokeWidth={3} />
                       </span>
-                      <div className="flex-1">
+                      <div className="min-w-0 flex-1">
                         <div className="font-mono text-[11px] text-atlas-ink-3 mb-1">ВОПРОС {String(qi + 1).padStart(2, '0')}</div>
-                        <div className="text-sm text-atlas-ink leading-normal">{q.text}</div>
+                        <div className="text-sm text-atlas-ink leading-normal whitespace-pre-line break-words"><MathText text={q.text} /></div>
                       </div>
                     </div>
                     <div className="pl-10 flex flex-col gap-1.5">
@@ -269,7 +270,7 @@ export default function Results() {
                               {isCorrect && <Check size={9} strokeWidth={3} />}
                               {wasSelected && !isCorrect && <X size={9} strokeWidth={3} />}
                             </span>
-                            <span className="flex-1">{opt}</span>
+                            <span className="min-w-0 flex-1 break-words"><MathText text={opt} /></span>
                             {wasSelected && !isCorrect && <span className="metric text-[10px] text-atlas-danger">ВАШ ОТВЕТ</span>}
                             {isCorrect && <span className="metric text-[10px] text-atlas-success">ПРАВИЛЬНО</span>}
                           </div>

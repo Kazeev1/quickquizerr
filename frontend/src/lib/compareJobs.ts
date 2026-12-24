@@ -9,7 +9,9 @@ export interface CompareSource {
   id?: number;
   name: string;
   size?: number;
-  status: 'queued' | 'extracting' | 'done' | 'error';
+  status: 'queued' | 'pictures' | 'extracting' | 'done' | 'error';
+  /** Pictures the AI could not read. */
+  pictures_missed?: number;
   questions: number;
   /** Only the first part of a very large file was read. */
   truncated?: boolean;
@@ -100,6 +102,7 @@ export function comparePercent(job: CompareJob): number {
   if (job.status !== 'running' || files.length === 0) return 100;
   const done = files.reduce((sum, f) => {
     if (f.status === 'done' || f.status === 'error') return sum + 1;
+    if (f.status === 'pictures') return sum + 0.15;
     if (f.status === 'extracting') return sum + 0.4;
     return sum;
   }, 0);
