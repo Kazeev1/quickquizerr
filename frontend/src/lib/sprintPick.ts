@@ -13,7 +13,6 @@ type Stats = Record<number, QuestionStat | undefined>;
 
 export const SPRINT_COUNT = 30;
 const MAX_MISTAKES = 15;
-const AGE_BIAS = 2; // больше: ближе к строгой очереди, 0: давность не важна
 
 // Столько верных ответов подряд нужно, чтобы вопрос стал выученным.
 const LEARNED_STREAK = 2;
@@ -35,27 +34,11 @@ export function shuffle<T>(arr: T[]): T[] {
 }
 
 /**
- * Порядок, в котором берём давно не попадавшиеся: чем давнее, тем вероятнее раньше, но не строго
- * по очереди. Иначе вопросы одного прохождения всегда возвращались бы той же группой.
- * list отсортирован от давних к недавним.
- */
-function mixByAge<T>(list: T[]): T[] {
-  return list
-    .map((q, i) => {
-      const weight = (list.length - i) ** AGE_BIAS;
-      // Случайная выборка без повторов с весами: меньше ключ, раньше вопрос
-      return { q, key: -Math.log(1 - Math.random()) / weight };
-    })
-    .sort((a, b) => a.key - b.key)
-    .map(({ q }) => q);
-}
-
-/**
  * Вопросы быстрого теста. previous — id вопросов прошлого быстрого теста: сразу они не повторяются,
  * даже если в них ошиблись.
  *
- * До MAX_MISTAKES мест занимают незакрытые ошибки, остальные: вопросы без ответа, потом давно не
- * попадавшиеся вперемешку (выученные в конце). Лишние ошибки и вопросы прошлого теста берём, только если
+ * До MAX_MISTAKES мест занимают незакрытые ошибки, остальные: вопросы без ответа, потом случайные из
+ * давно не попадавшихся (выученные в конце). Лишние ошибки и вопросы прошлого теста берём, только если
  * иначе тест не набрать.
  */
 export function pickSprint<T extends { id: number }>(
@@ -76,9 +59,12 @@ export function pickSprint<T extends { id: number }>(
     list.sort((a, b) => (lastSeen(a) < lastSeen(b) ? -1 : lastSeen(a) > lastSeen(b) ? 1 : 0));
 
   oldestFirst(mistakes);
-  return shuffle([
-    ...mistakes.slice(0, MAX_MISTAKES),
-    ...fresh, ...mixByAge(oldestFirst(answered)), ...mixByAge(oldestFirst(learned)),
-    ...mistakes.slice(MAX_MISTAKES), ...repeated,
-  ].slice(0, count));
+  const picked = [...mistakes.slice(0, MAX_MISTAKES), ...fresh].slice(0, count);
+  // На N мест берём 2N самых давних и выбираем из них случайно: по строгой очереди вопросы одного
+  // прохождения всегда возвращались бы той же группой.
+  for (const list of [answered, learned]) {
+    const places = count - picked.length;
+    picked.push(...shuffle(oldestFirst(list).slice(0, places * 2)).slice(0, places));
+  }
+  return shuffle([...picked, ...mistakes.slice(MAX_MISTAKES), ...repeated].slice(0, count));
 }
