@@ -6,6 +6,7 @@ import type { CompareResult, OpenedCompareJob } from '../lib/compareJobs';
 import CompareReport, { SourceBadge } from './CompareReport';
 import UniversityField from './UniversityField';
 import WorkProgress from './WorkProgress';
+import MathText from './MathText';
 
 interface Props {
   job: OpenedCompareJob;
@@ -190,7 +191,7 @@ export default function CompareResultView({ job, result, onCreating }: Props) {
               <div className="flex items-start gap-2">
                 <span className="text-xs font-bold text-atlas-accent shrink-0 mt-0.5">{i + 1}</span>
                 <div className="min-w-0">
-                  <p className="text-atlas-ink">{q.text}</p>
+                  <p className="text-atlas-ink whitespace-pre-line break-words"><MathText text={q.text} /></p>
                   <div className="flex items-center gap-1.5 flex-wrap mt-1">
                       {q.sources.length > 1 && <span className="text-xs text-atlas-ink-2">Есть в:</span>}
                       {q.sources.map((si) => (

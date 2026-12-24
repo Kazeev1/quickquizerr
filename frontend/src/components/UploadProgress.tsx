@@ -74,13 +74,19 @@ function stageIndex(phase: ClientPhase, job: UploadJob | null) {
   return { extract: 2, dedupe: 3, preview: 4, answers: 4, save: 5, done: 6 }[job.stage];
 }
 
+/** Statuses of a file whose questions are not found yet. */
+const WAITING: UploadJobFile['status'][] = ['queued', 'pictures', 'extracting'];
+
 function overallPercent(phase: ClientPhase, uploadPct: number, job: UploadJob | null) {
   if (phase === 'uploading') return Math.round(uploadPct * 8);
   if (phase === 'reading' || !job) return 10;
   if (job.stage === 'extract') {
     const total = job.files.length || 1;
-    const processed = job.files.filter((f) => f.status !== 'queued' && f.status !== 'extracting').length;
-    const inFlight = job.files.filter((f) => f.status === 'extracting').length * 0.35;
+    const processed = job.files.filter((f) => !WAITING.includes(f.status)).length;
+    const inFlight = job.files.reduce((sum, f) => {
+      if (f.status === 'pictures') return sum + (f.pictures ? (0.5 * f.pictures.done) / f.pictures.total : 0);
+      return sum + (f.status === 'extracting' ? (f.pictures ? 0.6 : 0.35) : 0);
+    }, 0);
     return Math.round(12 + 48 * ((processed + inFlight) / total));
   }
   if (job.stage === 'dedupe' || job.stage === 'preview') return 63;
@@ -215,6 +221,8 @@ export interface DisplayFile {
   error?: string | null;
   questions?: number;
   duplicates?: number;
+  pictures?: UploadJobFile['pictures'];
+  warnings?: string[];
   format?: UploadJobFile['format'];
   answers?: UploadJobFile['answers'];
 }
@@ -232,6 +240,12 @@ function FileStatus({ f }: { f: DisplayFile }) {
     case 'uploading': return <span className="text-atlas-ink-3">загружается…</span>;
     case 'reading': return <span className="text-atlas-ink-3">читаю текст…</span>;
     case 'queued': return <span className="text-atlas-muted">в очереди</span>;
+    case 'pictures':
+      return (
+        <span className="text-atlas-accent">
+          читаю картинки и формулы{f.pictures && <>: <span className="metric">{f.pictures.done}</span> из <span className="metric">{f.pictures.total}</span></>}
+        </span>
+      );
     case 'extracting': return <span className="text-atlas-accent">ищу вопросы<span className="up-dots"><span>.</span><span>.</span><span>.</span></span></span>;
     case 'extracted':
       return <span className="text-atlas-ink-2"><b className="metric font-medium">{f.questions}</b> {qWord(f.questions || 0)}</span>;
@@ -250,7 +264,7 @@ function FileIcon({ f }: { f: DisplayFile }) {
     return <span className="w-8 h-8 rounded-lg bg-atlas-danger-soft text-atlas-danger flex items-center justify-center shrink-0 up-pop"><X size={16} /></span>;
   if (f.status === 'done' || f.status === 'extracted')
     return <span className="w-8 h-8 rounded-lg bg-atlas-success-soft text-atlas-success flex items-center justify-center shrink-0 up-pop" key="ok"><Check size={16} strokeWidth={2.5} /></span>;
-  const busy = f.status === 'extracting' || f.status === 'reading' || f.status === 'uploading';
+  const busy = f.status === 'extracting' || f.status === 'pictures' || f.status === 'reading' || f.status === 'uploading';
   return (
     <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${busy ? 'bg-atlas-accent-soft text-atlas-accent' : 'bg-atlas-surface-2 text-atlas-muted'}`}>
       {busy ? <Loader2 size={15} className="animate-spin" /> : <FileText size={15} />}
@@ -259,7 +273,7 @@ function FileIcon({ f }: { f: DisplayFile }) {
 }
 
 function FileRow({ f, index }: { f: DisplayFile; index: number }) {
-  const busy = f.status === 'extracting' || f.status === 'reading' || f.status === 'uploading';
+  const busy = f.status === 'extracting' || f.status === 'pictures' || f.status === 'reading' || f.status === 'uploading';
   return (
     <li
       className={`up-row-in relative flex items-center gap-3 px-3 py-2.5 rounded-lg border overflow-hidden transition-colors duration-300 ${
@@ -297,7 +311,7 @@ export function UploadProcessing({
 }) {
   const current = stageIndex(phase, job);
   const percent = overallPercent(phase, uploadPct, job);
-  const doneFiles = job ? job.files.filter((f) => f.status !== 'queued' && f.status !== 'extracting').length : 0;
+  const doneFiles = job ? job.files.filter((f) => !WAITING.includes(f.status)).length : 0;
   const details: Record<number, string | undefined> = {
     0: `${Math.round(uploadPct * 100)}%`,
     1: `${files.length} ${plural(files.length, 'файл', 'файла', 'файлов')}`,
@@ -432,8 +446,10 @@ export function UploadDone({ job, onOpen, onReview, append = false }: { job: Upl
                     <p className="text-xs text-atlas-ink-3 mt-0.5">
                       <span className="metric">{f.questions}</span> {qWord(f.questions)}
                       {f.duplicates > 0 && <> · <span className="metric">{f.duplicates}</span> {plural(f.duplicates, 'дубль', 'дубля', 'дублей')}</>}
+                      {!!f.pictures?.read && <> · прочитано картинок: <span className="metric">{f.pictures.read}</span></>}
                       {' · '}{formatLine(f)}
                     </p>
+                    {f.warnings?.map((w) => <p key={w} className="text-xs text-atlas-accent mt-0.5">{w}</p>)}
                     <SourceChips f={f} />
                   </>
                 )}

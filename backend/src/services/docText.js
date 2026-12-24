@@ -1,10 +1,13 @@
 const WordOleExtractor = require('word-extractor/lib/word-ole-extractor');
 const BufferReader = require('word-extractor/lib/buffer-reader');
 const { colorName } = require('./textMarks');
+const { scriptText } = require('./mathText');
+const { findBlip, readDrawings } = require('./docPictures');
 
 /**
  * Text of an old binary .doc with its formatting (see textMarks.js). word-extractor reads the text;
  * here its pass over character properties also remembers bold, colour and so on ([MS-DOC] 2.6.1).
+ * Pictures and old formulas become placeholders for the AI (pictures.js).
  */
 
 // Ico: the 16 colours of old Word, 0 is automatic
@@ -46,6 +49,8 @@ function readStyle(grpprl, characterStyles = null) {
     else if (sprm === 0x0835) style.bold = on;
     else if (sprm === 0x0836) style.italic = on;
     else if (sprm === 0x0837) style.strike = on;
+    else if (sprm === 0x2a48) style.script = [null, 'sup', 'sub'][grpprl[o]] || null;
+    else if (sprm === 0x6a03) style.picture = grpprl.readUInt32LE(o); // place in the «Data» stream
     else if (sprm === 0x2a3e) style.underline = grpprl[o] !== 0;
     else if (sprm === 0x2a42) style.color = style.color ?? ICO[grpprl[o]] ?? null;
     else if (sprm === 0x6870) style.color = rgb(grpprl, o, false);
@@ -57,6 +62,28 @@ function readStyle(grpprl, characterStyles = null) {
 }
 
 class StyledExtractor extends WordOleExtractor {
+  constructor(pictures) {
+    super();
+    this.pictures = pictures;
+    this.data = null; // stream with the pictures that stand in the text
+    this.drawings = new Map(); // place in the text → picture that text flows around
+  }
+
+  async extractWordDocument(document, buffer) {
+    if (this.pictures) {
+      try {
+        const stream = document.stream('Data');
+        if (stream) this.data = await this.streamBuffer(stream);
+      } catch { /* the text is still there */ }
+    }
+    return super.extractWordDocument(document, buffer);
+  }
+
+  /** Placeholder of a picture, '' when there is none. */
+  picture(blip) {
+    return blip ? this.pictures.add(async () => blip) : '';
+  }
+
   writeCharacterProperties(buffer, table) {
     this.runs = [];
     let styles = null;
@@ -78,6 +105,9 @@ class StyledExtractor extends WordOleExtractor {
       }
     }
     this.runs.sort((a, b) => a.start - b.start);
+    if (this.pictures) {
+      try { this.drawings = readDrawings(buffer, table); } catch { /* pictures in the text are still there */ }
+    }
     super.writeCharacterProperties(buffer, table);
   }
 
@@ -106,21 +136,24 @@ class StyledExtractor extends WordOleExtractor {
         if (code === 0x14) { fields[fields.length - 1] = false; continue; }
         if (code === 0x15) { fields.pop(); continue; }
         if (fields.includes(true)) continue;
-        if ([0x07, 0x0a, 0x0b, 0x0c, 0x0d].includes(code)) ch = '\n';
+        const style = r >= 0 && fc < this.runs[r].end ? this.runs[r].style : none;
+        if (code === 0x01 && style.picture !== undefined && this.data) ch = this.picture(findBlip(this.data, style.picture));
+        else if (code === 0x08) ch = this.picture(this.drawings.get(piece.startCp + i));
+        else if ([0x07, 0x0a, 0x0b, 0x0c, 0x0d].includes(code)) ch = '\n';
         else if (code === 0x1e) ch = '-';
         else if (code < 0x20 && code !== 0x09) continue;
-        const style = r >= 0 && fc < this.runs[r].end ? this.runs[r].style : none;
         const last = spans[spans.length - 1];
         if (last && last.style === style) last.text += ch;
         else spans.push({ text: ch, style });
       }
     }
-    return spans;
+    return spans.map((s) => (s.style.script ? { ...s, text: scriptText(s.text, s.style.script) } : s));
   }
 }
 
-async function readDoc(buffer) {
-  const extractor = new StyledExtractor();
+/** pictures: PictureList (pictures.js) for the pictures of the file. */
+async function readDoc(buffer, pictures = null) {
+  const extractor = new StyledExtractor(pictures);
   const reader = new BufferReader(buffer);
   await reader.open();
   try {

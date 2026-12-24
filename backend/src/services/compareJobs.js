@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { getDB } = require('../db/init');
-const { extractQuestionsPhase1, CONFIDENCE_THRESHOLD } = require('./aiService');
+const { processFile, charsOf, MIN_CHARS, TOO_SHORT } = require('./fileProcessor');
+const { extractQuestionsPhase1, readFilePictures, CONFIDENCE_THRESHOLD } = require('./aiService');
 const { analyzeSources } = require('./compareAnalysis');
 const { logEvent } = require('./eventLog');
 
@@ -33,7 +34,8 @@ function runningCount(userId) {
 }
 
 /**
- * tests: [{ id, name, questions }], files: [{ name, size, text }] (text already extracted).
+ * tests: [{ id, name, questions }], files: [{ name, size, text, file }]: text already extracted,
+ * file is the file itself (Buffer) if it has pictures, they are read in the background.
  * Tests come first, so a file question that repeats a test question counts as a duplicate.
  */
 function startCompareJob({ userId, tests, files }) {
@@ -48,9 +50,9 @@ function startCompareJob({ userId, tests, files }) {
   try {
     db.prepare("INSERT INTO compare_jobs (id, user_id, status, sources) VALUES (?, ?, 'running', ?)")
       .run(id, userId, JSON.stringify(sources));
-    const insert = db.prepare('INSERT INTO compare_sources (job_id, idx, text, questions) VALUES (?, ?, ?, ?)');
-    tests.forEach((t, i) => insert.run(id, i, null, JSON.stringify(t.questions)));
-    files.forEach((f, i) => insert.run(id, tests.length + i, f.text, null));
+    const insert = db.prepare('INSERT INTO compare_sources (job_id, idx, text, questions, file) VALUES (?, ?, ?, ?, ?)');
+    tests.forEach((t, i) => insert.run(id, i, null, JSON.stringify(t.questions), null));
+    files.forEach((f, i) => insert.run(id, tests.length + i, f.text, null, f.file || null));
     db.prepare(
       `DELETE FROM compare_jobs WHERE user_id = ? AND status != 'running' AND id NOT IN (
          SELECT id FROM compare_jobs WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
@@ -125,23 +127,42 @@ async function runJob(id) {
     if (!changes) throw new JobDeleted();
   };
 
+  /** Text of a file together with its pictures; the text is saved, so a restart does not read them again. */
+  const readPictureFile = async (src, file) => {
+    src.status = 'pictures';
+    saveSources();
+    const { text, pictures } = await processFile(Buffer.from(file), '', src.name);
+    try {
+      const { text: full, failed, skipped } = await readFilePictures({ text, pictures }, undefined, meter);
+      if (failed + skipped) src.pictures_missed = failed + skipped;
+      if (charsOf(full) < MIN_CHARS) throw new Error(TOO_SHORT);
+      db.prepare('UPDATE compare_sources SET text = ?, file = NULL WHERE job_id = ? AND idx = ?')
+        .run(full, id, sources.indexOf(src));
+      return full;
+    } finally {
+      pictures?.close();
+    }
+  };
+
   const processSource = async (idx) => {
     const src = sources[idx];
-    const row = db.prepare('SELECT text, questions FROM compare_sources WHERE job_id = ? AND idx = ?').get(id, idx);
+    const row = db.prepare('SELECT text, questions, file FROM compare_sources WHERE job_id = ? AND idx = ?').get(id, idx);
     if (!row) throw new JobDeleted();
 
     if (!row.questions) {
-      src.status = 'extracting';
-      saveSources();
       let questions, truncated;
       try {
-        ({ questions, truncated } = await extractQuestionsPhase1(row.text, 'with_answers', meter));
+        const text = row.file ? await readPictureFile(src, row.file) : row.text;
+        src.status = 'extracting';
+        saveSources();
+        ({ questions, truncated } = await extractQuestionsPhase1(text, 'with_answers', meter));
       } catch (err) {
+        if (err instanceof JobDeleted) throw err;
         console.error('[compareJobs] extraction failed:', err.message);
         src.status = 'error';
         src.error = /No questions|valid questions/i.test(err.message)
           ? 'В файле не найдено вопросов'
-          : 'ИИ не смог обработать файл';
+          : err.message === TOO_SHORT ? TOO_SHORT : 'ИИ не смог обработать файл';
         saveSources();
         return;
       }
@@ -155,7 +176,7 @@ async function runJob(id) {
       });
       src.questions = questions.length;
       if (truncated) src.truncated = true;
-      db.prepare('UPDATE compare_sources SET questions = ?, text = NULL WHERE job_id = ? AND idx = ?')
+      db.prepare('UPDATE compare_sources SET questions = ?, text = NULL, file = NULL WHERE job_id = ? AND idx = ?')
         .run(JSON.stringify(questions), id, idx);
     }
     src.status = 'done';

@@ -4,6 +4,7 @@ import '@fontsource/public-sans/400.css';
 import '@fontsource/public-sans/700.css';
 import './platonus.css';
 import type { ExamViewProps } from './types';
+import MathText from '../components/MathText';
 
 // Дизайн «Platonus»: раскладка, шрифт и цвета как на экране тестирования Platonus.
 // Имя, фото и логотипы с оригинала не используются: вместо них ник и аватар-заглушка.
@@ -75,7 +76,7 @@ export default function PlatonusExam(p: ExamViewProps) {
               onClick={() => { onAnswer(qi, oi); if (showAll) onGo(qi); }}
             >
               <span className={isMultiple ? 'pl-check' : 'pl-radio'} aria-hidden="true" />
-              <span className="pl-option-text">{opt}</span>
+              <span className="pl-option-text"><MathText text={opt} pictures="inline" /></span>
             </button>
           );
         })}
@@ -163,14 +164,14 @@ export default function PlatonusExam(p: ExamViewProps) {
                   <Chevron dir="right" />
                 </button>
               </div>
-              <div className="pl-question" role="heading" aria-level={2}>{q.text}</div>
+              <div className="pl-question" role="heading" aria-level={2}><MathText text={q.text} /></div>
               {options(current, true)}
             </>
           ) : (
             questions.map((question, qi) => (
               <div key={question.id} ref={(el) => { blockRefs.current[qi] = el; }} className="pl-block">
                 <div className="pl-block-num">Вопрос № {qi + 1}</div>
-                <div className="pl-question" role="heading" aria-level={2}>{question.text}</div>
+                <div className="pl-question" role="heading" aria-level={2}><MathText text={question.text} /></div>
                 {options(qi, false)}
               </div>
             ))

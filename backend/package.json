@@ -10,10 +10,14 @@
     "dev": "nodemon src/index.js"
   },
   "dependencies": {
+    "@hyzyla/pdfium": "3.0.1",
+    "@napi-rs/canvas": "^1.2.1",
     "@xmldom/xmldom": "^0.8.13",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
+    "dejavu-fonts-ttf": "^2.37.3",
     "dotenv": "^16.4.5",
+    "emf-converter": "^5.0.20",
     "express": "^4.19.2",
     "express-rate-limit": "^7.3.1",
     "helmet": "^7.1.0",

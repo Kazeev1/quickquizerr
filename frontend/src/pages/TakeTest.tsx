@@ -5,6 +5,7 @@ import {
   Lightbulb, Loader2, Languages, PencilLine, Check, X, CloudOff, History,
 } from 'lucide-react';
 import RichText from '../components/RichText';
+import MathText from '../components/MathText';
 import AskChat, { type ChatState, EMPTY_CHAT } from '../components/AskChat';
 import { EXAM_DEFAULT, plural } from '../components/ExamCountPicker';
 import api from '../api/client';
@@ -764,7 +765,7 @@ export default function TakeTest() {
           <div className="font-mono text-[11px] tracking-[0.1em] text-atlas-muted mb-2">
             ВОПРОС <span className="text-atlas-accent">{String(current + 1).padStart(2, '0')}</span> / {String(questions.length).padStart(2, '0')}
           </div>
-          <p className="font-sans font-medium text-[17px] sm:text-[19px] leading-[1.5] text-atlas-ink">{q.text}</p>
+          <p className="font-sans font-medium text-[17px] sm:text-[19px] leading-[1.5] text-atlas-ink whitespace-pre-line break-words"><MathText text={q.text} /></p>
         </div>
 
         <p className={`text-xs text-atlas-ink-3 mb-3 ${isText && (isConfirmed || isEditing) ? 'hidden' : ''}`}>
@@ -866,7 +867,7 @@ export default function TakeTest() {
                   </span>
                 )}
                 {!isEditing && isConfirmed && icon}
-                <span className="flex-1">{opt}</span>
+                <span className="min-w-0 flex-1 whitespace-pre-line break-words"><MathText text={opt} pictures="inline" /></span>
                 {!isEditing && isConfirmed && isCorrectOpt && (
                   <span className="text-xs font-semibold text-atlas-success ml-auto shrink-0">Правильно</span>
                 )}

@@ -5,7 +5,8 @@
  *   ⟦bold, bg yellow⟧Меркурий⟦/⟧
  * Formatting most of the document has is normal and is not marked, only what differs from it.
  *
- * style: { bold, italic, underline, strike: boolean, color, bg: colour name or null }
+ * style: { bold, italic, underline, strike: boolean, color, bg: colour name or null },
+ * or null for service text that never gets a mark
  */
 
 const MARK = /⟦[^⟦⟧\n]*⟧/g;
@@ -57,6 +58,7 @@ function usualStyle(spans) {
   const flags = { bold: 0, italic: 0, underline: 0, strike: 0 };
   const colors = { color: new Map(), bg: new Map() };
   for (const { text, style } of spans) {
+    if (!style) continue;
     const n = letters(text);
     total += n;
     for (const f in flags) if (style[f]) flags[f] += n;
@@ -82,7 +84,7 @@ function renderMarks(spans) {
   const usual = usualStyle(clean);
   const lines = [[]];
   for (const { text, style } of clean) {
-    const mark = describe(style, usual);
+    const mark = style ? describe(style, usual) : '';
     text.split('\n').forEach((part, i) => {
       if (i > 0) lines.push([]);
       if (part) lines[lines.length - 1].push({ text: part, mark });

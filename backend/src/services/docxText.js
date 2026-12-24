@@ -1,8 +1,12 @@
 const JSZip = require('jszip');
 const { DOMParser } = require('@xmldom/xmldom');
 const { hexColor } = require('./textMarks');
+const { ommlText, scriptText } = require('./mathText');
 
-/** Text of a .docx with its formatting (see textMarks.js): direct, from styles and from shaded cells. */
+/**
+ * Text of a .docx with its formatting (see textMarks.js): direct, from styles and from shaded cells.
+ * Formulas become LaTeX (mathText.js), pictures become placeholders for the AI (pictures.js).
+ */
 
 const children = (node, name) => {
   const out = [];
@@ -34,6 +38,7 @@ function runStyle(rPr) {
     else if (p.nodeName === 'w:strike' || p.nodeName === 'w:dstrike') style.strike = isOn(p);
     else if (p.nodeName === 'w:color') style.color = hexColor(val(p), false);
     else if (p.nodeName === 'w:shd') style.bg = style.bg || hexColor(val(p, 'w:fill'), true);
+    else if (p.nodeName === 'w:vertAlign') style.script = { superscript: 'sup', subscript: 'sub' }[val(p)] || null;
     else if (p.nodeName === 'w:highlight') style.bg = highlightName(val(p));
   }
   return style;
@@ -73,8 +78,18 @@ function symbolText(node) {
   return /wingdings/i.test(font) ? SYMBOLS[code] || '•' : String.fromCharCode(parseInt(val(node, 'w:char'), 16) || 0x2022);
 }
 
-/** Returns spans [{ text, style }]. */
-async function readDocx(buffer) {
+/** «rId5» → name of the picture file inside the .docx. */
+function readRelations(xml) {
+  const targets = new Map();
+  for (const r of children(xml?.documentElement)) {
+    if (val(r, 'TargetMode') === 'External' || !/\/image$/.test(val(r, 'Type'))) continue;
+    targets.set(val(r, 'Id'), val(r, 'Target').startsWith('/') ? val(r, 'Target').slice(1) : `word/${val(r, 'Target')}`);
+  }
+  return targets;
+}
+
+/** Returns spans [{ text, style }]. pictures: PictureList (pictures.js) for the pictures of the file. */
+async function readDocx(buffer, pictures = null) {
   const zip = await JSZip.loadAsync(buffer);
   const parse = async (name) => {
     const file = zip.file(name);
@@ -86,6 +101,11 @@ async function readDocx(buffer) {
   const styles = readStyles(await parse('word/styles.xml'));
   const spans = [];
   const add = (text, style) => { if (text) spans.push({ text, style }); };
+  let images = new Map();
+  const picture = (id, style) => {
+    const file = zip.file(images.get(id) || '');
+    if (file && pictures) add(pictures.add(() => file.async('nodebuffer'), file.name), style);
+  };
 
   const inline = (node, paragraph, style, boxes) => {
     for (const c of children(node)) {
@@ -95,7 +115,11 @@ async function readDocx(buffer) {
           inline(c, paragraph, { ...paragraph, ...styles.resolve(val(child(rPr, 'w:rStyle'))), ...runStyle(rPr) }, boxes);
           break;
         }
-        case 'w:t': case 'm:t': add(c.textContent, style); break;
+        case 'w:t': add(style.script ? scriptText(c.textContent, style.script) : c.textContent, style); break;
+        case 'm:oMath': add(ommlText(c), style); break;
+        // A picture; old formulas (Equation Editor, MathType) also keep a picture of themselves
+        case 'a:blip': picture(val(c, 'r:embed'), style); break;
+        case 'v:imagedata': picture(val(c, 'r:id'), style); break;
         case 'w:tab': add('\t', style); break;
         case 'w:br': case 'w:cr': add('\n', style); break;
         case 'w:noBreakHyphen': add('-', style); break;
@@ -130,10 +154,12 @@ async function readDocx(buffer) {
       }
     }
   };
+  images = readRelations(await parse('word/_rels/document.xml.rels'));
   blocks(body, {});
   // Answers are sometimes listed in footnotes
   for (const name of ['footnotes', 'endnotes']) {
     const notes = await parse(`word/${name}.xml`);
+    images = readRelations(await parse(`word/_rels/${name}.xml.rels`));
     for (const note of children(notes?.documentElement)) if (!val(note, 'w:type')) blocks(note, {});
   }
   return spans;

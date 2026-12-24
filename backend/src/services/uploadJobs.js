@@ -1,7 +1,9 @@
 const crypto = require('crypto');
 const { getDB } = require('../db/init');
+const { MIN_CHARS, TOO_SHORT, charsOf } = require('./fileProcessor');
 const {
   extractQuestionsPhase1,
+  readFilePictures,
   findAnswersPhase2,
   createUsageBucket,
   addUsage,
@@ -61,6 +63,7 @@ function publicJob(job) {
       warnings: f.warnings || [],
       questions: f.questions,
       duplicates: f.duplicates,
+      pictures: f.pictures_total ? { done: f.pictures_done, total: f.pictures_total, read: f.pictures_read } : null,
       format: f.format,
       answers: f.answers,
     })),
@@ -76,7 +79,8 @@ function touch(job, patch) {
 }
 
 /**
- * files: [{ name, size, hash, text, doc_mode, warnings }]  — text already extracted.
+ * files: [{ name, size, hash, text, pictures, doc_mode, warnings }] — from processFile(). The job
+ *   reads the pictures and closes them.
  * target: { testId } — add the questions to an existing test instead of creating one.
  *   Such a job stops after the duplicate check with status 'preview' and waits for confirmJob().
  * Returns the public job; processing continues in the background.
@@ -96,6 +100,10 @@ function startUploadJob({ userId, meta, files, fileHash, target = null }) {
       size: f.size,
       hash: f.hash,
       text: f.text,
+      source_pictures: f.pictures || null,
+      pictures_done: 0,
+      pictures_total: 0,
+      pictures_read: 0,
       doc_mode: f.doc_mode,
       warnings: f.warnings || [],
       status: f.error ? 'error' : 'queued',
@@ -186,6 +194,31 @@ function shareAnswer(a, b) {
   return b.some((x) => keys.has(normalizeAnswer(x)));
 }
 
+/** Replaces the pictures of a file with their text. */
+async function readJobPictures(job, file, lunaUsage) {
+  file.status = 'pictures';
+  try {
+    const { text, read, failed, skipped, usage } = await readFilePictures(
+      { text: file.text, pictures: file.source_pictures },
+      (done, total) => {
+        file.pictures_done = done;
+        file.pictures_total = total;
+        job.updatedAt = Date.now();
+      },
+      jobMeter(job)
+    );
+    addUsage(lunaUsage, usage);
+    file.text = text;
+    file.pictures_read = read;
+    if (failed) file.warnings.push(`Не удалось прочитать картинок: ${failed}`);
+    if (skipped) file.warnings.push(`Картинок слишком много, пропущено: ${skipped}`);
+  } finally {
+    file.source_pictures.close();
+    file.source_pictures = null;
+  }
+  if (charsOf(file.text) < MIN_CHARS) throw new Error(TOO_SHORT);
+}
+
 async function runJob(job, meta, fileHash) {
   // «Гибрид» (or no choice): the type of each question is found in the file
   const onlyType = TYPES.includes(meta.question_type) ? meta.question_type : null;
@@ -199,9 +232,11 @@ async function runJob(job, meta, fileHash) {
     while (queue.length > 0) {
       const i = queue.shift();
       const file = job.files[i];
-      file.status = 'extracting';
       job.updatedAt = Date.now();
       try {
+        if (file.source_pictures) await readJobPictures(job, file, lunaUsage);
+        file.status = 'extracting';
+        job.updatedAt = Date.now();
         const { questions, usage, truncated } = await extractQuestionsPhase1(file.text, file.doc_mode, jobMeter(job), onlyType);
         addUsage(lunaUsage, usage);
         perFile[i] = questions;
@@ -214,7 +249,7 @@ async function runJob(job, meta, fileHash) {
         file.status = 'error';
         file.error = /No questions|valid questions/i.test(err.message)
           ? 'В файле не найдено вопросов'
-          : 'ИИ не смог обработать файл';
+          : err.message === TOO_SHORT ? TOO_SHORT : 'ИИ не смог обработать файл';
       }
       file.text = null; // free memory
       job.updatedAt = Date.now();

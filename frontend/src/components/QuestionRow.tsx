@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import type { Question } from '../types';
+import MathText, { QuestionPictures } from './MathText';
 
 /** A question in the list of a test. Its options and right answers stay hidden until it is opened. */
 export default function QuestionRow({ question, number, label }: {
@@ -22,7 +23,7 @@ export default function QuestionRow({ question, number, label }: {
       >
         <span className="num-badge">{number}</span>
         <span className={`min-w-0 flex-1 pt-0.5 break-words ${open ? 'text-atlas-ink whitespace-pre-line' : 'text-atlas-ink-2 line-clamp-2'}`}>
-          {question.text}
+          <MathText text={question.text} pictures={open ? 'none' : 'label'} />
         </span>
         {label && <span className={`shrink-0 pt-0.5 text-[12.5px] font-medium ${label.cls}`}>{label.text}</span>}
         <ChevronDown
@@ -32,6 +33,7 @@ export default function QuestionRow({ question, number, label }: {
         />
       </button>
       <div id={panelId} hidden={!open} className="px-4 pb-4">
+        {open && <QuestionPictures text={question.text} />}
         {open && <QuestionOptions question={question} />}
       </div>
     </div>
@@ -62,7 +64,7 @@ export function QuestionOptions({ question }: { question: Content }) {
             </span>
             <span className="min-w-0 flex-1 break-words">
               {isText && i > 0 && <span className="text-atlas-ink-2">Тоже верно: </span>}
-              {option}
+              <MathText text={option} pictures="inline" />
               {correct && !isText && <span className="sr-only"> (правильный ответ)</span>}
             </span>
           </li>
